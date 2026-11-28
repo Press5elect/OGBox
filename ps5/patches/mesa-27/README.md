@@ -49,3 +49,20 @@ OGBox 0.1.28 adds `0018-radv-ps5-back-a-large-buffer-with-several-direct-memory-
 PS5_Mesa's own commit 53cc83ff82b (Mihawk, newer than PS5_Vulkan's pin), with its one conflict
 against `0001-diagnostic-breadcrumbs` merged (the breadcrumb kept before the fallback). A large
 GPU buffer is backed by several direct-memory ranges when no single free range is big enough.
+
+OGBox 1.0.5 adds three of Crux2's later patches, as they are (Crux2 `d47b51b`, v1.0.25; Crux2 by
+Press5elect), applied after `0019`:
+- `0021-ps5-stream-zero.patch`: with `RADV_PS5_STREAM_ZERO=1` (read once; off by default, which is
+  the code as it was) a new buffer is zeroed with AVX2 non-temporal stores and one SFENCE instead
+  of `memset` and a cache flush. OGBox sets it from Settings > Advanced > Diagnostics > Fast buffer
+  clearing, before the first Vulkan call (`ps5/src/ogbox_display.cpp`).
+- `0022-wsi-videoout-acquire-wait-statistics.patch`: counts the title's acquires, those that
+  waited and why (a vblank, the GPU, a full queue, images all held), with their time;
+  `wsi_videoout_take_wait_stats` hands them over. OGBox logs them every 10 s in a game
+  (`presenter: acquire: ...`). Nothing changes in what the driver does.
+- `0024-ps5-zombies-freed-before-allocating.patch`: a destroyed buffer's memory, kept until the GPU
+  has run what was submitted before, is freed before each allocation, and when an allocation fails
+  with such memory left the GPU is waited for (up to 2 s) and it is tried once more. Always on.
+
+Crux2's `0023-ps5-top-down-direct-memory.patch` is not taken: it changes the same allocation code
+as `0018` and does not apply over it. Crux2's `0020` is OGBox's `0019` (the same content).
