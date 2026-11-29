@@ -13,7 +13,7 @@ and it was called PSHakuX up to version 0.1.5.
 - The graphics driver (RADV) updated to Mesa's main line of 2026-11-20, with 20 later upstream
   fixes and Crux2's patches; 120 frames a second held at 4x with heavy picture options in the test.
 - Mods for `4541007B` (v7 and v11): the colour filter, motion blur, bloom and depth of field off.
-- Fast buffer clearing (Settings > Advanced > Diagnostics, off).
+- Fast buffer clearing (Settings > Advanced > Diagnostics, on by default).
 
 **Latest release: [v1.0.5](https://github.com/Press5elect/OGBox/releases/tag/v1.0.5).** Download
 `OGBox-v1.0.5.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need

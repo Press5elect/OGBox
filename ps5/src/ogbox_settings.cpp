@@ -382,10 +382,11 @@ std::vector<Option> makeOptions()
 		"For testing only: the Xbox's RAM is imported into the GPU, so vertex data is read in place instead of "
 		"copied. Off: copied, as normal. Takes effect at the next start of a game.", kOnOff, "0", true });
 	/* 1.0.5: Crux2's Mesa patch 0021 (RADV_PS5_STREAM_ZERO, read once by the driver: ogbox_display.cpp sets it
-	 * before the first Vulkan call, so a change waits for OGBox's next start) */
+	 * before the first Vulkan call, so a change waits for OGBox's next start); on by default from 1.0.5's
+	 * release, after test build FI ran with it on */
 	o.push_back({ "stream_zero", Section::Performance, "Fast buffer clearing",
-		"For testing only: the graphics driver clears new memory with a faster method (it can shorten hitches when "
-		"large render targets are made). Off: as normal. Takes effect the next time OGBox starts.", kOnOff, "0", false });
+		"The graphics driver clears new memory with a faster method (it can shorten hitches when large render "
+		"targets are made). On: the default. Off: the usual way. Takes effect the next time OGBox starts.", kOnOff, "1", false });
 	o.push_back({ "console_ram", Section::Console, "Memory",
 		"The Xbox's RAM. Auto: 128 MB only when a patch needs it to run. 64 MB: the Xbox's default.",
 		{ { "auto", "Auto" }, { "64", "64 MB" }, { "128", "128 MB" } }, "auto", true });

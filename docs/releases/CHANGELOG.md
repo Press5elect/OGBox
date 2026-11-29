@@ -9,7 +9,7 @@ installation, the build's versions and checksum) are its page in this folder: se
 Added
 - Mods for `4541007B` (v7 and v11): no visual filter or motion blur, no colour filter, no bloom
   and no depth of field.
-- Settings > Advanced > Diagnostics: Fast buffer clearing (off): the graphics driver clears new
+- Settings > Advanced > Diagnostics: Fast buffer clearing (on by default): the graphics driver clears new
   memory with non-temporal stores.
 
 Changed

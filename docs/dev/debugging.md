@@ -112,7 +112,7 @@ setting any more but stay in the core: a `boot.txt` `env` line or a core argumen
 `HAKUX_HLE_` or `HLE_` sets them as environment switches (`ps5/src/core/hakux_core.c`).
 
 **1.0.5, from Crux2's Mesa patches** (`ps5/patches/mesa-27/README.md`):
-- Settings > Advanced > Diagnostics > **Fast buffer clearing** (global, off; `RADV_PS5_STREAM_ZERO=1`,
+- Settings > Advanced > Diagnostics > **Fast buffer clearing** (global, on by default; `RADV_PS5_STREAM_ZERO=1`,
   patch 0021): the driver zeroes new buffers with non-temporal stores. Read once by the driver, so it
   takes effect at OGBox's next start. The log says `display: fast buffer clearing is asked for` and, per
   device, `radv/ps5: new buffers zeroed with non-temporal stores (RADV_PS5_STREAM_ZERO)`.
