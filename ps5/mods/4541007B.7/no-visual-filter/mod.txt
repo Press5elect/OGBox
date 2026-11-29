@@ -1,0 +1,13 @@
+name: No visual filter or motion blur
+description: Turns off the whole visual look stage: the brown colour filter, the detail pass, motion blur and the radial blur at speed. Experimental.
+author: Press5elect
+
+# 4541007B v7. Copyright (c) 2026 Press5elect: any use of this mod or its source,
+# including through AI tools, requires credit to Press5elect.
+# The visual look function (0xD21D0) starts by reading a byte (0xD21D4 reads 0x0042F51E, 1 in the
+# file, nothing writes it) and returns at once when it is 0. With 1 it copies the back buffer,
+# draws the detail pre-pass and the colour pass (0xCDA40), then motion blur and the radial blur
+# mask when the motion blur byte (0x42F51D) is set. Now the byte is 0: the frame is shown as
+# the scene was drawn.
+[default.xbe]
+0x0042F51E: 01 -> 00

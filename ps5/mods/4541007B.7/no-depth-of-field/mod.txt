@@ -1,0 +1,11 @@
+name: No depth of field
+description: Turns off the depth of field blur: the blurred background of the menus (garage, car select) and of scenes that focus on a car. Experimental.
+author: Press5elect
+
+# 4541007B v7. Copyright (c) 2026 Press5elect: any use of this mod or its source,
+# including through AI tools, requires credit to Press5elect.
+# The frame effects function calls the depth of field pass (0xD1A50, its only caller, at
+# 0xD4B42) when a byte is set (0xD4B39 reads 0x004279D8, 1 in the file, nothing writes it), in
+# every game state, the menus among them. Now the byte is 0: the pass is not called.
+[default.xbe]
+0x004279D8: 01 -> 00
