@@ -4,6 +4,22 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.0.5
+
+Added
+- Mods for `4541007B` (v7 and v11): no visual filter or motion blur, no colour filter, no bloom
+  and no depth of field.
+- Settings > Advanced > Diagnostics: Fast buffer clearing (off): the graphics driver clears new
+  memory with non-temporal stores.
+
+Changed
+- The graphics driver (RADV) is Mesa's main line of 2026-11-20 with 20 later upstream fixes, and
+  Crux2's patches: freed buffers are released before each new allocation, and the waits for a
+  screen image are counted in the presenter's 10-second log lines.
+
+Fixed
+- Settings' words: Shadow softness's first choice is "Xbox (2x2)".
+
 ## 1.0.4
 
 Added

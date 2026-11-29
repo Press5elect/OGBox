@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.0.4.
+This record is current to OGBox 1.0.5.
 
 ## The OGBox-specific PS5 work
 

@@ -9,23 +9,14 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.0.4:**
-- New picture options, per game and off by default: texture upscaling (2x or 4x, kept compressed
-  so 4x stays fast), foliage coverage, softer shadows, per-pixel lighting, ambient occlusion and
-  FSR1's sharpening; smoother small glow effects and texture sharpness for colour textures only are
-  on.
-- Smoother 120 Hz: the screen no longer waits on each of the game's frames, and no game frame is
-  dropped when the GPU is busy.
-- A speed limit (100% to 300%, or Unlimited), per game or for all; your own `.jmp`, `.ips` and
-  `.bps` patches from the data folder's `patches` folder, matched to their games.
-- Faster writes to the console's storage through a helper (cache drives, and moving the data
-  folder there); cheats downloaded for your games only, eight files at once.
-- Updates keep the version they replaced (go back to it), show what's new and can skip a version;
-  a loading screen while a game starts; Settings > Interface > Accessibility; after a crash, the
-  next start says where its report is.
+**What's new in 1.0.5:**
+- The graphics driver (RADV) updated to Mesa's main line of 2026-11-20, with 20 later upstream
+  fixes and Crux2's patches; 120 frames a second held at 4x with heavy picture options in the test.
+- Mods for `4541007B` (v7 and v11): the colour filter, motion blur, bloom and depth of field off.
+- Fast buffer clearing (Settings > Advanced > Diagnostics, off).
 
-**Latest release: [v1.0.4](https://github.com/Press5elect/OGBox/releases/tag/v1.0.4).** Download
-`OGBox-v1.0.4.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.0.5](https://github.com/Press5elect/OGBox/releases/tag/v1.0.5).** Download
+`OGBox-v1.0.5.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -41,7 +32,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.0.4 is the thirteenth public release, after a long run of
+This is **experimental** software. 1.0.5 is the fourteenth public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 
