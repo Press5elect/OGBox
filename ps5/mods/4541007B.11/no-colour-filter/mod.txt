@@ -1,0 +1,11 @@
+name: No colour filter
+description: Turns off the brown colour filter only; motion blur stays. Experimental: if the picture is wrong with it, use No visual filter or motion blur.
+author: Press5elect
+
+# 4541007B v11. Copyright (c) 2026 Press5elect: any use of this mod or its source,
+# including through AI tools, requires credit to Press5elect.
+# The visual look function (0xD2230) calls the colour pass (0xCDAB0, its only caller, no
+# stack arguments) at 0xD2321, between the detail pre-pass and motion blur. Now the call is
+# five NOPs: the back buffer copy, the detail pre-pass and motion blur run as before.
+[default.xbe]
+0x000D2321: E8 8A B7 FF FF -> 90 90 90 90 90

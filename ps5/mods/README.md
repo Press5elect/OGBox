@@ -70,6 +70,9 @@ disc). OGBox checks what it can against the disc before a mod or a cheat can be 
 
 ## The mods
 
+- `4541007B.7`, `4541007B.11` (`no-visual-filter`, `no-colour-filter`, `no-bloom`): the visual look stage's
+  switch byte 0 (no colour filter, detail pass, motion blur or radial blur), the colour pass's call taken out
+  (motion blur stays), and the sky and tunnel bloom's switch byte 0. Experimental (Press5elect).
 - `45410083.2/60fps`: BLACK (USA), 60 fps at its normal speed: the frame time, the Flash menus and HUD, physics,
   ragdolls, recoil, sway, zoom and breaking glass as at 30, after TGP482/BLACK-XBERecomp's hooks (Press5elect).
 - `45410083.2/120fps`: BLACK (USA), the same at 120 fps for a 120 Hz screen (a quarter of a 30 Hz frame: rest
