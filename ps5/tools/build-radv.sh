@@ -55,7 +55,8 @@ if [[ -d "$native/radv-release" ]]; then
 	hold=$(mktemp -d "$native/.radv-release-hold.XXXXXX")
 	mv "$native/radv-release" "$hold/"
 fi
-restore() { [[ -n "$hold" && -d "$hold/radv-release" ]] && { rm -rf "$native/radv-release"; mv "$hold/radv-release" "$native/"; rmdir "$hold"; }; }
+# (Ends true: as the EXIT trap's last command it would otherwise be the script's exit status. Crux2 ba90de8.)
+restore() { [[ -n "$hold" && -d "$hold/radv-release" ]] && { rm -rf "$native/radv-release"; mv "$hold/radv-release" "$native/"; rmdir "$hold"; }; return 0; }
 trap restore EXIT
 # OGBox 0.1.28: PS5_Vulkan's script runs Meson through a wrapper made here, for two things:
 #  - the host mesa_clc build takes the newest llvm-config it finds (llvm-config-20 when clang-20 is

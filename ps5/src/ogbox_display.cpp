@@ -27,6 +27,15 @@ void configureDisplay()
 {
 	Settings s;
 	s.load();
+	/* 1.0.5: Settings > Advanced > Diagnostics > Fast buffer clearing: the driver reads RADV_PS5_STREAM_ZERO once,
+	 * when it makes its first buffer (Crux2's Mesa patch 0021, and its switch: ps5/frontend/ps5_host.cpp) */
+	if (s.on("stream_zero")) {
+		if (setenv("RADV_PS5_STREAM_ZERO", "1", 1) == 0) {
+			pshakux_log("display: fast buffer clearing is asked for (RADV_PS5_STREAM_ZERO; Settings > Advanced > Diagnostics)");
+		} else {
+			pshakux_log("display: RADV_PS5_STREAM_ZERO could not be set: the driver clears memory as usual");
+		}
+	}
 	const bool fast = s.value("output_refresh") == "120";
 	if (!fast) {
 		setenv("PS5_VIDEOOUT_59HZ", "1", 1);

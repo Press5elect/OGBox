@@ -49,3 +49,45 @@ OGBox 0.1.28 adds `0018-radv-ps5-back-a-large-buffer-with-several-direct-memory-
 PS5_Mesa's own commit 53cc83ff82b (Mihawk, newer than PS5_Vulkan's pin), with its one conflict
 against `0001-diagnostic-breadcrumbs` merged (the breadcrumb kept before the fallback). A large
 GPU buffer is backed by several direct-memory ranges when no single free range is big enough.
+
+OGBox 1.0.5 adds three of Crux2's later patches, as they are (Crux2 `d47b51b`, v1.0.25; Crux2 by
+Press5elect), applied after `0019`:
+- `0021-ps5-stream-zero.patch`: with `RADV_PS5_STREAM_ZERO=1` (read once; off by default, which is
+  the code as it was) a new buffer is zeroed with AVX2 non-temporal stores and one SFENCE instead
+  of `memset` and a cache flush. OGBox sets it from Settings > Advanced > Diagnostics > Fast buffer
+  clearing, before the first Vulkan call (`ps5/src/ogbox_display.cpp`).
+- `0022-wsi-videoout-acquire-wait-statistics.patch`: counts the title's acquires, those that
+  waited and why (a vblank, the GPU, a full queue, images all held), with their time;
+  `wsi_videoout_take_wait_stats` hands them over. OGBox logs them every 10 s in a game
+  (`presenter: acquire: ...`). Nothing changes in what the driver does.
+- `0024-ps5-zombies-freed-before-allocating.patch`: a destroyed buffer's memory, kept until the GPU
+  has run what was submitted before, is freed before each allocation, and when an allocation fails
+  with such memory left the GPU is waited for (up to 2 s) and it is tried once more. Always on.
+
+Crux2's `0023-ps5-top-down-direct-memory.patch` is not taken: it changes the same allocation code
+as `0018` and does not apply over it. Crux2's `0020` is OGBox's `0019` (the same content).
+
+OGBox 1.0.5 adds `0025-mesa-main-2026-11-20-and-later-fixes.patch`, applied last: Mesa main merged
+into the tree the patches before it give, up to `05eb1dc97c0` (2026-11-20, the commit before
+upstream moved RADV's pipeline and shader code into new files), and 20 later upstream fixes picked
+one by one (up to `afec8ff3038`, 2026-11-28). It is a `git diff --binary` from that tree to branch
+`ogbox-radv-main` at `60b479e941f` of the working PS5_Mesa tree (the merge commit `8d28844e4e4`
+lists each of the 16 conflicts and its resolution). Mesa's licences apply (MIT); OGBox's part is
+the merge.
+- Brought by main since `0618bfe0ffb`: the rewrite of clear synchronisation and its later fix
+  (`545c8f6`, `334b1c9`), DCC and HTILE hazard fixes, binning fixes on GFX9/GFX10, fragment shaders
+  through `ac_nir_lower_ps_early`, the push-constant and descriptor binding rework, ACO's scheduler
+  and multiply work, and the per-device shader cache for PS epilogs enabled reliably (`108edde`).
+- Adapted for the PS5's GPU: ACO no longer uses the null SGPR as a destination when
+  `has_gfx101_hazards` is set (upstream's `2fb9fc1` does that below GFX10.3 only; Crux2's refresh of
+  2026-11-15, which hung at a game's first start, had the change this fixes and not the fix).
+- The fixes picked after the merge target: 6c2135a, af38c52, f667287, cd330a0, 3c11538, c5ef4bd,
+  39b0570, c950b8d, 108edde, 334b1c9, b5578b0, 7918498, 9f70fb8, 6b330ab, 5c09eb5, 76c1e74, a94bb9e,
+  3d0dc4e, dcf1989, c9a08fb.
+- Left out of the patch: upstream's removal of 1,175 test models under
+  `src/gallium/targets/teflon/tests/models` (112 MiB of binary diff; nothing RADV builds), so those
+  files stay in the tree.
+- Known differences in what the GPU is told (see `docs/dev/open-work.md`): compute units per shader
+  array read 9 from the winsys's bitmap where the old formula gave 8 (NGG late alloc 36 waves, was
+  32).
+

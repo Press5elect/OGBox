@@ -278,8 +278,8 @@ std::vector<Option> makeOptions()
 		"resolution, instead of showing as shimmering blocks. Off: as before.",
 		kOnOff, "1", true });
 	o.push_back({ "shadow_pcf", Section::Graphics, "Shadow softness",
-		"For games with shadow maps: softer shadow edges. Game's default: the Xbox's 2x2 filter. Soft, wide: as wide as Softer for the cost of Soft (four turned taps; a fine grain at 1x).",
-		{ { "0", "Game's default (2x2)" }, { "3", "Soft (3x3)" }, { "4", "Soft, wide (4 taps)" }, { "5", "Softer (5x5)" } }, "0", true });
+		"For games with shadow maps: softer shadow edges. Xbox (2x2): the Xbox's own filter. Soft, wide: as wide as Softer for the cost of Soft (four turned taps; a fine grain at 1x).",
+		{ { "0", "Xbox (2x2)" }, { "3", "Soft (3x3)" }, { "4", "Soft, wide (4 taps)" }, { "5", "Softer (5x5)" } }, "0", true });
 	o.push_back({ "ff_pixel_light", Section::Graphics, "Per-pixel lighting",
 		"The game's lights worked out for each pixel instead of each corner of a model: rounder highlights, no "
 		"lights that pop on large flat surfaces. Only for games lit without vertex programs; the log says if a game is.",
@@ -381,6 +381,12 @@ std::vector<Option> makeOptions()
 	o.push_back({ "guest_ram_import", Section::Performance, "Guest RAM imported",
 		"For testing only: the Xbox's RAM is imported into the GPU, so vertex data is read in place instead of "
 		"copied. Off: copied, as normal. Takes effect at the next start of a game.", kOnOff, "0", true });
+	/* 1.0.5: Crux2's Mesa patch 0021 (RADV_PS5_STREAM_ZERO, read once by the driver: ogbox_display.cpp sets it
+	 * before the first Vulkan call, so a change waits for OGBox's next start); on by default from 1.0.5's
+	 * release, after test build FI ran with it on */
+	o.push_back({ "stream_zero", Section::Performance, "Fast buffer clearing",
+		"The graphics driver clears new memory with a faster method (it can shorten hitches when large render "
+		"targets are made). On: the default. Off: the usual way. Takes effect the next time OGBox starts.", kOnOff, "1", false });
 	o.push_back({ "console_ram", Section::Console, "Memory",
 		"The Xbox's RAM. Auto: 128 MB only when a patch needs it to run. 64 MB: the Xbox's default.",
 		{ { "auto", "Auto" }, { "64", "64 MB" }, { "128", "128 MB" } }, "auto", true });

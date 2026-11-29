@@ -111,6 +111,18 @@ switches (`HAKUX_HLE_NO_FBFETCH=1`, `HAKUX_HLE_BATCH=0`, `HLE_KICK_SPIN_MS=2`, `
 setting any more but stay in the core: a `boot.txt` `env` line or a core argument that starts `NC_`,
 `HAKUX_HLE_` or `HLE_` sets them as environment switches (`ps5/src/core/hakux_core.c`).
 
+**1.0.5, from Crux2's Mesa patches** (`ps5/patches/mesa-27/README.md`):
+- Settings > Advanced > Diagnostics > **Fast buffer clearing** (global, on by default; `RADV_PS5_STREAM_ZERO=1`,
+  patch 0021): the driver zeroes new buffers with non-temporal stores. Read once by the driver, so it
+  takes effect at OGBox's next start. The log says `display: fast buffer clearing is asked for` and, per
+  device, `radv/ps5: new buffers zeroed with non-temporal stores (RADV_PS5_STREAM_ZERO)`.
+- `presenter: acquire: per second N acquires, N waited; vblank N (x ms/s), GPU frame N (x ms/s), queue
+  full N (x ms/s), images held N (x ms/s)` every 10 s in a game (patch 0022): where the presenter waited
+  for an image to draw into, and why. A vblank is the display's pace; "GPU frame" is a present still
+  waiting for the GPU.
+- Patch 0024 (always on) has no switch: destroyed buffers the GPU is done with are freed before each
+  allocation, and a failed allocation waits for the GPU (up to 2 s), frees them and tries once more.
+
 ## Method notes
 
 - **Rule things out one at a time, cheaply.** Before a code change, look for a setting or switch

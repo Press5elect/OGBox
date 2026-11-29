@@ -134,6 +134,7 @@ extern "C" int pshakux_prop_set(const char *name, const char *value);
  * links and reads as no HDR */
 extern "C" int wsi_videoout_set_hdr10(int enable) __attribute__((weak));
 extern "C" int wsi_videoout_hdr10(void) __attribute__((weak));
+extern "C" int wsi_videoout_take_wait_stats(uint64_t *values, int count) __attribute__((weak));   // 1.0.5: Mesa patch 0022
 extern "C" int wsi_videoout_output_range(void) __attribute__((weak));
 
 namespace {
@@ -3066,6 +3067,19 @@ public:
 					static_cast<unsigned long long>(take.failed), take.ageWorstMs,
 					static_cast<unsigned long long>(take.ageWorstPasses));
 				take.clear();
+			}
+			/* 1.0.5: where the presenter waited for an image to draw into, and why (the driver's counts since the
+			 * last line, Crux2's Mesa patch 0022): a vblank is the display's pace, the GPU a present still
+			 * waiting for its frame, a full queue flips still to show, held images all held */
+			if (wsi_videoout_take_wait_stats) {
+				uint64_t w[10] = {};
+				if (wsi_videoout_take_wait_stats(w, 10) == 10) {
+					const double s = std::max(now - pt.logAt, 1.0);
+					pshakux_log_later("presenter: acquire: per second %.0f acquires, %.0f waited; vblank %.0f (%.1f ms/s), "
+						"GPU frame %.0f (%.1f ms/s), queue full %.0f (%.1f ms/s), images held %.0f (%.1f ms/s)",
+						w[0] / s, w[1] / s, w[2] / s, w[3] / 1e6 / s, w[4] / s, w[5] / 1e6 / s, w[6] / s, w[7] / 1e6 / s,
+						w[8] / s, w[9] / 1e6 / s);
+				}
 			}
 			const double lastAt = pt.lastAt;
 			pt = PassTimes{};
@@ -9742,7 +9756,7 @@ public:
 				// 0.0.4: "audio_dsp" (full DSP) is hidden: experimental, as in xemu (some games' EP
 				// programs never finish a frame); the code stays, Fast is what runs
 				if (!placed && k != "list_layout" && k != "list_details" && k != "audio_dsp" && k != "quick_layout" &&
-					k != "one_gpu_device" && k != "guest_ram_import") {   // (Diagnostics, below)
+					k != "one_gpu_device" && k != "guest_ram_import" && k != "stream_zero") {   // (Diagnostics, below)
 					other.push_back(k);
 				}
 			}
@@ -9750,7 +9764,7 @@ public:
 				g.push_back({ "Other", other });
 			}
 			/* 1.0.4: last, the storage write test's rows after it (settingsModel) */
-			g.push_back({ "Diagnostics", { "one_gpu_device", "guest_ram_import" } });
+			g.push_back({ "Diagnostics", { "one_gpu_device", "guest_ram_import", "stream_zero" } });
 			return g;
 		}
 		case SP_NETWORK:

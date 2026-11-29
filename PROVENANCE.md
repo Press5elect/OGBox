@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.0.4.
+This record is current to OGBox 1.0.5.
 
 ## The OGBox-specific PS5 work
 
@@ -102,6 +102,11 @@ The following components contain OGBox's own PS5 implementation work, written by
     wrong (`native/dev/nv2a.c`);
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
+- **The RADV merge with Mesa main** (1.0.5): `ps5/patches/mesa-27/0025`, the merge of Mesa main up
+  to `05eb1dc97c0` (2026-11-20) into the PS5 RADV with its 16 conflicts resolved, the PS5 code
+  adapted to upstream's changed interfaces (the null SGPR destination kept off for the PS5's GPU),
+  and 20 later upstream fixes picked. Mesa's code is Mesa's (MIT). Crux2's patches 0021, 0022 and
+  0024 are taken as they are (Crux2 by Press5elect).
 - **Picture options in hakuX's GPU** (1.0.4), in hakuX-native and the patch: the user's texture
   sharpness on colour stages only (`hw/xbox/hle/shader/texrole.h`), 1x targets magnified through a
   cubic B-spline, shadow buffers' compare filtered 3 x 3, 5 x 5 or over four rotated taps, alpha-tested
