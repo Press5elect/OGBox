@@ -66,3 +66,28 @@ Press5elect), applied after `0019`:
 
 Crux2's `0023-ps5-top-down-direct-memory.patch` is not taken: it changes the same allocation code
 as `0018` and does not apply over it. Crux2's `0020` is OGBox's `0019` (the same content).
+
+OGBox 1.0.5 adds `0025-mesa-main-2026-11-20-and-later-fixes.patch`, applied last: Mesa main merged
+into the tree the patches before it give, up to `05eb1dc97c0` (2026-11-20, the commit before
+upstream moved RADV's pipeline and shader code into new files), and 20 later upstream fixes picked
+one by one (up to `afec8ff3038`, 2026-11-28). It is a `git diff --binary` from that tree to branch
+`ogbox-radv-main` at `60b479e941f` of the working PS5_Mesa tree (the merge commit `8d28844e4e4`
+lists each of the 16 conflicts and its resolution). Mesa's licences apply (MIT); OGBox's part is
+the merge.
+- Brought by main since `0618bfe0ffb`: the rewrite of clear synchronisation and its later fix
+  (`545c8f6`, `334b1c9`), DCC and HTILE hazard fixes, binning fixes on GFX9/GFX10, fragment shaders
+  through `ac_nir_lower_ps_early`, the push-constant and descriptor binding rework, ACO's scheduler
+  and multiply work, and the per-device shader cache for PS epilogs enabled reliably (`108edde`).
+- Adapted for the PS5's GPU: ACO no longer uses the null SGPR as a destination when
+  `has_gfx101_hazards` is set (upstream's `2fb9fc1` does that below GFX10.3 only; Crux2's refresh of
+  2026-11-15, which hung at a game's first start, had the change this fixes and not the fix).
+- The fixes picked after the merge target: 6c2135a, af38c52, f667287, cd330a0, 3c11538, c5ef4bd,
+  39b0570, c950b8d, 108edde, 334b1c9, b5578b0, 7918498, 9f70fb8, 6b330ab, 5c09eb5, 76c1e74, a94bb9e,
+  3d0dc4e, dcf1989, c9a08fb.
+- Left out of the patch: upstream's removal of 1,175 test models under
+  `src/gallium/targets/teflon/tests/models` (112 MiB of binary diff; nothing RADV builds), so those
+  files stay in the tree.
+- Known differences in what the GPU is told (see `docs/dev/open-work.md`): compute units per shader
+  array read 9 from the winsys's bitmap where the old formula gave 8 (NGG late alloc 36 waves, was
+  32).
+
