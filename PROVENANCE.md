@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.0.5.
+This record is current to OGBox 1.0.6.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's and `tiers8` for 1.0.4's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's and `tiers9` for 1.0.6's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -102,6 +102,10 @@ The following components contain OGBox's own PS5 implementation work, written by
     wrong (`native/dev/nv2a.c`);
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
+- **Display and alpha-test fixes in hakuX's GPU** (1.0.6), in hakuX-native `tiers9` and the patch:
+  a video mode set with half its rows' pitch (D3D's field rendering) shows each frame's top half
+  at the display's height (`hw/xbox/hle/pb/pbdraw.c` `mode_size`, `shown_part`), and the alpha
+  test compares in 8-bit steps as the NV2A does (`hw/xbox/hle/shader/psh.c`, `ff_gen.c`).
 - **The RADV merge with Mesa main** (1.0.5): `ps5/patches/mesa-27/0025`, the merge of Mesa main up
   to `05eb1dc97c0` (2026-11-20) into the PS5 RADV with its 16 conflicts resolved, the PS5 code
   adapted to upstream's changed interfaces (the null SGPR destination kept off for the PS5's GPU),

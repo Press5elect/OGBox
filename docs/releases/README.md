@@ -6,6 +6,7 @@ fixed, what was tested on a PS5, the installation steps, and the build's version
 
 | Release | Date | Main points |
 | --- | --- | --- |
+| [`v1.0.6`](v1.0.6.md) | 2026-11-30 | Field-rendered games at full height; flickering sprites fixed |
 | [`v1.0.5`](v1.0.5.md) | 2026-11-29 | The graphics driver updated to Mesa's main line; mods for `4541007B`; Fast buffer clearing |
 | [`v1.0.4`](v1.0.4.md) | 2026-11-25 | Texture upscaling, softer shadows, ambient occlusion and other picture options; smoother 120 Hz; a speed limit; your own patches; faster writes to the console's storage |
 | [`v1.0.3`](v1.0.3.md) | 2026-11-23 | Download cheats; HRTF setting; covers by release; mipmapped render-target textures, a race freeze and save states fixed; fixes ported from xbased and HakuXP |
