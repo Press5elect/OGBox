@@ -4,6 +4,15 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## Unreleased
+
+Changed
+- Frame generation with FSR 3 optical flow shimmers less: where the two pictures barely differ around
+  a pixel and the motion found there is two pixels at most, the pixel is the two mixed in place, not
+  fetched from where the flow's false motion in dither and fine texture puts it (PSGopher's change).
+  Its descriptor sets are asked again from a larger pool if the first cannot give them, and a failure
+  says why.
+
 ## 1.0.6
 
 Fixed

@@ -260,7 +260,10 @@ Among it:
   carries it in `mods/widescreen.dat` (xbased commit 2031611; the entries `patches.db` kept from `wdb.dat` are the same): the
   `Widescreen (any release)` entries of `ps5/gamedata/patches.db` (1.0.4), with one title ID the
   database gives as `4553006` read as `45530006` (ES-006);
-- Crux2's platform code and frame generation (Press5elect, under Crux2's own attribution term);
+- Crux2's platform code and frame generation (Press5elect, under Crux2's own attribution term), with
+  PSGopher's changes to its optical flow (Press5elect, PSGopher `d122736`, its "PSGopher" hunks under
+  PSGopher's attribution term): the still guard in the composite, and the descriptor sets asked again
+  from a larger pool with the failure's Vulkan results said;
 - MihawkGen (Mihawk, GPL-3.0-or-later);
 - the AMD FidelityFX SDK and FSR 1 (AMD, MIT), NVIDIA Image Scaling (NVIDIA, MIT), and SMAA (its
   authors, MIT);

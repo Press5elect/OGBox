@@ -19,6 +19,7 @@
 #include "ps5_compute_fx.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstddef>
 #include <cstring>
 
@@ -176,14 +177,17 @@ namespace PS5ComputeFX
 			return vkCreateDescriptorPool(d.device, &info, d.allocator, out) == VK_SUCCESS;
 		}
 
-		VkDescriptorSet AllocateSet(const Device& d, VkDescriptorPool pool, VkDescriptorSetLayout layout)
+		VkDescriptorSet AllocateSet(const Device& d, VkDescriptorPool pool, VkDescriptorSetLayout layout, VkResult* result = nullptr)
 		{
 			VkDescriptorSetAllocateInfo info = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
 			info.descriptorPool = pool;
 			info.descriptorSetCount = 1;
 			info.pSetLayouts = &layout;
 			VkDescriptorSet set = VK_NULL_HANDLE;
-			if (vkAllocateDescriptorSets(d.device, &info, &set) != VK_SUCCESS)
+			const VkResult r = vkAllocateDescriptorSets(d.device, &info, &set);
+			if (result)
+				*result = r;
+			if (r != VK_SUCCESS)
 				return VK_NULL_HANDLE;
 			return set;
 		}
@@ -263,7 +267,8 @@ namespace PS5ComputeFX
 			float tolerance;
 			float giveUp;
 			float otherCost;
-			float pad0, pad1, pad2;
+			float stillLimit; // (PSGopher: fg_warp.comp's still guard)
+			float pad1, pad2;
 		};
 		static_assert(sizeof(CompositePush) == 64);
 
@@ -719,22 +724,55 @@ namespace PS5ComputeFX
 	bool OpticalFlowFG::Record(VkCommandBuffer cmd, const FrameGenInput& in, const Timestamps* timestamps)
 	{
 		if (!m_device.device || !cmd || !in.previous || !in.current || !in.output)
+		{
+			m_error = !m_device.device ? "not made" : !cmd ? "no command buffer" : "an image view is missing";
 			return false;
+		}
 		const uint32_t slot = static_cast<uint32_t>(m_records % m_device.framesInFlight);
 		const VkDevice d = m_device.device;
-		if (vkResetDescriptorPool(d, m_framePools[slot], 0) != VK_SUCCESS)
-			return false;
 		const VkImageLayout G = VK_IMAGE_LAYOUT_GENERAL, R = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		const VkImageView pictures[2] = {in.previous, in.current};
 
-		// The sets that hold the caller's images: made again for every record.
-		VkDescriptorSet prepareSet[2], refineSet[2], compositeSet;
+		// The sets that hold the caller's images: made again for every record. (PSGopher: when the
+		// slot's pool cannot give them, it is made again with four times the room and asked once
+		// more; the Vulkan results are in LastError when that fails too.)
+		VkDescriptorSet prepareSet[2] = {}, refineSet[2] = {}, compositeSet = VK_NULL_HANDLE;
+		VkResult reset = VK_SUCCESS, allocated = VK_SUCCESS;
+		auto allocate = [&]() {
+			reset = vkResetDescriptorPool(d, m_framePools[slot], 0);
+			if (reset != VK_SUCCESS)
+				return false;
+			for (uint32_t picture = 0; picture < 2; picture++)
+			{
+				prepareSet[picture] = AllocateSet(m_device, m_framePools[slot], m_setLayouts[kPrepareLuma], &allocated);
+				if (!prepareSet[picture])
+					return false;
+				refineSet[picture] = AllocateSet(m_device, m_framePools[slot], m_setLayouts[kRefine], &allocated);
+				if (!refineSet[picture])
+					return false;
+			}
+			compositeSet = AllocateSet(m_device, m_framePools[slot], m_setLayouts[kComposite], &allocated);
+			return compositeSet != VK_NULL_HANDLE;
+		};
+		if (!allocate())
+		{
+			const VkResult first_reset = reset, first_allocated = allocated;
+			vkDestroyDescriptorPool(d, m_framePools[slot], m_device.allocator);
+			m_framePools[slot] = VK_NULL_HANDLE;
+			const bool made = MakePool(m_device, 4 * 5, 4 * 16, 4 * 6, 4 * 5, &m_framePools[slot]);
+			if (!made || !allocate())
+			{
+				static char text[200];
+				std::snprintf(text, sizeof(text),
+					"the descriptor sets: reset %d, allocation %d; with a pool four times the size: %s, reset %d, allocation %d",
+					static_cast<int>(first_reset), static_cast<int>(first_allocated), made ? "made" : "not made", static_cast<int>(reset),
+					static_cast<int>(allocated));
+				m_error = text;
+				return false;
+			}
+		}
 		for (uint32_t picture = 0; picture < 2; picture++)
 		{
-			prepareSet[picture] = AllocateSet(m_device, m_framePools[slot], m_setLayouts[kPrepareLuma]);
-			refineSet[picture] = AllocateSet(m_device, m_framePools[slot], m_setLayouts[kRefine]);
-			if (!prepareSet[picture] || !refineSet[picture])
-				return false;
 			const Bind prepare[3] = {{pictures[picture], R}, {VK_NULL_HANDLE, G}, {m_luma[picture][0].view, G}};
 			WriteSet(m_device, prepareSet[picture], kPassSpecs[kPrepareLuma].bindings, 0, prepare, m_linear);
 		}
@@ -746,9 +784,6 @@ namespace PS5ComputeFX
 				{m_field[direction].view, G}, {m_camera.view, G}};
 			WriteSet(m_device, refineSet[direction], kPassSpecs[kRefine].bindings, 0, refine, m_linear);
 		}
-		compositeSet = AllocateSet(m_device, m_framePools[slot], m_setLayouts[kComposite]);
-		if (!compositeSet)
-			return false;
 		const Bind composite[8] = {{in.previous, R}, {in.current, R}, {VK_NULL_HANDLE, G}, {m_field[0].view, G}, {m_field[1].view, G},
 			{m_verdict.view, G}, {in.output, G}, {m_camera.view, G}};
 		WriteSet(m_device, compositeSet, kPassSpecs[kComposite].bindings, 0, composite, m_linear);
@@ -890,6 +925,7 @@ namespace PS5ComputeFX
 		comp.neighbours = static_cast<uint32_t>(m_quality);
 		comp.tolerance = m_tuning.tolerance;
 		comp.giveUp = m_tuning.giveUp;
+		comp.stillLimit = m_tuning.stillLimit;
 		comp.otherCost = m_tuning.otherCost;
 		Dispatch(cmd, kComposite, compositeSet, &comp, sizeof(comp), DivideUp(m_width, 8), DivideUp(m_height, 8), 1);
 		ExitBarrier(cmd);
