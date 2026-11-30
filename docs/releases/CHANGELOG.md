@@ -4,6 +4,13 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.0.6
+
+Fixed
+- Games drawn in fields (`4D530031`): the picture fills the screen instead of its top half.
+- The alpha test compares in 8-bit steps, as the Xbox's GPU does: sprites that flickered in
+  `43430018` and `43430019` (a layer tested for alpha equal to a count that steps each frame) stay.
+
 ## 1.0.5
 
 Added
