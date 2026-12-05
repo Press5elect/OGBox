@@ -80,7 +80,13 @@ FQ's questions, one per area:
 - The owner's photo at 2x (swap 3001's scene): stretched walls, saturated green/magenta, white
   lawn: the 1.0.2 fixes' symptoms back (exploding meshes, white ground: scaled images written
   back over game memory; gone at 1x then too). Not acting here: report-beside, the depth-clamp
-  change. Next: the published 1.0.5 at 2x in the same place, to bracket the regression.
+  change. The 1.0.2 fixes (PR #24: `bade22a226` .. `83fdde92af`, hakux-native `tiers6`) are all
+  ancestors of `fq-work`, unreverted. Of the 107 core commits since, the suspect is `3ea63db762`
+  (2026-11-23, for `5553001D`'s halos): linear targets <= 360x288 at 1x. `4B4E0034`'s 320x240 and
+  160x120 targets share memory with each other and the 640x480 frames, which 1.0.2's landing order
+  was made for at one scale; at 1x render scale the change does nothing (1x looks right). Also
+  since: `14c50f1156` (B-spline reads of 1x targets, `NC_HLE_SMALLRT_FILTER=0`), `10442e6384`
+  (`cpu_used` expiry, no switch). Asked: 2x with `env NC_HLE_HALFSCALE=0`.
 
 ## FQ's log (scratchpad `fq1/`): answered
 
