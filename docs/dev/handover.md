@@ -55,6 +55,21 @@ The next tag is **FQ**.
    The core's host tests (36 of 36) don't compile `pbdraw.c`/`pbmode.c`: only the PS5
    build checked these, with no new warnings.
 
+## FP's first log (both titles; analysis in the scratchpad `fp1/`)
+
+- **Both titles' faults are one thing.** The fault lines read `stale` only (`4D530064`
+  88k–151k/s, `4D530004` 42k–50k/s); first writes are a handful. D3D's report area is page
+  `00060000`; the report gate shuts it, the PS5's 16 KiB host page shuts `00061000-00063fff`
+  with it, where both titles keep hot data (`4D530064` reads its cache map to `80061000`),
+  and each access there faults and is emulated ("its host page kept closed by a neighbour").
+  Test without a build: `env HAKUX_HLE_PB_VISGATE=0` in boot.txt (the gate off).
+- **`4D530004`:** report submits fell from ~5,900/s to ~150/s (`left` ~3,500/s), 21.7–30 fps
+  in this run. A frame's decoding is still 32–36 ms at ~5,000 tests/s, 33 ms of it "the
+  methods between" draws, and the render thread 25–31 ms: the cost follows the tests, not
+  the submits. Not known yet: how much is the decoder's 200 us wait for the next push
+  (counted as run), the pass each test restarts, or the vCPU held by the faults above.
+  The owner's next log has `HAKUX_HLE_PB_NOVIS=1`.
+
 ## Waiting on others
 
 - Chihiro plan: the owner's approval.
