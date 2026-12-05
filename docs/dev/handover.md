@@ -70,6 +70,22 @@ The next tag is **FQ**.
   (counted as run), the pass each test restarts, or the vCPU held by the faults above.
   The owner's next log has `HAKUX_HLE_PB_NOVIS=1`.
 
+## FP's second log, `HAKUX_HLE_PB_NOVIS=1` (scratchpad `fp2/`)
+
+- **`4D530004`: the visibility tests are not the cost.** 0 tests, and a frame's decoding is
+  still 29–36 ms (33 ms "the methods between" draws) at 590–810 draws, render 22–30 ms,
+  22–30 fps: as with the tests on. The pre-FP log decodes 930–980 draws in 7 ms at 30 fps.
+  What differs in the slow scenes is the methods: per 5 s `0b00` (program words) 46,704
+  against 5,804, `1880/1884/18a0/18a4/1964` (immediate attributes) ~31,000 each against
+  ~1,100, `17fc` 16,800 against 1,872; ~11 us a method, far above a register write. Only 317
+  PUT writes in 5 s, so it is not the 200 us wait. Which method is dear is not known: the
+  next build needs the decoder's time by method group (no fix before that).
+- **`4D530064`:** unchanged with the tests off (stale 87k–151k/s, 13.8–17.5 fps in the slow
+  part, vCPU 54–64 ms): the scout still shuts the report page. `HAKUX_HLE_PB_VISGATE=0`
+  is still the test for it.
+- FP's report-submit change (`c3305bd19c`) showed no proven benefit: the submits were not
+  the cost. Take it out unless a later log shows one (rule: no benefit, out again).
+
 ## Waiting on others
 
 - Chihiro plan: the owner's approval.
