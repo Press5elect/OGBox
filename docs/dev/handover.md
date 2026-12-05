@@ -45,6 +45,16 @@ FQ's questions, one per area:
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
 
+## FS's log (scratchpad `fs1/`): answered
+
+- `4D530064`: shadows right, no dropped frames (the owner). The depth-clamp fix holds.
+- `4D530004`: still 22-28 fps. Against FP's `VISGATE=0` run (scratchpad `fp3/`), same work
+  (~1.6M ARRAY_ELEMENT16 and ~14k draws a second), but ~5,000 dirty faults a second (vs 71), the
+  decoder dry ~3,500 times a second (vs ~0) and 24-40 ms a frame of "methods between" draws (vs 3.5).
+  The gate costs a fault per visibility test. Its one recorded reason (`4D530064`'s close-range
+  shadow flicker with the gate off) was the depth clamp. Asked the owner: FS with
+  `env HAKUX_HLE_PB_VISGATE=0`, both titles. If both are right, the next build turns the gate off.
+
 ## FQ's log (scratchpad `fq1/`): answered
 
 - `4D530004`: faults down to 4–6k/s (from 40–150k/s) and gate waits small, but the seconds with
