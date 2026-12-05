@@ -17,7 +17,7 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 | Tree | Branch | State |
 | --- | --- | --- |
 | `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | `0852aab` (Insignia, Online mode) on `171f860` (#32) on `8134eb1` (FN), unpushed |
-| `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ |
+| `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR |
 | `/home/user/ogbox-wt/nexus` | `ui-nexus` | `48d3e67` Nexus Core theme (build FO), local only |
 
 `fq-work` = `fp-work` + reverts of `0021f1326d` (diagnostic) and `c3305bd19c` (report submits:
@@ -30,7 +30,8 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 | --- | --- | --- |
 | FN | Frame generation still guard (PSGopher's) | Do still screens stop shimmering with frame generation on? |
 | FO | Nexus Core theme | Does the theme look and read right on the TV? |
-| FQ | Report-beside fix; Insignia on; Online mode; dashboard entry; guide (ZIP sha256 starts `c5ef3aaf8f1acce3`) | Below |
+| FR (ZIP sha256 starts `fe60d5684211b814`) | FQ + the report page shut again at a frame's end (`ed0719473f`) + FP's report submits back (`cbbc05fcf0`) | `4D530064`'s shadows at close range as on FP; `4D530004` at 30 fps in the slow scenes; no boot.txt lines |
+| FQ (answered) | Report-beside fix; Insignia on; Online mode; dashboard entry; guide (ZIP sha256 starts `c5ef3aaf8f1acce3`) | Below |
 
 FQ's questions, one per area:
 1. `4D530004` and `4D530064` with **no boot.txt lines**: 30 fps in the scenes that were slow, and
@@ -42,6 +43,20 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## FQ's log (scratchpad `fq1/`): answered
+
+- `4D530004`: faults down to 4–6k/s (from 40–150k/s) and gate waits small, but the seconds with
+  3,500–4,100 forced report submits run at 23–27 fps (the decoder's "methods between" draws
+  20–36 ms a frame); under ~500 submits, 30 fps. FQ had taken out `c3305bd19c`, whose benefit the
+  faults had hidden in FP: put back (`cbbc05fcf0`).
+- `4D530064`: 30 fps throughout, but the shadows wrong again. Cause (from the code): the access
+  beside the page gave it back in the frame its test was pushed (nothing late), so the read in
+  the next frame found it open. `ed0719473f`: at a FLIP_INCREMENT_WRITE the scout passes, a page
+  open with reports of earlier frames unwritten is shut again (coh16k R3/R4). Not proven on the
+  console that this is the whole cause: FR answers it.
+- Insignia: NAT started with Insignia's DNS in each run; the dashboard ran (its menus, sounds);
+  its second run sent 32 frames and got 10. The owner hasn't said how far sign-up got.
 
 ## FQ's core fix (`b8eac0e231`)
 
@@ -58,7 +73,7 @@ earlier frame's report written 5 ms later: 1 fault, a 5.3 ms wait, then 0) pass 
 its report right after the scout shuts it often enough that the earlier wait costs (the log's
 gate waits line will say).
 
-## FQ's front end (`0852aab`)
+## FQ's front end (`0852aab`, also in FR)
 
 - Insignia no longer greyed (`ogbox_settings.cpp`, `net=nat`, `dns=`).
 - `online_mode`: "insignia" (default: on with the Insignia connection), "1", "0".
