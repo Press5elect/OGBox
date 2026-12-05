@@ -86,6 +86,25 @@ The next tag is **FQ**.
 - FP's report-submit change (`c3305bd19c`) showed no proven benefit: the submits were not
   the cost. Take it out unless a later log shows one (rule: no benefit, out again).
 
+## FP's third log, `HAKUX_HLE_PB_VISGATE=0` (scratchpad `fp3/`): the cause, confirmed
+
+- Both titles hold 30.0 fps in every window in play, `stale` 0/s (`4D530064` at most 113/s).
+  `4D530004` decodes 570–720 draws in 5.3–6.4 ms (33 ms with the gate) with 5,000–8,000
+  tests a second running; `4D530064`'s vCPU is 31.5–33 ms (54–72 ms with the gate).
+- So the report gate on a 16 KiB host page was the whole slowdown in both, the decoder's
+  33 ms included; the "decoder by method group" diagnostic is not needed.
+- Not built yet (the owner said not to). Proposed for FQ: the gate gives a page up when
+  the accesses emulated beside it pass a rate (both titles: 40k–150k/s), so titles whose
+  report page has no hot neighbour keep the gate; `c3305bd19c` (no benefit shown) and the
+  fault diagnostic `0021f1326d` out. Ask the owner whether anything flickered with the
+  gate off.
+- **Insignia** (the owner asked): the core has xbased's network code (`native/net`: NAT,
+  Insignia's DNS, Kai, LAN) and its Setup Assistant fixes; OGBox greyed the choice out in
+  0.0.6 (`05f29b3`, "as asked"; `ogbox_settings.cpp` ~442 and `&& false` at ~1133). It was
+  never run on the PS5. xbased since: Online mode turns frame-rate patches, mods, cheats
+  and fast forward off (Insignia bans for them, xbased #400), "Open the Xbox dashboard"
+  for the account pages (the owner's own `xboxdash.xbe` in the hard disk's C:).
+
 ## Waiting on others
 
 - Chihiro plan: the owner's approval.
