@@ -6634,8 +6634,17 @@ public:
 		const ogbox::Option *opt{ nullptr };
 	};
 
+	/* 1.0.7: the FPS counter too (#32): a global setting the quick menu changes at once */
+	static bool quickOptLive(const ogbox::Option &o)
+	{
+		return std::string(o.key) == "show_fps";
+	}
+
 	static bool quickOptAllowed(const ogbox::Option *o)
 	{
+		if (o && quickOptLive(*o)) {
+			return true;
+		}
 		return o && o->perGame && !o->text && !o->choices.empty() &&
 			(o->section == ogbox::Section::Graphics || o->section == ogbox::Section::Performance ||
 				o->section == ogbox::Section::Audio || o->section == ogbox::Section::Console || o->section == ogbox::Section::Video);
@@ -6789,6 +6798,13 @@ public:
 	void quickStepOption(const ogbox::Option &o, int by)
 	{
 		std::string next = ogbox::Settings::step(o, prefs.value(o.key), by);
+		if (quickOptLive(o)) {
+			prefs.setGlobal(o.key, next);
+			prefs.flush();
+			showFps = next != "0";
+			fpsCorner = next;
+			return;
+		}
 		if (std::string(o.key) == "render_scale" && prefs.global("high_res") != "1") {
 			/* 0.0.9: 1x to 6x round, unless Settings > Advanced unlocks 7x to 12x */
 			const int at = std::max(1, std::min(6, std::atoi(prefs.value(o.key).c_str())));
