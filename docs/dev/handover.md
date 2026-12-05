@@ -68,6 +68,13 @@ FQ's questions, one per area:
   reads the memory (that target is carried on)`: its depth-of-field pass reads its depth buffer's
   memory, which the GPU never writes (`f5081a1d09`: given the depth it drew coloured triangles).
   Likely the blur, not proven. Asked the owner whether an older build was sharp.
+- Render-target dumps (FS, swaps 3000-3005; scratchpad `wg1/` at 1x, `wg3/` at 2x): the owner
+  says 1x looks right and 2x is already blurry. The pass order is the same at both (15 snapshots a
+  frame: the 640x480 frames 1 and 7, 320x240 and 160x120 chains at guest resolution). The DoF's
+  depth read is not scale-dependent (depth never lands in memory at any scale: readbacks are colour
+  only), so it isn't the 2x cause. At 2x the 160x120 chain (322, 1118, 1119) carries white shapes
+  that are black at 1x (different scenes, so not a clean comparison). Next: A/B at 2x with
+  `env NC_HLE_HALFSCALE=0` (the small chain scaled with the frame).
 
 ## FQ's log (scratchpad `fq1/`): answered
 
