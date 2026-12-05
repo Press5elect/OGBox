@@ -58,6 +58,17 @@ FQ's questions, one per area:
   tests and ~8,000 submits a second, decoder never dry). FT turns the gate off for the two titles
   only (the gate's origin is the core's first commit, no title on record: others keep it).
 
+## FS + `VISGATE=0` across titles (scratchpad `vg0/`)
+
+- The owner ran FS with `env HAKUX_HLE_PB_VISGATE=0` in `4D530064`, `55530041`, `4D530039`,
+  `4B4E0034` and `534300F7`. The only serious problem was `4B4E0034`: a blurry picture whatever the
+  settings.
+- Not the gate: `4B4E0034` makes no visibility tests (no report statistics; 2 GET_REPORTs at
+  start). Its three runs log `zread: a 640x480 texture over the depth target at 01258000 ...
+  reads the memory (that target is carried on)`: its depth-of-field pass reads its depth buffer's
+  memory, which the GPU never writes (`f5081a1d09`: given the depth it drew coloured triangles).
+  Likely the blur, not proven. Asked the owner whether an older build was sharp.
+
 ## FQ's log (scratchpad `fq1/`): answered
 
 - `4D530004`: faults down to 4–6k/s (from 40–150k/s) and gate waits small, but the seconds with
