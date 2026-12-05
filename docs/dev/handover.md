@@ -63,8 +63,10 @@ FQ's questions, one per area:
 - The owner ran FS with `env HAKUX_HLE_PB_VISGATE=0` in `4D530064`, `55530041`, `4D530039`,
   `4B4E0034` and `534300F7`. The only serious problem was `4B4E0034`: a blurry picture whatever the
   settings.
-- Not the gate: `4B4E0034` makes no visibility tests (no report statistics; 2 GET_REPORTs at
-  start). Its three runs log `zread: a 640x480 texture over the depth target at 01258000 ...
+- Wrong at first: "no visibility tests" came from a `VISGATE=0` log, where the gate logs nothing.
+  With the gate on (`wg1/`, `wg3/`) it waits on 400-1000 reads a run; "pages given back for an
+  access beside them" stays 0 and no "depth clamp" line: FQ's and FS's changes don't act here.
+  Earlier note: Its three runs log `zread: a 640x480 texture over the depth target at 01258000 ...
   reads the memory (that target is carried on)`: its depth-of-field pass reads its depth buffer's
   memory, which the GPU never writes (`f5081a1d09`: given the depth it drew coloured triangles).
   Likely the blur, not proven. Asked the owner whether an older build was sharp.
@@ -75,6 +77,10 @@ FQ's questions, one per area:
   only), so it isn't the 2x cause. At 2x the 160x120 chain (322, 1118, 1119) carries white shapes
   that are black at 1x (different scenes, so not a clean comparison). Next: A/B at 2x with
   `env NC_HLE_HALFSCALE=0` (the small chain scaled with the frame).
+- The owner's photo at 2x (swap 3001's scene): stretched walls, saturated green/magenta, white
+  lawn: the 1.0.2 fixes' symptoms back (exploding meshes, white ground: scaled images written
+  back over game memory; gone at 1x then too). Not acting here: report-beside, the depth-clamp
+  change. Next: the published 1.0.5 at 2x in the same place, to bracket the regression.
 
 ## FQ's log (scratchpad `fq1/`): answered
 
