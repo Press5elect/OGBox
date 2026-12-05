@@ -15,8 +15,8 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | `8134eb1` (frame generation still guard, build FN), unpushed |
-| `/home/user/hx-wt/nv-field` | `nv-field` (= `tiers9`, pushed) | `85239fc3d9` |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | `171f860` (#32 and this file) on `8134eb1` (FN), unpushed |
+| `/home/user/hx-wt/nv-field` | `fp-work` (local) on `tiers9` (`85239fc3d9`, pushed) | `0021f1326d`: four commits, build FP |
 | `/home/user/ogbox-wt/nexus` | `ui-nexus` | `48d3e67` Nexus Core theme (build FO), local only |
 
 ## Test builds waiting on the owner
@@ -25,24 +25,35 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 | --- | --- | --- |
 | FN | Frame generation still guard (PSGopher's) | Do still screens stop shimmering with frame generation on? |
 | FO | Nexus Core theme | Does the theme look and read right on the TV? |
+| FP | The four tasks below (ZIP sha256 starts `c8dd2e1c82123152`) | `4D530004`: faster in the slow scenes? `4D530064`: the log's "dirty page faults in" lines. Any game: anything worse? The FPS counter in the quick menu (TRIANGLE) |
 
-The next tag is **FP**.
+FP's core is `fp-work`: `c3305bd19c` report submits, `1c547ce0cf` constant generation,
+`10442e6384` `cpu_used` expiry, `0021f1326d` the fault diagnostic (take it out once read).
+The next tag is **FQ**.
 
 ## Open tasks (the owner asked for all four)
 
 1. **`4D530004` (#33), occlusion queries.** Under 20 fps the decoder forces 5,300–6,400
    submits a second for visibility reports (`hle_pbd_idle()` kicks whenever `vis_unsent`);
    at 27–31 fps it is ~20/s. About 0.14 ms of CPU per kick on the decoder and render threads.
-   Next: confirm with a build, then make the report path cheaper.
+   FP: the idle submit at most every 4 ms (`HAKUX_HLE_PB_VISKICK_US`, 0 = as before), the
+   rest sent before the decoder sleeps; the stats line's `vis N (kicks M, left L)`. To
+   confirm the cause on any build: `debug.hakux.env=HAKUX_HLE_PB_NOVIS=1` in `props.txt`
+   turns the queries off.
 2. **`4D530064` (#34), write-watch faults.** 100k–160k faults a second (Halo 1: 25k–37k);
    hot pages `0205c000`, `02094000`, `020f4000`, `022f8000`, `021d0000`, `01f2c000`;
    `vb in place 0 copied 33905745`. Find what those pages are and why they stay watched
-   (`native/hle/dirty.c`, `hw/xbox/hle/mem/barrier.c`).
-3. **#32, FPS counter in the quick menu.** `quickOptAllowed()` in `ps5/src/ogbox_main.cpp`
-   leaves out `Section::Interface`; the live change of `show_fps` is already handled.
+   (`native/hle/dirty.c`, `hw/xbox/hle/mem/barrier.c`). The old log's barrier first writes
+   total only 96,864 and the top page gets ~256/s: the faults are spread over thousands of
+   pages. FP logs `dirty page faults in N s: stale / views / lost; first writes by <part>`
+   (copied, watch, arm, place, open, keep, src, rt, tex): read which part dominates.
+3. **#32, FPS counter in the quick menu.** Done in `171f860` (`quickOptLive`): listed under
+   TRIANGLE, written to the global setting and applied at once. Awaits FP.
 4. **xbased ports.** Constant generation bumped only on a change (xbased 76bce70; OGBox
    bumps on every word, `pbdraw.c` ~6143) and the render target `cpu_used` expiry
-   (xbased b52fcf9; OGBox never clears it, `pbdraw.c` ~161, ~1244).
+   (xbased b52fcf9; OGBox never clears it, `pbdraw.c` ~161, ~1244). Both ported in FP.
+   The core's host tests (36 of 36) don't compile `pbdraw.c`/`pbmode.c`: only the PS5
+   build checked these, with no new warnings.
 
 ## Waiting on others
 
