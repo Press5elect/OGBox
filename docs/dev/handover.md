@@ -57,6 +57,9 @@ FQ's questions, one per area:
   console that this is the whole cause: FR answers it.
 - Insignia: NAT started with Insignia's DNS in each run; the dashboard ran (its menus, sounds);
   its second run sent 32 frames and got 10. The owner hasn't said how far sign-up got.
+- The next log (`fr1/`, FQ): the Setup Assistant ran 40 s (18 frames out, 15 in) and left to the
+  dashboard; the dashboard relaunched into `XODash\xonlinedash.xbe` (the online dashboard), which
+  ran 9 minutes with 125 frames out and 203 in, no crash. Whether the account was made: ask.
 
 ## `4D530064`'s striped shadow (the owner's clip from FQ; FP the same)
 
@@ -67,9 +70,22 @@ FQ's questions, one per area:
 - Suspect, not proven: `03fe5000` bound as a 64x64 linear target (format 12, pitch 256) and a
   64x64 swizzled one (format 06, pitch 0), in FP's three logs and FQ's. The twin rule
   (`twin_take`) needs the same pitch: it never acted (0 "its twin" lines), so
-  `HAKUX_HLE_PB_TWINS=0` changes nothing. Also `02b1b000`: 160x120 and 128x128 targets drawing
-  over each other 512+ times. Next: a draw log while the shadow shows, to see what draws into
-  `03fe5000` and what reads it.
+  `HAKUX_HLE_PB_TWINS=0` changes nothing.
+- Draw log from FQ (scratchpad `fr1/`, `h2.log`; settings 6x, SSAA, ANISO 16, TEXUP 2, PCF 3):
+  each frame draws four shadows, each as: clear 580 (`02b1b000`, 128x128 pitch 512) white;
+  9-13 silhouettes into 580; a blur quad into 581 (`02b2b000`) from 580; a blur quad back into
+  580 from 581 (blending off); then 9-12 floor draws reading 580 with border addressing (border
+  `00ffffff`) and multiplying the floor by it. After the four shadows, the bloom ping-pongs
+  14 (`02b1b000` 160x120 pitch 640) and 15 (`02b31800`): the same memory as 580 and 581, as on
+  the Xbox. The "rt upload" of 580 and 581 (memory into the image) comes once a frame, just
+  before the clear of 580 and the blur quad into 581, so the bloom's bytes are drawn over. 580 and
+  581 render at 1x (`surf_scale`: linear, at most 360x288; `NC_HLE_HALFSCALE=0` scales them).
+- Ruled out by reading the code: shadow compare (580 is a colour format: `shadow_fmt` 0), PCF and
+  aniso (not mipmapped), the rect clamp (`lin_rect`: the texture is the whole target),
+  `target_part` (no target of pitch 512 before 580: the floor reads 580's image).
+- The clip's bad frame: a band of thin vertical streaks from a straight edge, as from one row of
+  an image stretched. Not found yet what gives that row. Asked the owner for A/Bs without a build
+  (`env NC_HLE_HALFSCALE=0`; 1x and no anti-aliasing for `4D530064`; texture upscaling off).
 
 ## FQ's core fix (`b8eac0e231`)
 
