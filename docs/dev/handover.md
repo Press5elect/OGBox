@@ -17,7 +17,7 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 | Tree | Branch | State |
 | --- | --- | --- |
 | `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | `0852aab` (Insignia, Online mode) on `171f860` (#32) on `8134eb1` (FN), unpushed |
-| `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR |
+| `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR; `6d1b29a957`: build FS |
 | `/home/user/ogbox-wt/nexus` | `ui-nexus` | `48d3e67` Nexus Core theme (build FO), local only |
 
 `fq-work` = `fp-work` + reverts of `0021f1326d` (diagnostic) and `c3305bd19c` (report submits:
@@ -30,6 +30,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 | --- | --- | --- |
 | FN | Frame generation still guard (PSGopher's) | Do still screens stop shimmering with frame generation on? |
 | FO | Nexus Core theme | Does the theme look and read right on the TV? |
+| FS | FR + no depth clamp for EQUAL passes that write no depth (`6d1b29a957`) | `4D530064`'s character shadows solid, no streaks or flicker; `HAKUX_HLE_EQ_CLAMP=1` is FR's behaviour |
 | FR (ZIP sha256 starts `fe60d5684211b814`) | FQ + the report page shut again at a frame's end (`ed0719473f`) + FP's report submits back (`cbbc05fcf0`) | `4D530064`'s shadows at close range as on FP; `4D530004` at 30 fps in the slow scenes; no boot.txt lines |
 | FQ (answered) | Report-beside fix; Insignia on; Online mode; dashboard entry; guide (ZIP sha256 starts `c5ef3aaf8f1acce3`) | Below |
 
@@ -86,6 +87,12 @@ FQ's questions, one per area:
 - The clip's bad frame: a band of thin vertical streaks from a straight edge, as from one row of
   an image stretched. Not found yet what gives that row. Asked the owner for A/Bs without a build
   (`env NC_HLE_HALFSCALE=0`; 1x and no anti-aliasing for `4D530064`; texture upscaling off).
+- Cause found (FR's render-target dump, `HAKUX_HLE_RTDUMP_SWAPS=2400-2409` at 1x, scratchpad
+  `rtd2/`): the 128x128 shadow image is right in every frame; the floor after its receiver draws
+  is bare or striped. The receivers test EQUAL without writing depth and set ZCLAMP_EN (`zmm 10`);
+  every depth-writing draw and 379 other EQUAL passes have it off. The rasterizer's clamp also
+  turns off near/far clipping (RADV), so near-clipped floor triangles rasterize a step off. FS
+  (`6d1b29a957`) leaves the clamp off for EQUAL passes that write no depth.
 - `NC_HLE_HALFSCALE=0` (FR, scratchpad `hs0/`): the streaks stay, so 580/581 at 1x is not the
   cause. FR's frame-end re-shut acted once in the run.
 
