@@ -1875,6 +1875,18 @@ int ogbox_patches_check(const NcDisc *disc, const char *key, const OgboxBuf *xbe
     return n;
 }
 
+static bool g_online;
+
+void ogbox_online_set(bool on)
+{
+    g_online = on;
+}
+
+bool ogbox_online(void)
+{
+    return g_online;
+}
+
 int ogbox_patches_prepare(const NcDisc *disc, const char *key, const char *work_dir, FILE *manifest)
 {
     /* 1.0.4: default.xbe's CRC-32 and size, if the release check didn't read them (the player's BPS
@@ -1891,9 +1903,16 @@ int ogbox_patches_prepare(const NcDisc *disc, const char *key, const char *work_
     db_load_all(key);
     g_user_log = false;
     read_on(key);
-    unsigned on = 0;
+    unsigned on = 0, offline = 0;
     for (unsigned i = 0; i < g_ndb; i++) {
+        if (g_online && g_db[i].p.on) {   /* FQ: Online mode: none applied */
+            g_db[i].p.on = false;
+            offline++;
+        }
         on += g_db[i].p.on;
+    }
+    if (offline) {
+        pshakux_log("patches: Online mode: %u patches on but not applied", offline);
     }
     pshakux_log("patches: %s: %u in gamedata/patches.db, %u of yours, %u on", key, g_ndb - g_nuser, g_nuser, on);
     if (!on || !disc) {

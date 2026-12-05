@@ -1037,6 +1037,22 @@ void ogbox_mods_prepare(int disc_fd, const char *work_dir)
             }
         }
     }
+    if (ogbox_online()) {
+        /* FQ: Online mode: the mods and cheats left out, the game fixes kept (they make the game run as
+         * on the Xbox: no faster, no other frame rate) */
+        unsigned off = 0;
+        for (unsigned i = 0; i < g_nmods; i++) {
+            if (g_mods[i].on && !g_mods[i].gamefix) {
+                g_mods[i].on = false;
+                off++;
+            }
+        }
+        for (unsigned i = 0; i < g_ncheats; i++) {
+            off += g_cheats[i].on;
+            g_cheats[i].on = false;
+        }
+        pshakux_log("mods: Online mode: %u mods and cheats on but left out; game fixes kept", off);
+    }
     unsigned on = 0;
     for (unsigned i = 0; i < g_nmods; i++) {
         on += g_mods[i].on;

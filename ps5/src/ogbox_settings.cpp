@@ -436,11 +436,18 @@ std::vector<Option> makeOptions()
 		"hdtv", true });
 	// ---- Network
 	o.push_back({ "network", Section::Network, "Connection",
-		"System link: play with the consoles on your network, or over the Internet through XLink Kai. Xbox Live "
-		"through Insignia: work in progress.",
+		"System link: play with the consoles on your network, or over the Internet through XLink Kai. Xbox Live: "
+		"Insignia's replacement servers (insignia.live). Insignia needs your console registered once and an Xbox Live "
+		"account: see Sign up for Insignia below.",
 		{ { "off", "Off (no cable)" }, { "lan", "LAN: consoles on this network" },
-			{ "kai", "XLink Kai: over the Internet" }, { "insignia", "Xbox Live: Insignia (work in progress)", true } },
+			{ "kai", "XLink Kai: over the Internet" }, { "insignia", "Xbox Live: Insignia" } },
 		"off", false });
+	/* FQ: Online mode (xbased #278/#400's): Insignia bans players whose games run patched or faster */
+	o.push_back({ "online_mode", Section::Network, "Online mode",
+		"Games run as on the Xbox: no frame-rate patches, mods, cheats or trainers, and the speed limit and uncapped "
+		"frame rate held at the Xbox's. Insignia bans players who use them. Game fixes stay on: they only make a game "
+		"run as it does on the Xbox. With Insignia (the default): on whenever the connection is Insignia.",
+		{ { "insignia", "With Insignia" }, { "1", "Always" }, { "0", "Off" } }, "insignia", false });
 	{
 		Option peers{ "lan_peers", Section::Network, "Other consoles",
 			"Consoles the network's broadcasts don't reach, by address: lan_peers=10.147.17.5, 10.147.17.9:3075 in /data/ogbox/settings.txt.",
@@ -944,8 +951,18 @@ std::string Settings::step(const Option &o, const std::string &v, int by)
 }
 
 /* 1.0.4: the speed limit: a percentage, 0 Unlimited; a value not among the choices: 100% */
+/* FQ: Online mode: "1" always, "insignia" (the default) with the connection Insignia's */
+bool Settings::online() const
+{
+	const std::string v = global("online_mode");
+	return v == "1" || ((v.empty() || v == "insignia") && global("network") == "insignia");
+}
+
 unsigned Settings::speedLimit() const
 {
+	if (online()) {
+		return 100u;   // FQ: Online mode: the Xbox's speed
+	}
 	const std::string v = value("speed_limit");
 	return v == "150" ? 150u : v == "200" ? 200u : v == "300" ? 300u : v == "0" ? 0u : 100u;
 }
@@ -953,7 +970,9 @@ unsigned Settings::speedLimit() const
 std::vector<std::string> Settings::coreArgs() const
 {
 	std::vector<std::string> a;
-	if (on("uncapped")) {
+	if (online()) {   // FQ: Online mode: the core leaves the rest out (hakux_core.c)
+		a.push_back("online");
+	} else if (on("uncapped")) {
 		a.push_back("uncap");
 	}
 	{
@@ -1130,7 +1149,7 @@ std::vector<std::string> Settings::coreArgs() const
 			a.push_back("net=kai");
 			a.push_back("kai=" + kai);
 		}
-	} else if (net == "insignia" && false) {   // 0.0.6: Insignia is greyed out (work in progress)
+	} else if (net == "insignia") {   // FQ: Insignia (0.0.6 greyed it out): NAT, Insignia's DNS
 		const std::string dns = trim(value("insignia_dns"));
 		a.push_back("net=nat");
 		a.push_back("dns=" + (dns.empty() ? std::string("46.101.64.175") : dns));

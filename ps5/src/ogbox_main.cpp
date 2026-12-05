@@ -2539,7 +2539,9 @@ public:
 		/* 0.1.54: the game's trainer (core/ogbox_trainers.h), run by hakuX before the game */
 		static std::vector<std::string> fromTrainer;
 		fromTrainer.clear();
-		if (!key.empty()) {
+		if (!key.empty() && prefs.online()) {
+			pshakux_log("ogbox: Online mode: no trainer, patches, mods or cheats; the Xbox's speed");   // FQ
+		} else if (!key.empty()) {
 			char rel[384] = "", bits[128] = "", path[1024] = "";
 			if (ogbox_trainers_chosen(key.c_str(), rel, sizeof(rel), bits, sizeof(bits))) {
 				setTrainerRoots();
@@ -9784,7 +9786,7 @@ public:
 			return g;
 		}
 		case SP_NETWORK:
-			return { { "Online play", { "network", "insignia_dns", "kai_engine", "lan_peers" } } };
+			return { { "Online play", { "network", "online_mode", "insignia_dns", "kai_engine", "lan_peers" } } };
 		case SP_LIST:
 			return { { "Places", { "list_games", "list_internal", "list_usb", "list_ext", "list_network" } },
 				{ "How it looks", { "home_layout", "list_covers", "list_names", "list_sort", "list_sizes" } } };
@@ -10142,6 +10144,50 @@ public:
 		};
 	}
 
+	/* FQ: Settings > Network and shares: Online mode's warning, the Xbox dashboard (Xbox Live's account
+	 * pages) and the steps to sign up for Insignia. OGBox includes no Xbox file: the dashboard is the
+	 * player's own, copied from their Xbox to the hard disk's C: drive. */
+	void insigniaRows(const std::string &hdd, std::vector<ui::SetRow> &rows, std::vector<RowAct> &acts)
+	{
+		if (forGame) {
+			return;
+		}
+		const bool insignia = prefs.global("network") == "insignia";
+		if (insignia && !prefs.online()) {
+			actionRow("online_warn", "Online mode is off", "risk of a ban", "With Insignia, turn Online mode on (or set it to "
+				"With Insignia): Insignia bans players whose games run with frame-rate patches, mods, cheats, trainers or a "
+				"faster speed.", nullptr, rows, acts, ui::Icon::Info);
+		}
+		groupRow("Sign up for Insignia", rows, acts);
+		const bool dash = dashboardPresent(hdd);
+		actionRow("ins_1", "1. Register the console", "once", "Get the Insignia Setup Assistant disc image from insignia.live "
+			"(its Connect guide), put it with your games and start it like a game, with the connection set to Xbox Live: "
+			"Insignia. It registers this console with Insignia. Once is enough.", nullptr, rows, acts, ui::Icon::Info);
+		actionRow("ins_2", "2. Create or recover your account", dash ? "the Xbox dashboard" : "needs the Xbox dashboard",
+			"In the Xbox dashboard's Xbox Live pages: make a new account, or recover one you made before. OGBox doesn't "
+			"include the dashboard: copy xboxdash.xbe and its folders from your own Xbox's C: drive (dashboard 5960) to " +
+			hdd + "/Partition2.", nullptr, rows, acts, ui::Icon::Info);
+		actionRow("ins_3", "3. Sign in from a game", "", "Start a game that plays on Xbox Live, open its Xbox Live menu and sign "
+			"in with your account. Keep Online mode on while you play.", nullptr, rows, acts, ui::Icon::Info);
+		if (dash && library) {
+			actionRow("dash_open", "Open the Xbox dashboard", "start", "Your Xbox dashboard from the hard disk's C: drive, with "
+				"no disc: its Xbox Live pages make or recover an account.",
+				[this]() {
+					if (!startPath.empty()) {
+						return;
+					}
+					leaveSettings();   // the settings written first: the dashboard runs with this connection
+					startPath = "none";
+					startDelay = 2;
+					pshakux_log("settings: starting the Xbox dashboard (Network and shares)");
+				}, rows, acts, ui::Icon::Dash);
+		} else if (!dash) {
+			actionRow("dash_open", "Open the Xbox dashboard", "not on the hard disk", "OGBox doesn't include the Xbox dashboard. "
+				"Copy xboxdash.xbe and its folders from your own Xbox's C: drive (dashboard 5960) to " + hdd + "/Partition2; "
+				"this entry starts it then.", nullptr, rows, acts, ui::Icon::Dash);
+		}
+	}
+
 	/* The page's rows and what each does. */
 	void settingsModel(int page, std::vector<ui::SetRow> &rows, std::vector<RowAct> &acts)
 	{
@@ -10187,6 +10233,7 @@ public:
 			}
 			break;
 		case SP_NETWORK:
+			insigniaRows(hdd, rows, acts);   // FQ
 			shareRows(rows, acts);
 			break;
 		case SP_LIST:

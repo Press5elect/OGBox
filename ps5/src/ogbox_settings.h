@@ -83,7 +83,8 @@ public:
 
 	/* hakuX's core's arguments for this run (native/core/options.h). */
 	std::vector<std::string> coreArgs() const;
-	unsigned speedLimit() const;   // 1.0.4: "speed_limit" as a percentage, 0 Unlimited
+	unsigned speedLimit() const;
+	bool online() const;   // FQ: Online mode on (online_mode, network)   // 1.0.4: "speed_limit" as a percentage, 0 Unlimited
 
 private:
 	std::string gameKey;

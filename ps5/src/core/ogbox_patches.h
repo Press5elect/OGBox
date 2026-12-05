@@ -80,6 +80,12 @@ int ogbox_patches_user_files(const char *key, OgboxUserPatchFile *out, int max);
 /* One attached to key's title ID (any version), or detached; false if attach_file can't be written. */
 bool ogbox_patches_attach(const char *key, const char *rel, bool on);
 
+/* OGBox FQ: Online mode (Settings > Network and shares), for Insignia, which bans players whose games
+ * run patched or faster: at the game's start no XBE patch, mod, cheat or trainer is applied (game fixes,
+ * which only make a game run as on the Xbox, are). Set by the core from its "online" word. */
+void ogbox_online_set(bool on);
+bool ogbox_online(void);
+
 struct NcDisc;
 /* At the game's start: the patches on for key applied to the disc's files, each patched file
  * written into work_dir and a "file" line for it into the manifest. How many files. */

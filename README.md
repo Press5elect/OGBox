@@ -150,7 +150,7 @@ resolution, anti-aliasing, sharpening and so on) is off until you turn it on.
 - **Console:** language, memory (64 MB, or the 128 MB upgrade some patches need; Auto picks it
   when such a patch is on), Fast disc drive, the clock and the hard disk's size.
 - **Video modes:** screen format, 480p, 720p, 1080i, PAL 60 and the video cable.
-- **Network:** off, LAN, XLink Kai or Insignia.
+- **Network:** off, LAN, XLink Kai or Insignia (Xbox Live; see [docs/insignia.md](docs/insignia.md): Online mode, signing up).
 - **Game list:** which places show, covers, layout (list or a grid of covers), names, sort order,
   and disc sizes.
 - **Interface:** the theme (Dark, or Code with its falling green code), the FPS counter, checking
