@@ -17,7 +17,7 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 | Tree | Branch | State |
 | --- | --- | --- |
 | `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | `0852aab` (Insignia, Online mode) on `171f860` (#32) on `8134eb1` (FN), unpushed |
-| `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR; `6d1b29a957`: build FS |
+| `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR; `6d1b29a957`: build FS; `4dbb4dab98`: build FT |
 | `/home/user/ogbox-wt/nexus` | `ui-nexus` | `48d3e67` Nexus Core theme (build FO), local only |
 
 `fq-work` = `fp-work` + reverts of `0021f1326d` (diagnostic) and `c3305bd19c` (report submits:
@@ -30,7 +30,8 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 | --- | --- | --- |
 | FN | Frame generation still guard (PSGopher's) | Do still screens stop shimmering with frame generation on? |
 | FO | Nexus Core theme | Does the theme look and read right on the TV? |
-| FS | FR + no depth clamp for EQUAL passes that write no depth (`6d1b29a957`) | `4D530064`'s character shadows solid, no streaks or flicker; `HAKUX_HLE_EQ_CLAMP=1` is FR's behaviour |
+| FT (ZIP sha256 starts `f0aae1bfef0a93a4`) | FS + no report gate for `4D530004` and `4D530064` (`50530dc709`); FR's frame-end re-shut taken out (`4dbb4dab98`, no benefit) | Both titles with no boot.txt lines: `4D530004` 30 fps, `4D530064` shadows and lighting right; log line `report gate: off for title` |
+| FS (answered) | FR + no depth clamp for EQUAL passes that write no depth (`6d1b29a957`) | `4D530064`'s character shadows solid, no streaks or flicker; `HAKUX_HLE_EQ_CLAMP=1` is FR's behaviour |
 | FR (ZIP sha256 starts `fe60d5684211b814`) | FQ + the report page shut again at a frame's end (`ed0719473f`) + FP's report submits back (`cbbc05fcf0`) | `4D530064`'s shadows at close range as on FP; `4D530004` at 30 fps in the slow scenes; no boot.txt lines |
 | FQ (answered) | Report-beside fix; Insignia on; Online mode; dashboard entry; guide (ZIP sha256 starts `c5ef3aaf8f1acce3`) | Below |
 
@@ -53,7 +54,9 @@ FQ's questions, one per area:
   decoder dry ~3,500 times a second (vs ~0) and 24-40 ms a frame of "methods between" draws (vs 3.5).
   The gate costs a fault per visibility test. Its one recorded reason (`4D530064`'s close-range
   shadow flicker with the gate off) was the depth clamp. Asked the owner: FS with
-  `env HAKUX_HLE_PB_VISGATE=0`, both titles. If both are right, the next build turns the gate off.
+  `env HAKUX_HLE_PB_VISGATE=0`, both titles. `4D530004`: locked 30 fps (scratchpad `fs2/`: ~7,100
+  tests and ~8,000 submits a second, decoder never dry). FT turns the gate off for the two titles
+  only (the gate's origin is the core's first commit, no title on record: others keep it).
 
 ## FQ's log (scratchpad `fq1/`): answered
 
