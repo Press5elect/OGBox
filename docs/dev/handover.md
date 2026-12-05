@@ -58,6 +58,19 @@ FQ's questions, one per area:
 - Insignia: NAT started with Insignia's DNS in each run; the dashboard ran (its menus, sounds);
   its second run sent 32 frames and got 10. The owner hasn't said how far sign-up got.
 
+## `4D530064`'s striped shadow (the owner's clip from FQ; FP the same)
+
+- The clip (scratchpad `vid1/`): the shadow under a character is missing in most frames and,
+  when drawn, is rows of thin dark dashes, not a soft patch. Present in FP too (gate on), so
+  older than FQ: FR's frame-end re-shut is not expected to fix it (take it out if FR shows no
+  benefit).
+- Suspect, not proven: `03fe5000` bound as a 64x64 linear target (format 12, pitch 256) and a
+  64x64 swizzled one (format 06, pitch 0), in FP's three logs and FQ's. The twin rule
+  (`twin_take`) needs the same pitch: it never acted (0 "its twin" lines), so
+  `HAKUX_HLE_PB_TWINS=0` changes nothing. Also `02b1b000`: 160x120 and 128x128 targets drawing
+  over each other 512+ times. Next: a draw log while the shadow shows, to see what draws into
+  `03fe5000` and what reads it.
+
 ## FQ's core fix (`b8eac0e231`)
 
 On a 16 KiB host page the shut report page (`00060000` in both titles) closes its block, and the
