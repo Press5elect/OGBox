@@ -86,6 +86,8 @@ FQ's questions, one per area:
 - The clip's bad frame: a band of thin vertical streaks from a straight edge, as from one row of
   an image stretched. Not found yet what gives that row. Asked the owner for A/Bs without a build
   (`env NC_HLE_HALFSCALE=0`; 1x and no anti-aliasing for `4D530064`; texture upscaling off).
+- `NC_HLE_HALFSCALE=0` (FR, scratchpad `hs0/`): the streaks stay, so 580/581 at 1x is not the
+  cause. FR's frame-end re-shut acted once in the run.
 
 ## FQ's core fix (`b8eac0e231`)
 
