@@ -30,6 +30,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 | --- | --- | --- |
 | FN | Frame generation still guard (PSGopher's) | Do still screens stop shimmering with frame generation on? |
 | FO | Nexus Core theme | Does the theme look and read right on the TV? |
+| FUA-FUD (bisect, 1.0.3's front end) | `4B4E0034`'s white lawn and spikes, between 1.0.2 (good) and 1.0.3 (broken, the owner's photo): cores on 3ea63db762's first-parent line, FUA `eaeffd4eaf` (mainline: hot pages `c1fd0df7de`, `3fa3d6f8a5`), FUB `cf1c8fffb4` (+ kernel, io, arena merges), FUC `e6ce99399c` (+ xg2: small swizzled depth at 1x, top-left copy, texture slots), FUD `63458df474` (+ xg1: the writeback and landing changes) | At 2x, `NC_HLE_HALFSCALE=0`, the lawn spot: white lawn / spikes, yes or no, each |
 | FT (ZIP sha256 starts `f0aae1bfef0a93a4`) | FS + no report gate for `4D530004` and `4D530064` (`50530dc709`); FR's frame-end re-shut taken out (`4dbb4dab98`, no benefit) | Both titles with no boot.txt lines: `4D530004` 30 fps, `4D530064` shadows and lighting right; log line `report gate: off for title` |
 | FS (answered) | FR + no depth clamp for EQUAL passes that write no depth (`6d1b29a957`) | `4D530064`'s character shadows solid, no streaks or flicker; `HAKUX_HLE_EQ_CLAMP=1` is FR's behaviour |
 | FR (ZIP sha256 starts `fe60d5684211b814`) | FQ + the report page shut again at a frame's end (`ed0719473f`) + FP's report submits back (`cbbc05fcf0`) | `4D530064`'s shadows at close range as on FP; `4D530004` at 30 fps in the slow scenes; no boot.txt lines |
