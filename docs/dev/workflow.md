@@ -103,6 +103,12 @@ OGBox when the patch is regenerated.
   confirms. Check the scenario against the game's own behaviour too: the first failures were the
   model's (a file read into memory the next frames draw over, a frame flipped with the wrong
   target bound).
+- **A bisect's test must reproduce the fault's documented trigger.** 4B4E0034's white lawn
+  comes only after attacking for a while (its heap moves its effect buffers now and then:
+  hakux-native a9ff2923ea, the 1.0.2 notes' "blurred rectangles in attacks"). The 1.0.3 bisect
+  looked at the lawn spot without that, and its "fine" results (FUA, FUC, FUH, FW) were not
+  evidence: the same build was fine in one run and broken in the next. A broken result stands; a
+  fine one counts only when the trigger was done for as long as it takes on a broken build.
 - **Run the PC tests with CI's compilers** (`CC=gcc CXX=g++`). Clang passed a test that ignored
   `system()`'s result; glibc marks it `warn_unused_result`, and g++ under `-Werror` failed CI on
   the 1.0.2 release's pull request.
