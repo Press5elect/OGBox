@@ -38,8 +38,8 @@ The next tag is **FQ**.
    at 27–31 fps it is ~20/s. About 0.14 ms of CPU per kick on the decoder and render threads.
    FP: the idle submit at most every 4 ms (`HAKUX_HLE_PB_VISKICK_US`, 0 = as before), the
    rest sent before the decoder sleeps; the stats line's `vis N (kicks M, left L)`. To
-   confirm the cause on any build: `debug.hakux.env=HAKUX_HLE_PB_NOVIS=1` in `props.txt`
-   turns the queries off.
+   confirm the cause on any build: the line `env HAKUX_HLE_PB_NOVIS=1` in
+   `/data/homebrew/PPSA99251/boot.txt` turns the queries off (the owner knows boot.txt).
 2. **`4D530064` (#34), write-watch faults.** 100k–160k faults a second (Halo 1: 25k–37k);
    hot pages `0205c000`, `02094000`, `020f4000`, `022f8000`, `021d0000`, `01f2c000`;
    `vb in place 0 copied 33905745`. Find what those pages are and why they stay watched
