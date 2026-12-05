@@ -30,7 +30,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 | --- | --- | --- |
 | FN | Frame generation still guard (PSGopher's) | Do still screens stop shimmering with frame generation on? |
 | FO | Nexus Core theme | Does the theme look and read right on the TV? |
-| FQ | Report-beside fix; Insignia on; Online mode; dashboard entry; guide | Below |
+| FQ | Report-beside fix; Insignia on; Online mode; dashboard entry; guide (ZIP sha256 starts `c5ef3aaf8f1acce3`) | Below |
 
 FQ's questions, one per area:
 1. `4D530004` and `4D530064` with **no boot.txt lines**: 30 fps in the scenes that were slow, and
