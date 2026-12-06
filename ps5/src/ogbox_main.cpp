@@ -10243,8 +10243,8 @@ public:
 		actionRow("ins_2", "2. Get the Setup Assistant", "default.xbe or Insignia-Setup.iso", "Download the latest from "
 			"github.com/insignia-live/setup-assistant-release/releases: Insignia-Setup.iso, or default.xbe in a folder of its "
 			"own. Put it with your games.", nullptr, rows, acts, ui::Icon::Info);
-		actionRow("ins_3", "3. Register this console", "once", "On the Setup Assistant's page: Settings > Network, turn Xbox "
-			"Live: Insignia on. Start it, register the Xbox, and wait for the message that it was registered. Once is "
+		actionRow("ins_3", "3. Register this console", "once", "On the Setup Assistant's page, press Xbox Live to turn it "
+			"on. Start it, register the Xbox, and wait for the message that it was registered. Once is "
 			"enough.", nullptr, rows, acts, ui::Icon::Info);
 		actionRow("ins_4", "4. Test the connection", dash ? "the Xbox dashboard" : "needs the Xbox dashboard",
 			"Exit the Setup Assistant. Turn Xbox dashboard on Insignia on (above), open the Xbox dashboard (below), go to "
@@ -10254,7 +10254,7 @@ public:
 		actionRow("ins_5", "5. Your subscription", "insignia.live/connect, step 6", "Give your email address in step 6 of "
 			"insignia.live/connect to get your subscription address, then make or recover your account in the Xbox "
 			"dashboard's Xbox Live pages.", nullptr, rows, acts, ui::Icon::Info);
-		actionRow("ins_6", "6. Play", "a game at a time", "Turn Xbox Live: Insignia on in the game's settings (its page's "
+		actionRow("ins_6", "6. Play", "a game at a time", "On the game's page, press Xbox Live to turn it on (or in the game's "
 			"Settings > Network), start it and sign in from its Xbox Live menu. While it is on, the game's mods, patches, "
 			"cheats and trainers stay off.", nullptr, rows, acts, ui::Icon::Info);
 		if (dash && library) {
@@ -11233,7 +11233,7 @@ public:
 
 	// ---- the game page ----------------------------------------------------------------------------
 
-	enum GameAct { GA_PLAY, GA_FRESH, GA_STATES, GA_SETTINGS, GA_MODS, GA_SAVES };
+	enum GameAct { GA_PLAY, GA_FRESH, GA_STATES, GA_SETTINGS, GA_MODS, GA_LIVE, GA_SAVES };
 
 	/* 0.0.6: whether the game has saves on the Xbox hard disk (E:\UDATA\<title ID>), looked at once a page */
 	bool gameHasSaves()
@@ -11285,6 +11285,7 @@ public:
 			a.push_back(GA_STATES);   // 0.0.6: Load State always (it says when there is none)
 			a.push_back(GA_SETTINGS);
 			a.push_back(GA_MODS);
+			a.push_back(GA_LIVE);   // 1.0.4: Xbox Live through Insignia, on or off here
 			a.push_back(GA_SAVES);
 		}
 		return a;
@@ -11400,11 +11401,44 @@ public:
 			gp.returnTo = true;
 			openMods(gp.info.key, title, gp.path);
 			break;
+		case GA_LIVE:
+			toggleInsignia();
+			break;
 		case GA_SAVES:
 			gp.open = false;
 			gp.returnTo = true;
 			openHdd(gp.info.title_id);
 			break;
+		}
+	}
+
+	/* 1.0.4: the game page's Xbox Live: the game's "insignia" (Settings > Network of the game) turned
+	 * on or off, written at once; its Game Patches row follows. The patches', mods' and cheats' own
+	 * choices are not touched: with it off they are what they were. */
+	void toggleInsignia()
+	{
+		if (!gp.info.ok || !gp.info.key[0]) {
+			return;
+		}
+		const std::string key = gp.info.key;
+		ogbox::Settings s;
+		s.load(key);
+		const bool on = !s.online();
+		s.setOverride("insignia", on ? "1" : std::string());
+		s.flush();
+		if (prefs.game() == key) {
+			prefs.load(key);
+		}
+		gp.insigniaKey = "-";   // (read again: the page's rows)
+		refreshDetailCounts();
+		pshakux_log("library: %s: Xbox Live (Insignia) %s from its page", key.c_str(), on ? "on" : "off");
+		if (on) {
+			openPopup("Xbox Live (Insignia) on", "This game connects to Xbox Live through Insignia. While it is on, its "
+				"patches, mods, cheats and trainers are off, so nobody plays online with an advantage, and only save "
+				"states saved with Insignia on load. Press Xbox Live again to turn it off: they come back as you left them.",
+				{ "OK" }, [](int) {});
+		} else {
+			showToast("Xbox Live (Insignia) off: patches, mods and cheats are back as you left them.");
 		}
 	}
 
@@ -11489,6 +11523,10 @@ public:
 				}
 				v.actions.push_back({ "Game Patches", extras ? std::to_string(extras) + " patches, mods, cheats and trainers for it" +
 					(onCount ? ", " + std::to_string(onCount) + " on" : std::string()) : std::string("None known for it"), ui::Icon::Puzzle });
+				break;
+			case GA_LIVE:
+				v.actions.push_back({ gp.insignia ? "Xbox Live: On" : "Xbox Live: Off", gp.insignia ? "Insignia on: no patches, mods or cheats. X turns it off"
+					: "Insignia off. X turns it on: the game plays online, with no patches, mods or cheats", ui::Icon::Network });
 				break;
 			case GA_SAVES:
 				/* 0.0.6: Import Saves while it has none on the Xbox hard disk */

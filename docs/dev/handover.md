@@ -73,6 +73,10 @@ message; with it off, everything back as it was; no Online mode setting. Done in
   files is changed: the core's `online` word leaves them out at the start, as FQ's Online mode did.
 - Save states: one saved with Insignia on gets `<state>.insignia` beside it; with Insignia only
   those load (quick menu and game page refuse others; a run started with one starts afresh).
+- The game page (owner's idea): **Xbox Live: Off / On** after Game Patches, X turns the game's
+  `insignia` on or off at once (popup when on, toast when off). The page's buttons wrap onto a
+  second row now (seven did not fit: Saves fell off; checked in tests/ui's `game.png` and the
+  1080p large-text render).
 - The sign-up steps on Settings > Network and shares are the owner's (insignia.live/connect,
   Xemu, the Setup Assistant from GitHub, register, the dashboard's Connection Test, step 6's email).
 

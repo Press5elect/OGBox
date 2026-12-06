@@ -377,7 +377,8 @@ int main(int argc, char **argv)
 	gp.facts = { { "Last played", "2 hours ago" }, { "Title ID", "4D530064.01" }, { "Serial", "MS-064" }, { "File", "Starfall Tactics.iso" } };
 	gp.actions = { { "Continue", "Where you left off, 2 hours ago", ui::Icon::Play }, { "From the start", "", ui::Icon::Restart },
 		{ "Load State", "4 saved", ui::Icon::Load }, { "Settings", "3 of its own", ui::Icon::Gear },
-		{ "Game Patches", "12 for it, 2 on", ui::Icon::Puzzle }, { "Import Saves", "", ui::Icon::Save } };
+		{ "Game Patches", "12 for it, 2 on", ui::Icon::Puzzle }, { "Xbox Live: Off", "Insignia off", ui::Icon::Network },
+		{ "Import Saves", "", ui::Icon::Save } };
 	gp.footer = { { "LR", "Choose" }, { "X", "Open" }, { "O", "Back" } };
 
 	ui::PopupView pop;

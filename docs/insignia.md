@@ -1,8 +1,9 @@
 # Xbox Live through Insignia
 
 [Insignia](https://insignia.live) runs replacement Xbox Live servers. OGBox connects a game to them
-when that game's settings say so: on the game's page, **Settings > Network > Xbox Live: Insignia**.
-It is off for every game until you turn it on for one. The Xbox's traffic then goes out through the
+when you turn it on for that game: on the game's page, press **Xbox Live: Off** (it becomes
+**Xbox Live: On**; press it again to turn it off). The same switch is in the game's Settings >
+Network. It is off for every game until you turn it on for one. The Xbox's traffic then goes out through the
 PS5's connection, and its names are looked up with Insignia's DNS server, `46.101.64.175`, unless
 you set another under Settings > Network and shares > DNS server. The app's Connection (off, LAN,
 XLink Kai) is for system link only; a game with Insignia on uses Insignia whatever it says.
@@ -42,14 +43,13 @@ Settings > Network and shares > Sign up for Insignia shows these steps.
 2. **Get the Setup Assistant**: the latest from
    [setup-assistant-release](https://github.com/insignia-live/setup-assistant-release/releases),
    `Insignia-Setup.iso` or `default.xbe` (in a folder of its own). Put it with your games.
-3. **Register the console, once**: on the Setup Assistant's page, Settings > Network, turn Xbox
-   Live: Insignia on; start it, register the Xbox, and wait for the message that it was registered.
+3. **Register the console, once**: on the Setup Assistant's page, press Xbox Live to turn it on; start it, register the Xbox, and wait for the message that it was registered.
 4. **Test the connection**: exit the Setup Assistant, turn **Xbox dashboard on Insignia** on, open
    the Xbox dashboard (Settings > Network and shares > Open the Xbox dashboard, or its card on Home),
    go to its Xbox Network Settings and run the Connection Test.
 5. **Your subscription**: give your email address in step 6 of insignia.live/connect to get your
    subscription address, then make or recover your account in the dashboard's Xbox Live pages.
-6. **Play**: turn Xbox Live: Insignia on in a game's settings, start it and sign in from its Xbox
+6. **Play**: on the game's page press Xbox Live to turn it on, start the game and sign in from its Xbox
    Live menu.
 
 OGBox includes no Xbox file. Steps 4 and 5 need the Xbox dashboard from **your own** Xbox: copy

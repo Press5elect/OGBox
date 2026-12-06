@@ -576,7 +576,29 @@ void drawGamePage(ImDrawList *dl, ImVec2 S, const GameView &v, float appear)
 		y += chh + px(28.0f);
 	}
 	// the room the actions and the states need: the description gets the rest
-	const float actionsH = v.actions.empty() ? 0.0f : px(kButtonH) + px(44.0f);
+	/* 1.0.4: the buttons in rows (Xbox Live made seven: the last fell off one row) */
+	const auto actionButton = [&v](size_t i) {
+		Button b{ v.actions[i].name, std::string(), v.actions[i].icon, i == 0 };
+		if (i == 0) {
+			b.key = "X";
+			b.icon = Icon::None;
+		}
+		return b;
+	};
+	int actionRows = v.actions.empty() ? 0 : 1;
+	{
+		float bx = x;
+		for (size_t i = 0; i < v.actions.size(); i++) {
+			const float bw = button(nullptr, ImVec2(0, 0), actionButton(i), 0.0f, a, true);
+			if (bx + bw > x + w && bx > x) {
+				actionRows++;
+				bx = x;
+			}
+			bx += bw + px(12.0f);
+		}
+	}
+	const float rowStep = px(kButtonH) + px(12.0f);
+	const float actionsH = v.actions.empty() ? 0.0f : rowStep * static_cast<float>(actionRows) - px(12.0f) + px(44.0f);
 	const float statesH = v.states.empty() ? 0.0f : px(44.0f) + px(124.0f);
 	if (!v.about.empty()) {
 		const float room = bottom - y - actionsH - statesH - px(64.0f);
@@ -591,23 +613,20 @@ void drawGamePage(ImDrawList *dl, ImVec2 S, const GameView &v, float appear)
 	}
 	if (!v.actions.empty()) {
 		const bool on = v.stateSel < 0;
-		float bx = x;
+		float bx = x, by = y;
 		const int sel = std::max(0, std::min(static_cast<int>(v.actions.size()) - 1, v.actionSel));
 		float captionX = x;
 		for (size_t i = 0; i < v.actions.size(); i++) {
 			const GameAction &act = v.actions[i];
-			Button b{ act.name, std::string(), act.icon, i == 0 };
-			if (i == 0) {
-				b.key = "X";
-				b.icon = Icon::None;
-			}
+			const Button b = actionButton(i);
 			const float bw = button(nullptr, ImVec2(0, 0), b, 0.0f, a, true);
 			if (bx + bw > x + w && bx > x) {
-				break;   // (no room: the rest is reached from the game list)
+				bx = x;   // 1.0.4: the next row
+				by += rowStep;
 			}
 			float &f = value("gp.b." + act.name, 0.0f);
 			f = approach(f, on && static_cast<int>(i) == sel ? 1.0f : 0.0f, 18.0f);
-			button(dl, ImVec2(bx, y), b, f, a);
+			button(dl, ImVec2(bx, by), b, f, a);
 			if (static_cast<int>(i) == sel) {
 				captionX = bx;
 			}
@@ -615,7 +634,7 @@ void drawGamePage(ImDrawList *dl, ImVec2 S, const GameView &v, float appear)
 		}
 		const std::string &cap = v.actions[static_cast<size_t>(sel)].sub;
 		if (on && !cap.empty()) {
-			textFit(dl, F::Small, px(16.0f), ImVec2(std::min(captionX, x + w - px(300.0f)), y + px(kButtonH) + px(14.0f)),
+			textFit(dl, F::Small, px(16.0f), ImVec2(std::min(captionX, x + w - px(300.0f)), by + px(kButtonH) + px(14.0f)),
 				alpha(p.textFaint, a), cap, w);
 		}
 		y += actionsH;
