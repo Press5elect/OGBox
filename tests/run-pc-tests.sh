@@ -24,6 +24,7 @@ run() {
 	echo "== $name"
 	"$@" || failed+=("$name")
 }
+run handover tests/check-handover.sh
 run patches tests/patches/run-patches-tests.sh build/patches-tests
 run xpr tests/xpr/run-xpr-tests.sh build/xpr-tests
 run pad tests/pad/run-pad-tests.sh build/pad-tests

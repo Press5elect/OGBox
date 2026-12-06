@@ -17,6 +17,8 @@ the short form: the constraints that always apply, the everyday commands, and wh
   owner creates the tag and the release.
 - Keep the licence notices and "OGBox by Press5elect" attribution (`NOTICE`, `PROVENANCE.md`).
 - A change that showed no benefit on the console is taken out again.
+- **`docs/dev/handover.md` is never deleted or emptied**: rewrite it in place for every test build,
+  commit it, and push it with the work (the PC tests fail without it).
 - **Main is live for game fixes.** What is on main in `ps5/mods/` and `ps5/gamedata/` reaches every
   console at its next start (the game-fixes download): merge only fixes a test build confirmed,
   with `ps5/game-fixes.txt` made again in the same commit.
