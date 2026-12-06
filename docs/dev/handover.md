@@ -23,7 +23,9 @@ and `ui-nexus`).
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | Restarted from main `91f6db2` (#36: patches reach a title update's XBE, `55530041 v2`'s textures, a test build keeps its own game-fix files; GI confirmed). Nothing in flight |
+| `/home/user/OGBox` | `claude/vigilant-dijkstra-wadihm` (pushed) | Main `91f6db2` + `ae128f5` (RTE in the build, `ps5/tools/fetch-rte.sh`, off unless `NC_HLE_RTE=1`) + this handover. Build GJ waits on the owner |
+| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
+| `/home/user/RTE` | `main`, local only, **no remote** | `dca40c4`; OGBox pins `13fefc06f3` (fetched from `RTE_MIRROR`, default `../RTE`). A release needs RTE's source published first (`components.json`): the owner's call |
 | `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
 | (lost) | `wg-defrag`, `wg-hotblock`, `ui-nexus` | Local only on a replaced machine, gone: `d1dc9ce009` (a defrag blit fix, never tested), `4b34329ba4` (build FX, no benefit shown), `48d3e67` (the Nexus Core theme, build FO, never answered). Rebuild only if asked |
 | hakux-native | `fq-work` (pushed, `4dbb4dab98`) | FQ to FT's core, superseded by `wg-sharp` |
@@ -34,11 +36,11 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 ## Test builds waiting on the owner
 
-Nothing waits on the owner now. Next, when the owner says so: release 1.0.8 (main as it is; the
-60 FPS patch reaches `55530041 v2`'s title update only with 1.0.8's core).
+GJ waits on the owner. Release 1.0.8 (main as it is) still waits on the owner's word too.
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GJ (ZIP sha256 starts `39c7feaa42d25496`, identity `040ec89004f045cd`) | Texture upscaling's images made by RTE when `env NC_HLE_RTE=1` (section "Build GJ"); off: as main | With texture upscaling at 2x, then 4x, in one spot: RTE on against off, which looks better; the frame rate both ways; the log's `rte:` and `RTE:` lines |
 | GI (ZIP sha256 starts `9a0cfcbb5126a469`, identity `bffa4c180e500d9d`) | GH + the game-fixes download keeps a test build's own files (section "Build GI") | GG's question, again: the log must have no `fixes: updated gamedata/patches.db` line, and `the title update's file: 4 records applied` |
 |  | **Answered: works** (log `bffa4c180e500d9d`): `fixes: gamedata/patches.db: the build's own kept`, `the title update's file: 4 records applied` at every start; the owner: it works. Pushed and merged to main |
 | GH (ZIP sha256 starts `e9a0b46e60d956a9`, identity `46829dd0bf3f0a09`) | GG with the 60 FPS patch's two sc3.xbe finds shortened so they are in the update too; replaces GG, which would leave the patch out of the update | GG's question |
@@ -76,6 +78,31 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GJ: texture upscaling's images by RTE (`NC_HLE_RTE=1`; OGBox `2913d4e`, core `af3951a`)
+
+RTE (Runtime Texture Enhancement, the shared engine for OGBox and Crux2, `/home/user/RTE`) makes
+the upscaled image in `up_make` when `NC_HLE_RTE=1`; everything else about texture upscaling is
+OGBox's own (the cache, slots, LOD shift, which textures qualify). Any image RTE can't make falls
+back to OGBox's own pass. RTE records into the frame's command buffer after flushing the batch,
+never submits or waits, gives its temporaries to the retire list (32 free entries checked first),
+and gets no pipeline cache (no NVMe writes). Switches: `NC_HLE_RTE_ALGO` = edge-lanczos2
+(default), lanczos3, easu, easu-rcas; `NC_HLE_RTE_SHARPNESS` = 0..8 (default 1). Off (no line):
+the build behaves as main. Also in the core: DXT slots' LOD shift was read from an uninitialized
+local after `goto made`; now `p->shift`.
+
+Checked on the PC: RTE's tests (core, C ABI, the Vulkan backend on lavapipe with validation and
+synchronization validation, ASan and UBSan); the core compiles with and without `HLE_RTE`; the GJ
+`eboot.bin` holds RTE's strings and its notices RTE at `13fefc06f3`; the startup video in the ZIP;
+every PC test passes (gcc). Not checked: anything on the console.
+
+What to test, `/data/homebrew/PPSA99251/boot.txt`, texture upscaling on (the in-game setting or
+`env NC_HLE_TEXUP=...`):
+1. Without `NC_HLE_RTE`: as main (the reference picture and frame rate).
+2. With `env NC_HLE_RTE=1`: the log's `rte:` capability lines and `RTE by Press5elect: ...` (or
+   `RTE: not available` and why); every 10 s an `RTE:` line (made, fell back, lost).
+3. The same spot at 2x and 4x, on against off: sharper, softer, halos, wrong textures? The frame
+   rate both ways. Optionally `env NC_HLE_RTE_ALGO=easu-rcas` or `lanczos3`.
 
 ## Build GI: a test build's own game-fix files kept (OGBox, core `c3b1425fa1`)
 
