@@ -42,6 +42,8 @@ removed (a withdrawn fix); files it didn't fetch are never removed.
   that name when one is installed (`E:\TDATA\<that XBE's title ID>\$u`): each find must be there
   exactly once, each count as many times, or the patch is left out of the update whole (the log's
   `the title update's file:` lines). A patch that changes an XBE by an `O` record lists none.
+  An update's code sits elsewhere, so a find that holds an absolute address or a call's offset
+  is usually not in it: end the find before such bytes, and count each find in both files.
 - An imported patch that one of OGBox's replaces is listed in `SUPERSEDED` in
   `import-gamedata.py`, so it doesn't show beside it.
 - Each `F` find must occur exactly once in the original file. The loader doesn't check it for an
