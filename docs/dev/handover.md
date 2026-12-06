@@ -1,0 +1,237 @@
+# Handover
+
+Read this before starting any work, and rewrite it every time a test build is made. It is the
+state of the work in flight: what is on which branch, which builds wait on the owner, and what
+each open task has found so far. Settled facts go into `open-work.md` or `workflow.md`.
+
+## Rules that bite
+
+- Never push or publish without the owner's word, each time. Local commits are fine.
+- Title IDs only in commits, notes and comments; no model identifiers in anything pushed.
+- Never write "game's own" or "Game's default" in text the user sees.
+- Owner uploads and logs stay outside the repository (the scratchpad).
+- Switches go in `/data/homebrew/PPSA99251/boot.txt` as `env NAME=VALUE` lines.
+
+## Trees
+
+| Tree | Branch | State |
+| --- | --- | --- |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | Build GD (`7a51e79`): GC + Frame generation rate. Build GC (`cc2dca0`): the audit's fixes, Insignia closed, wording, settings compacted, Crux2's views (merged from `ui-views`, `9027cc1`); all on `4db47fc` (FZ's docs) on `a11c4a9` (ps5.patch from `wg-defrag-ft`, pushed). Nothing since `a11c4a9` pushed |
+| `/home/user/hx-wt/pcbis` | `wg-defrag` (local) | `d1dc9ce009` (the defrag blit fix) on `wg-hotblock` (`4b34329ba4`, build FX) on `4dbb4dab98` (FT's core) |
+| `/home/user/hx-wt/defrag` | `wg-sharp` (local) on `wg-defrag-ft` (pushed) | `80eabc096d` (the trainer header checks in 64 bits, build GC) on `d5e4332ed1`: build FZ, on `5307ea8374` (the same fix) on `4dbb4dab98` (FT's core), without the hot-block change FX showed no benefit from: build FY, and what `ps5/patches/hakux/ps5.patch` is made from now (13 commits since `tiers9`) |
+| `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR; `6d1b29a957`: build FS; `4dbb4dab98`: build FT |
+| `/home/user/ogbox-wt/nexus` | `ui-nexus` | `48d3e67` Nexus Core theme (build FO), local only |
+
+`fq-work` = `fp-work` + reverts of `0021f1326d` (diagnostic) and `c3305bd19c` (report submits:
+no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `1c547ce0cf`
+(constant generation only on a change) and `10442e6384` (`cpu_used` expiry), the xbased ports.
+
+## Test builds waiting on the owner
+
+| Tag | What | Question |
+| --- | --- | --- |
+| GD (ZIP sha256 starts `5017a7720d515f0e`, identity `8df47e1a03f778ff`) | GC + Frame generation rate (`7a51e79`, section "Build GD" below); core `80eabc096d` | At 120 Hz with frame generation on, a game at 30 fps: Settings > Picture > Display > Frame generation rate, Up to 60 fps against Up to 120 fps (changes at once in a game): the FPS overlay's shown rate 60 against 120, the log's `framegen: up to 60 fps` and the 10 s `framegen:` line (about 300 made in 10 s at 60, 900 at 120); which looks better while the camera moves. Plus GC's questions |
+| GC (ZIP sha256 starts `e5eaa7aaa5e2295b`, identity `d0295d2694d17333`) | The audit, all of it (section "Build GC" below); core `80eabc096d`; replaces GB, which was not tested | Insignia on for a game: no quick menu, OPTIONS held 1.5 s back to the list, Play (no Continue/Load State), log's `Online mode` lines; Insignia off: everything as before. The new views (touch pad cycles them), the Settings pages (Performance and sound; Advanced only with Interface > Show advanced settings), and games as usual |
+| GB (ZIP sha256 starts `4cb316aa7025f3a1`, identity `ced51ebacbd5186c`) | GA + the game page's Xbox Live button (`953bdae`); replaces GA, which was not tested | GA's questions, with Insignia turned on and off from the game page's Xbox Live: Off / On; the buttons on two rows read right |
+| GA (ZIP sha256 starts `440f7fe9548fa24e`, identity `857d8782718a1fee`) | FZ's core (`wg-sharp`) + Insignia per game (`c8ea564`, section below) | A game: Settings > Network > Xbox Live: Insignia on; its Game Patches (page and quick menu) refused with the message; a game with a 60 fps patch on runs without it (log `ogbox: Xbox Live (Insignia)`, `mods: Online mode` lines); Insignia off: the patch back. A state saved without Insignia refused with it on |
+| FZ (ZIP sha256 starts `04998535678da580`, identity `a8c13b0ce1e0aa6a`) | `4B4E0034`'s blur at 2x and above without `NC_HLE_HALFSCALE=0`: FY's core + `d5e4332ed1` (hakux-native `wg-sharp`, local): its small linear targets (the 320 x 240 and 160 x 120 depth-of-field chain) scaled with the frame by default for that title only, the configuration FY ran right with the switch. Other titles unchanged (`5553001D`'s glow still at 1x). PC: compiles; no PC test renders `surf_scale` | 4B4E0034 at 6x with **no** `NC_HLE_HALFSCALE` line in boot.txt: is the picture sharp, and do spikes and lawn stay right? The log should say `small linear targets scaled for title 4b4e0034` |
+|  | **Answered: fine** (log `67ba908c`, identity `a8c13b0ce1e0aa6a` in all 13 runs): `small linear targets scaled for title 4b4e0034` at 6x with no switch; the owner tested 4B4E0034, 4D530039, 55530041, 5553001D, 4D530064 and 4D530004 and noticed no issue. `report gate: off for title` for both 4D530004 and 4D530064 (FT's question answered with it). `wg-sharp`'s `d5e4332ed1` is the change to keep: push it and fold it into ps5.patch when the owner says so |
+| FY (ZIP sha256 starts `58b47454ee244e68`, identity `58fa1fb2a942f8e7`) | `4B4E0034`'s spikes (and maybe its white lawn): FT's core (`4dbb4dab98`) + `5307ea8374` (hakux-native `wg-defrag-ft`, local): a blit reaching past its source target's image goes through memory. The title's heap moves a 203,520-byte vertex buffer as 160 x 318 at pitch 640 from where a 160 x 120 target was; the core copied the target's 120 rows image to image and wrote no memory (open-work.md's row). Not in it: FX's hot-block change (no benefit shown). PC: `tests/cohalias defrag` fails before in every GPU timing at 16 KiB and 4 KiB pages, passes after; the whole cohalias suite on this core: 252 runs, 0 failed | 4B4E0034 at 2x, `NC_HLE_HALFSCALE=0` kept, attacking at the spots that broke for longer than it took before: do the spikes stay away, and does the lawn stay right? |
+|  | **Answered: fixed** (log `d17876f2`, identity `58fa1fb2a942f8e7` confirmed, `NC_HLE_HALFSCALE=0`, 2x then 6x, ~130 s at 59.9-60 fps): the owner reports it fixed. No 160 x 318 object in the log (every broken run had one). `wg-defrag-ft`'s `5307ea8374` is the change to keep: push it to hakux-native and fold it into ps5.patch when the owner says so |
+| FN | Frame generation still guard (PSGopher's) | Do still screens stop shimmering with frame generation on? |
+| FO | Nexus Core theme | Does the theme look and read right on the TV? |
+| FX (ZIP sha256 starts `4942c6b5886825f1`, identity `0e0a1a99fcd63d13`) | `4B4E0034`'s white lawn at 2x+: FT's core (`4dbb4dab98`) + `4b34329ba4` (hakux-native `wg-hotblock`, local): a hot 16 KiB block's guards land before the block is given back (the cause, found on the PC: open-work.md's row). FV's and FW's changes not in it. PC: cohalias 240 runs, 0 failed; chaos seed 2 and 3 (16 KiB) match memory at every texel; coh16k all pass (L1, L2, L5, L6 fail without the fix) | 4B4E0034 at 2x, `NC_HLE_HALFSCALE=0` kept, attacking at the lawn spot for longer than it took to turn white before: does the lawn stay right? The log's "accesses beside guards served N (hot pages N)" line, and the frame rate against FT's |
+|  | **Answered: still broken** (log `9b8fba6d`, identity confirmed, 2x, `NC_HLE_HALFSCALE=0`): the fix ran (landings ~72 a second more, 22 hot blocks, 59.9 fps) and the lawn still turned white. So it is not the console's cause, or not the only one; out of the next builds per the rules (`wg-hotblock` kept, not merged). Still unknown: whether 1.0.2 itself stays right at 2x with the same long attacking (its good log `4613b1798cc25798` ran at 6x) |
+| FV | `4B4E0034`'s white lawn and spikes at 2x+: fq-work + `8eb415d45e`, rt_cpu_upload uploads the CPU's rows alone only where they reach below the rows the GPU draws (`895f78f804`'s case, 534300FD), else the whole memory as before; cohalias 240 runs, 0 failed. Identity `779937c2f4c3eebc` | 4B4E0034 at 2x, `NC_HLE_HALFSCALE=0` kept, the lawn spot: lawn and geometry right? The log's "rt upload … the whole memory uploaded" lines. Then 534300FD in play: no flashes (the case the commit was for) **Lawn broken, spikes** (log `779937c2f4c3eebc`): none of the fix's log lines; it never acted |
+| FW (diagnostic) | fq-work + `a85ef5c205`: rt_cpu_upload uploads the whole memory unless `HAKUX_HLE_PB_RTROWS=1` (`895f78f804`'s rows alone off), its first 16 cases logged ("rt upload … the CPU's rows"). Not for main: cohalias cpurows (534300FD's case) fails without the variable. Identity `d2c5906c1c45aeee` | 4B4E0034 at 2x, `NC_HLE_HALFSCALE=0`, the lawn spot: lawn right? Fine: the rows alone are the cause on this core too (the log's cases show which targets). Broken: something else on today's core breaks it as well (bisect the line after FUH). **No issues** (log `d2c5906c1c45aeee`, a longer run: rt uploads 9421 against FV's 3651), yet **no case logged**: rt_cpu_upload never found the CPU's rows alone, so this run took the same path FV would have. FV's broken run had none of its lines either: it took that path too, or the kept case (the rows reaching below the drawn ones, not logged). Not settled; next, the same build with `env HAKUX_HLE_PB_RTROWS=1` (the rows alone on, as fq-work) **With it: white lawn, spikes** (log `d2c5906c1c45aeee`, the variable read, rt uploads 5053), and again **no case logged**, no log lines dropped. The variable only acts in a case that is logged: none happened in either run, so the two runs took the same path and one was fine, one broken. The fault comes and goes between runs of one build: the bisect's fine results (FUA, FUC, FUH, FW) can be luck; its broken ones stand. Next: FW again without the variable (the run that was fine), to see whether it repeats **The owner: it turns white after a while of attacking**, as documented (1.0.2's notes; hakux-native a9ff2923ea: the heap moves the effect buffers now and then, the next frame reads the 320 x 240 picture at the new address). The bisect's runs did not all attack for long, so FUA, FUC, FUH and FW fine are not evidence; FUD, FUF, FUE, FV, FW with the variable broken stand. Known: 1.0.2 (`83fdde92af`) fine (its release test), FUE (`e6ce99399c` + `a2cc0187ac` + `895f78f804`) broken. Next: FUH again, attacking as long as a broken build takes **No more console runs (the owner); the XBE given instead** (4B4E0034 v2, XDK 5849 D3D8/D3DX8/XGRAPHC, a copy in the scratchpad's `wg-xbe/`, not in any repository). Read so far: tests/cohalias already models this title's passes and its heap moving them (`shift`, `soak`, `flash`, `lawn`, `carry`; all pass on fq-work), but its back end is a stand-in at 1x; the decoder (pbdraw.c) has no scale in its decisions, so a fault seen only at 2x+ points at the Vulkan back end (images at different scales: copies, landings `hle_surf_down`, uploads). The 1.0.2 log's "kept as the newer" fired 42 times for the 256 x 256 swizzled target over 678 seconds, about 0 per 110 s in today's runs, fine or broken. The XBE alone can't take the game to the lawn on the PC (`native/run/xboxrun` needs the disc's files, and has no pad input) |
+| FUA-FUD (bisect, 1.0.3's front end) | `4B4E0034`'s white lawn and spikes, between 1.0.2 (good) and 1.0.3 (broken, the owner's photo): cores on 3ea63db762's first-parent line, FUA `eaeffd4eaf` (mainline: hot pages `c1fd0df7de`, `3fa3d6f8a5`), FUB `cf1c8fffb4` (+ kernel, io, arena merges), FUC `e6ce99399c` (+ xg2: small swizzled depth at 1x, top-left copy, texture slots), FUD `63458df474` (+ xg1: the writeback and landing changes) | At 2x, `NC_HLE_HALFSCALE=0`, the lawn spot: white lawn / spikes, yes or no, each. **FUA fine**, **FUC fine** (`1c198f8c8a2a51a4`), **FUD broken** (`3d45497dd0656507`): the cause is in xg1 (`a2cc0187ac`..`d629552df8`). Next round ready, FUC (`e6ce99399c`) merged with xg1 up to: FUE `895f78f804` (2 commits), FUF `9f633d7bf5` (5), FUG `0268c0c28e` (8); hakux-native local branches `bis-fue`..`bis-fug`. **FUF broken** (`e04684f15ef73eba`): the cause is in xg1's first five commits (`a2cc0187ac`..`9f633d7bf5`); FUE next (broken: `a2cc0187ac`/`895f78f804`; fine: `df8fad0ffc`/`1d39581132`/`9f633d7bf5`). Built for the round after: FUH `a2cc0187ac` only (`bis-fuh`, identity `759830bb9ab16839`), FUI to `df8fad0ffc` (`bis-fui`, `ac857d9303687cfa`), FUJ to `1d39581132` (`bis-fuj`, `f8b756bc21d55be9`). **FUE broken** (`1aed8f89551335b6`): the cause is `a2cc0187ac` (land_rows) or `895f78f804` (rt_cpu_upload rows); FUH decides. **FUH fine** (`759830bb9ab16839`): the cause is `895f78f804`. (FUA's log identity `21895b49e47fc186`; "kept as the newer" 0 there too, so that counter is no sign) |
+| FT (ZIP sha256 starts `f0aae1bfef0a93a4`) | FS + no report gate for `4D530004` and `4D530064` (`50530dc709`); FR's frame-end re-shut taken out (`4dbb4dab98`, no benefit) | Both titles with no boot.txt lines: `4D530004` 30 fps, `4D530064` shadows and lighting right; log line `report gate: off for title` |
+| FS (answered) | FR + no depth clamp for EQUAL passes that write no depth (`6d1b29a957`) | `4D530064`'s character shadows solid, no streaks or flicker; `HAKUX_HLE_EQ_CLAMP=1` is FR's behaviour |
+| FR (ZIP sha256 starts `fe60d5684211b814`) | FQ + the report page shut again at a frame's end (`ed0719473f`) + FP's report submits back (`cbbc05fcf0`) | `4D530064`'s shadows at close range as on FP; `4D530004` at 30 fps in the slow scenes; no boot.txt lines |
+| FQ (answered) | Report-beside fix; Insignia on; Online mode; dashboard entry; guide (ZIP sha256 starts `c5ef3aaf8f1acce3`) | Below |
+
+FQ's questions, one per area:
+1. `4D530004` and `4D530064` with **no boot.txt lines**: 30 fps in the scenes that were slow, and
+   `4D530064`'s shadows at close range as solid as on FP (no flicker). The log's "report gate"
+   line counts "pages given back for an access beside them"; the dirty-fault rate should be near
+   FP's VISGATE=0 run (at most ~100/s). A/B: `env HAKUX_HLE_RPT_BESIDE=0` is FP's behaviour.
+2. Insignia: Settings > Network and shares > Connection Insignia; the Setup Assistant disc started
+   as a game; the dashboard (owner's own `xboxdash.xbe` in `hdd/Partition2`) from the new entry;
+   sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
+3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
+   game with a 60 fps patch on runs without it.
+
+## Build GD: Frame generation rate (OGBox `7a51e79`, core `80eabc096d`)
+
+The owner asked for frame generation to be kept to 60 fps (from 30) or go to 120 fps. New setting `framegen_rate` (per game, Picture > Display, shown with frame generation on): Up to 120 fps (default, as before) / Up to 60 fps. At a 120 Hz display Up to 60 fps holds each picture two refreshes (`Pacer::TimeHeld`): a 30 fps game gets one made frame (t 0.5), a 60 fps game none; the same made picture is not made again on the second refresh. Applied only with `output_refresh=120` and the measured refresh not 60 Hz. PC: a pacer simulation (30/40/60 fps games at 120 Hz), the front end type-checks, all PC tests pass. Not seen on the console.
+
+Before it, the owner asked for PSGopher's MihawkGen improvements against shimmer: none exist. PSGopher's MihawkGen library is byte-identical to OGBox's, both upstream `c57232a` (upstream's only commit); its one shimmer fix is the optical-flow still guard (`76234fa`), already in OGBox as `8134eb1`. Told the owner; waiting on where else it might be.
+
+## Build GC: the audit, all of it (OGBox `40bb99b`..`cc2dca0`, core `80eabc096d`)
+
+The owner's word: "fix all of them in that order, add all views from crux2, then build", and with
+Insignia on no quick menu (it pauses the game): holding OPTIONS goes back to the game list.
+
+1. **Crashes and saves** (`40bb99b`): the cover cache's crash; the sync's pending retry and the
+   place's identity; an export that deleted the backup first; a move's fsync; an exit that waited
+   for a stuck sync for good (30 s now); `Name.2.iso` hidden; extracted games named by folder.
+2. **Insignia closed** (`5a96e51`): the core leaves out boot.txt's `NC_SPEED`, `mods=` and
+   `loadstate=` online, and `net=nat`/`dns=` without `online`; a game fix counts online only if its
+   mod.txt is one OGBox ships (`ogbox_gamefix_list.h`, made by `game-fixes-index.py`); no 128 MB for
+   patches left out. **No quick menu** with Insignia: OPTIONS is Start, held 1.5 s back to the game
+   list (a toast at 0.5 s, and one at the start saying so); **no save states** loaded or saved;
+   the game page and Home show Play, no Load State; the forgeable `.insignia` marker gone; the page's
+   Xbox Live off writes `0` over a settings.txt `insignia = 1`; a failed quit save is said.
+3. **Other bugs** (`54b7a00`, core `80eabc096d`): a test build's own fixes no longer replaced by
+   main's at its first start; need-128 reads every patch; toggles show a change only when written;
+   the dashboard starts through the game start's checks; an options-only boot.txt line kept; the
+   share password's spaces; popups fit; no rumble during the exit wait; the data folder's move
+   deletes only what is at the new place; hard disk jobs and the sync apart; the trainer header's
+   32-bit wrap (core).
+4. **Wording** (`6d55611`): one name each (Game Patches, Where you left off), choices named for what
+   they do (As on the Xbox, Off, Normal), popups action first and Go back last, hints capitalised.
+5. **Settings** (`94c1897`): Picture; Performance and sound (new); Advanced hidden until Interface >
+   Show advanced settings (shown anyway with one of its settings changed); rows only where they
+   apply; the sync's settings under Network; Insignia's sign-up one row with a popup.
+6. **Views** (`9027cc1`, merged): Shelves, Grid, Flow, Bookcase, Table, Showcase, Wheel, Wall,
+   Discs after Covers and List (Game list > layout); the touch pad's click cycles them.
+
+Checked on the PC: every PC test passes (fixes, shares, storage 80 checks, save sync 75, saves
+files 14, the front end type-checks); the views' and settings' pictures looked at; the 73 older
+UI pictures unchanged by the views. The core files changed (`hakux_core.c`, `ogbox_mods.c`,
+`trainer.c`) compile against the core tree; the SHA-256 in `ogbox_mods.c` matches `sha256sum` at
+the lengths around its block edges. Not checked: anything on the console; the hold to leave; the
+views' frame rate with a large list; GPU seams on the Discs view.
+
+## FS's log (scratchpad `fs1/`): answered
+
+- `4D530064`: shadows right, no dropped frames (the owner). The depth-clamp fix holds.
+- `4D530004`: still 22-28 fps. Against FP's `VISGATE=0` run (scratchpad `fp3/`), same work
+  (~1.6M ARRAY_ELEMENT16 and ~14k draws a second), but ~5,000 dirty faults a second (vs 71), the
+  decoder dry ~3,500 times a second (vs ~0) and 24-40 ms a frame of "methods between" draws (vs 3.5).
+  The gate costs a fault per visibility test. Its one recorded reason (`4D530064`'s close-range
+  shadow flicker with the gate off) was the depth clamp. Asked the owner: FS with
+  `env HAKUX_HLE_PB_VISGATE=0`, both titles. `4D530004`: locked 30 fps (scratchpad `fs2/`: ~7,100
+  tests and ~8,000 submits a second, decoder never dry). FT turns the gate off for the two titles
+  only (the gate's origin is the core's first commit, no title on record: others keep it).
+
+## FS + `VISGATE=0` across titles (scratchpad `vg0/`)
+
+- The owner ran FS with `env HAKUX_HLE_PB_VISGATE=0` in `4D530064`, `55530041`, `4D530039`,
+  `4B4E0034` and `534300F7`. The only serious problem was `4B4E0034`: a blurry picture whatever the
+  settings.
+- Wrong at first: "no visibility tests" came from a `VISGATE=0` log, where the gate logs nothing.
+  With the gate on (`wg1/`, `wg3/`) it waits on 400-1000 reads a run; "pages given back for an
+  access beside them" stays 0 and no "depth clamp" line: FQ's and FS's changes don't act here.
+  Earlier note: Its three runs log `zread: a 640x480 texture over the depth target at 01258000 ...
+  reads the memory (that target is carried on)`: its depth-of-field pass reads its depth buffer's
+  memory, which the GPU never writes (`f5081a1d09`: given the depth it drew coloured triangles).
+  Likely the blur, not proven. Asked the owner whether an older build was sharp.
+- Render-target dumps (FS, swaps 3000-3005; scratchpad `wg1/` at 1x, `wg3/` at 2x): the owner
+  says 1x looks right and 2x is already blurry. The pass order is the same at both (15 snapshots a
+  frame: the 640x480 frames 1 and 7, 320x240 and 160x120 chains at guest resolution). The DoF's
+  depth read is not scale-dependent (depth never lands in memory at any scale: readbacks are colour
+  only), so it isn't the 2x cause. At 2x the 160x120 chain (322, 1118, 1119) carries white shapes
+  that are black at 1x (different scenes, so not a clean comparison). Next: A/B at 2x with
+  `env NC_HLE_HALFSCALE=0` (the small chain scaled with the frame).
+- The owner's photo at 2x (swap 3001's scene): stretched walls, saturated green/magenta, white
+  lawn: the 1.0.2 fixes' symptoms back (exploding meshes, white ground: scaled images written
+  back over game memory; gone at 1x then too). Not acting here: report-beside, the depth-clamp
+  change. The 1.0.2 fixes (PR #24: `bade22a226` .. `83fdde92af`, hakux-native `tiers6`) are all
+  ancestors of `fq-work`, unreverted. Of the 107 core commits since, the suspect is `3ea63db762`
+  (2026-11-23, for `5553001D`'s halos): linear targets <= 360x288 at 1x. `4B4E0034`'s 320x240 and
+  160x120 targets share memory with each other and the 640x480 frames, which 1.0.2's landing order
+  was made for at one scale; at 1x render scale the change does nothing (1x looks right). Also
+  since: `14c50f1156` (B-spline reads of 1x targets, `NC_HLE_SMALLRT_FILTER=0`), `10442e6384`
+  (`cpu_used` expiry, no switch). Asked: 2x with `env NC_HLE_HALFSCALE=0`.
+
+## FQ's log (scratchpad `fq1/`): answered
+
+- `4D530004`: faults down to 4–6k/s (from 40–150k/s) and gate waits small, but the seconds with
+  3,500–4,100 forced report submits run at 23–27 fps (the decoder's "methods between" draws
+  20–36 ms a frame); under ~500 submits, 30 fps. FQ had taken out `c3305bd19c`, whose benefit the
+  faults had hidden in FP: put back (`cbbc05fcf0`).
+- `4D530064`: 30 fps throughout, but the shadows wrong again. Cause (from the code): the access
+  beside the page gave it back in the frame its test was pushed (nothing late), so the read in
+  the next frame found it open. `ed0719473f`: at a FLIP_INCREMENT_WRITE the scout passes, a page
+  open with reports of earlier frames unwritten is shut again (coh16k R3/R4). Not proven on the
+  console that this is the whole cause: FR answers it.
+- Insignia: NAT started with Insignia's DNS in each run; the dashboard ran (its menus, sounds);
+  its second run sent 32 frames and got 10. The owner hasn't said how far sign-up got.
+- The next log (`fr1/`, FQ): the Setup Assistant ran 40 s (18 frames out, 15 in) and left to the
+  dashboard; the dashboard relaunched into `XODash\xonlinedash.xbe` (the online dashboard), which
+  ran 9 minutes with 125 frames out and 203 in, no crash. Whether the account was made: ask.
+
+## `4D530064`'s striped shadow (the owner's clip from FQ; FP the same)
+
+- The clip (scratchpad `vid1/`): the shadow under a character is missing in most frames and,
+  when drawn, is rows of thin dark dashes, not a soft patch. Present in FP too (gate on), so
+  older than FQ: FR's frame-end re-shut is not expected to fix it (take it out if FR shows no
+  benefit).
+- Suspect, not proven: `03fe5000` bound as a 64x64 linear target (format 12, pitch 256) and a
+  64x64 swizzled one (format 06, pitch 0), in FP's three logs and FQ's. The twin rule
+  (`twin_take`) needs the same pitch: it never acted (0 "its twin" lines), so
+  `HAKUX_HLE_PB_TWINS=0` changes nothing.
+- Draw log from FQ (scratchpad `fr1/`, `h2.log`; settings 6x, SSAA, ANISO 16, TEXUP 2, PCF 3):
+  each frame draws four shadows, each as: clear 580 (`02b1b000`, 128x128 pitch 512) white;
+  9-13 silhouettes into 580; a blur quad into 581 (`02b2b000`) from 580; a blur quad back into
+  580 from 581 (blending off); then 9-12 floor draws reading 580 with border addressing (border
+  `00ffffff`) and multiplying the floor by it. After the four shadows, the bloom ping-pongs
+  14 (`02b1b000` 160x120 pitch 640) and 15 (`02b31800`): the same memory as 580 and 581, as on
+  the Xbox. The "rt upload" of 580 and 581 (memory into the image) comes once a frame, just
+  before the clear of 580 and the blur quad into 581, so the bloom's bytes are drawn over. 580 and
+  581 render at 1x (`surf_scale`: linear, at most 360x288; `NC_HLE_HALFSCALE=0` scales them).
+- Ruled out by reading the code: shadow compare (580 is a colour format: `shadow_fmt` 0), PCF and
+  aniso (not mipmapped), the rect clamp (`lin_rect`: the texture is the whole target),
+  `target_part` (no target of pitch 512 before 580: the floor reads 580's image).
+- The clip's bad frame: a band of thin vertical streaks from a straight edge, as from one row of
+  an image stretched. Not found yet what gives that row. Asked the owner for A/Bs without a build
+  (`env NC_HLE_HALFSCALE=0`; 1x and no anti-aliasing for `4D530064`; texture upscaling off).
+- Cause found (FR's render-target dump, `HAKUX_HLE_RTDUMP_SWAPS=2400-2409` at 1x, scratchpad
+  `rtd2/`): the 128x128 shadow image is right in every frame; the floor after its receiver draws
+  is bare or striped. The receivers test EQUAL without writing depth and set ZCLAMP_EN (`zmm 10`);
+  every depth-writing draw and 379 other EQUAL passes have it off. The rasterizer's clamp also
+  turns off near/far clipping (RADV), so near-clipped floor triangles rasterize a step off. FS
+  (`6d1b29a957`) leaves the clamp off for EQUAL passes that write no depth.
+- `NC_HLE_HALFSCALE=0` (FR, scratchpad `hs0/`): the streaks stay, so 580/581 at 1x is not the
+  cause. FR's frame-end re-shut acted once in the run.
+
+## FQ's core fix (`b8eac0e231`)
+
+On a 16 KiB host page the shut report page (`00060000` in both titles) closes its block, and the
+titles' hot data at `00061000-00063fff` faulted on every access (40k–150k/s), emulated each time.
+`hle_mem_stale_access_rw` now, for an access to a page that is not a shut report page, checks the
+other 4 KiB pages of its host block: a shut report page there is taken as read (`rpt_access`:
+it waits for an earlier frame's report as a read of it would, then unshuts it), and the block
+opens. The gate itself stays (the owner saw `4D530064`'s shadows flicker at close range with
+`HAKUX_HLE_PB_VISGATE=0`; NOVIS=1 broke the lighting and stayed under 20 fps).
+Checked: `tests/coh16k/run.sh` R1 (this frame's report: 1 fault, then 0, no wait) and R2 (an
+earlier frame's report written 5 ms later: 1 fault, a 5.3 ms wait, then 0) pass at 16 KiB and
+4 KiB, fail with `HAKUX_HLE_RPT_BESIDE=0`; L1..L10 unchanged. Not checked: whether a title reads
+its report right after the scout shuts it often enough that the earlier wait costs (the log's
+gate waits line will say).
+
+## FQ's front end (`0852aab`, also in FR)
+
+- Insignia no longer greyed (`ogbox_settings.cpp`, `net=nat`, `dns=`).
+- `online_mode`: "insignia" (default: on with the Insignia connection), "1", "0".
+  `Settings::online()`; `coreArgs` adds `online` and drops `uncap`; `speedLimit()` 100.
+  The core (`hakux_core.c`) pre-scans for `online`, drops `uncap`, `NC_SPEED=`, `trainer=`,
+  `trainer_options=`, refuses live speed changes; `ogbox_patches_prepare` turns every XBE patch
+  off; `ogbox_mods_prepare` turns mods (not game fixes) and cheats off. The front end skips the
+  trainer.
+- Settings > Network and shares: a warning row (Insignia without Online mode), "Sign up for
+  Insignia" (three info rows) and "Open the Xbox dashboard" (library only; leaves the settings
+  first so they are written). `docs/insignia.md` is the guide.
+- PC tests all pass (front end type-checks). The UI tests' `network.png` doesn't draw the new rows.
+
+## Open tasks
+
+- `4D530004` (#33) and `4D530064` (#34): FQ answers them if the fix holds 30 fps with the gate on.
+- #32 FPS counter in the quick menu: in FP and FQ; awaits the owner's word.
+
+## Waiting on others
+
+- Chihiro plan: the owner's approval.
+- `4D570029` report: the reporter's full log with "Always written".
+- `4541007B` menu blur: a screenshot and a log.

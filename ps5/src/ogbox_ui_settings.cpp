@@ -877,8 +877,8 @@ void Keyboard::draw(ImDrawList *dl, ImVec2 S, bool usbKeyboard)
 			ImDrawCornerFlags_All, px(3.0f));
 	}
 	// the buttons
-	const std::vector<Hint> hints = { { "X", "type" }, { "S", "space" }, { "T", "delete" }, { "L2", "shift" }, { "R2", "symbols" },
-		{ "L1 R1", "move" }, { "O", "done" } };
+	const std::vector<Hint> hints = { { "X", "Type" }, { "S", "Space" }, { "T", "Delete" }, { "L2", "Shift" }, { "R2", "Symbols" },
+		{ "L1 R1", "Move" }, { "O", "Done" } };
 	float hx = p0.x + px(28.0f);
 	const float hy = p1.y - px(48.0f);
 	for (const Hint &hn : hints) {

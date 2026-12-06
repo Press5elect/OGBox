@@ -169,7 +169,7 @@ std::vector<Option> makeOptions()
 		"Smooths the colour bands in skies, fog and dark gradients, more visible at high internal resolutions; edges "
 		"and detail are kept. Low: the fine steps of 32-bit colour. High: the wider ones of 16-bit colour.",
 		{ { "0", "Off" }, { "low", "Low" }, { "high", "High" } }, "0", true });
-	o.push_back({ "aspect", Section::Graphics, "Aspect ratio", "",
+	o.push_back({ "aspect", Section::Graphics, "Aspect ratio", "The picture's shape on the TV. Auto: as the game draws it.",
 		{ { "auto", "Auto" }, { "4:3", "4:3" }, { "16:9", "16:9" }, { "stretch", "Stretch to the screen" } },
 		"auto", true });
 	/* 0.0.6: Bilinear (Sharp) and FSR1 (AMD's EASU) in place of Snapdragon GSR ("sgsr" reads as FSR1) */
@@ -201,6 +201,14 @@ std::vector<Option> makeOptions()
 		"resolution. Nothing is made for a game that already draws a frame every refresh.",
 		{ { "off", "Off" }, { "own", "Crux2 (own motion search)" }, { "flow", "FSR 3 optical flow" },
 			{ "neural", "MihawkGen (neural network)" }, { "blend", "MihawkGen (blend)" } }, "off", true });
+	/* 1.0.4: frame generation's rate: at 120 Hz, up to 120 frames a second (a game at 30 has three made between
+	 * two of its frames) or up to 60 (one made, each frame shown for two refreshes) */
+	o.push_back({ "framegen_rate", Section::Graphics, "Frame generation rate",
+		"Up to 120 fps: at a Display refresh rate of 120 Hz, a game at 30 fps gets three made frames between two of "
+		"its own, a game at 60 fps one. Up to 60 fps: a game at 30 fps gets one made frame and is shown at 60 fps, "
+		"a game at 60 fps gets none; fewer made frames, so less work and fewer flaws on moving edges. At 60 Hz the "
+		"two are the same.",
+		{ { "120", "Up to 120 fps" }, { "60", "Up to 60 fps" } }, "120", true });
 	o.push_back({ "framegen_quality", Section::Graphics, "Optical flow quality",
 		"For FSR 3 optical flow: the picture the motion is found on (at most 540, 720 or 1080 lines).",
 		{ { "0", "Performance" }, { "1", "Balanced" }, { "2", "Best" } }, "1", true });
@@ -209,20 +217,21 @@ std::vector<Option> makeOptions()
 	/* 0.0.3: dithering into 16-bit targets (hakuX's vk/draw.c NC_HLE_DITHER); 0.0.6: with Force 32-bit
 	 * colour (NC_HLE_FORCE32) as one of its choices */
 	o.push_back({ "dither", Section::Graphics, "16-bit dithering",
-		"Games that draw in 16-bit colour hide its colour bands with a fine pattern of dots. Default: the Xbox's "
+		"Games that draw in 16-bit colour hide its colour bands with a fine pattern of dots. As on the Xbox: its "
 		"pattern, by the game's pixels (at a higher internal resolution it shows as a grain). Scaled dithering: "
 		"the same pattern by screen pixel, too fine to see. Force 32-bit: drawn in 32-bit colour, with no bands and "
 		"no dots; a few games look wrong with it. Off: no dots, but visible colour bands.",
-		{ { "off", "Off" }, { "xbox", "Default" }, { "fine", "Scaled dithering" }, { "force32", "Force 32-bit" } },
+		{ { "off", "Off" }, { "xbox", "As on the Xbox" }, { "fine", "Scaled dithering" }, { "force32", "Force 32-bit" } },
 		"xbox", true });
 	/* 0.0.4: anisotropic filtering and sharpening (hakuX's NC_HLE_ANISO and NC_HLE_SHARPEN) */
-	o.push_back({ "aniso", Section::Graphics, "Anisotropic filtering", "",
-		{ { "0", "Default" }, { "2", "2x" }, { "4", "4x" }, { "8", "8x" }, { "16", "16x" } }, "0", true });
+	o.push_back({ "aniso", Section::Graphics, "Anisotropic filtering",
+		"Textures seen at a slant stay sharp. Off: as the game draws them.",
+		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" }, { "8", "8x" }, { "16", "16x" } }, "0", true });
 	/* 0.0.9: the mip levels' bias (hakuX's NC_HLE_LODBIAS) */
 	o.push_back({ "lod_bias", Section::Graphics, "Texture sharpness",
 		"Textures stay sharper into the distance, the more so at a higher internal resolution. Some games' fine "
 		"patterns may shimmer.",
-		{ { "0", "Default" }, { "-0.5", "Sharper" }, { "-1", "Sharpest" } }, "0", true });
+		{ { "0", "Normal" }, { "-0.5", "Sharper" }, { "-1", "Sharpest" } }, "0", true });
 	/* 1.0.4: Texture sharpness and Anisotropic filtering on colour textures only (hakuX-native's
 	 * shader/texrole.h, NC_HLE_TEXROLE, the core's default on); shown with either above its default
 	 * (settingsModel) */
@@ -288,7 +297,7 @@ std::vector<Option> makeOptions()
 		"Darkens corners and creases from the game's depth, drawn under the HUD. Works by itself for games without "
 		"vertex programs; for the others set Near and Far below (the log says which a game is and why none is drawn).",
 		kOnOff, "0", true });
-	o.push_back({ "ao_strength", Section::Graphics, "Ambient occlusion strength", "",
+	o.push_back({ "ao_strength", Section::Graphics, "Ambient occlusion strength", "How dark the corners and creases are made.",
 		{ { "50", "Light" }, { "100", "Normal" }, { "150", "Strong" } }, "100", true });
 	o.push_back({ "ao_radius", Section::Graphics, "Ambient occlusion radius",
 		"How far around each point it looks, as a share of the picture's height.",
@@ -339,10 +348,10 @@ std::vector<Option> makeOptions()
 	 * the fast mix's routing of the 3D and effect bins (6 and up) is a table of DirectSound's, and
 	 * the reverb send is left out of it, so some games' balance was off */
 	o.push_back({ "audio_mixing", Section::Audio, "Sound mixing",
-		"Default: the game's sound program mixes, as on the console: voices, music and effects "
+		"As on the Xbox: the game's sound program mixes, as on the console: voices, music and effects "
 		"balanced as the game sets them, with its reverb. Fast: OGBox mixes the voices itself; lighter, "
 		"without the game's effects. If the game's program stops making sound, that run switches to Fast.",
-		{ { "game", "Default" }, { "fast", "Fast" } }, "game", true });
+		{ { "game", "As on the Xbox" }, { "fast", "Fast" } }, "game", true });
 	/* the MCPX's own resampler (xemu PR #3105, measured on a console) is the default */
 	o.push_back({ "audio_resampler", Section::Audio, "Resampler",
 		"Normal: the Xbox's own 8-point interpolation. Sinc: cleaner highs than the Xbox. Linear: a little dull.",
@@ -430,30 +439,45 @@ std::vector<Option> makeOptions()
 		{ { "auto", "Automatic" }, { "8", "8 GB (the Xbox's)" }, { "16", "16 GB" }, { "32", "32 GB" },
 			{ "64", "64 GB" }, { "128", "128 GB" } },
 		"auto", false });
-	o.push_back({ "av_pack", Section::Video, "Video cable", "",
+	o.push_back({ "av_pack", Section::Video, "Video cable", "The cable the Xbox thinks it has: it decides which video modes games may use.",
 		{ { "hdtv", "HDTV (component): all modes" }, { "standard", "Standard AV (composite): 480i only" },
 			{ "svideo", "S-Video: 480i only" } },
 		"hdtv", true });
 	// ---- Network
 	o.push_back({ "network", Section::Network, "Connection",
-		"System link: play with the consoles on your network, or over the Internet through XLink Kai. Xbox Live "
-		"through Insignia: work in progress.",
+		"System link: play with the consoles on your network, or over the Internet through XLink Kai. Xbox Live through "
+		"Insignia is set for each game: a game's Settings > Network.",
 		{ { "off", "Off (no cable)" }, { "lan", "LAN: consoles on this network" },
-			{ "kai", "XLink Kai: over the Internet" }, { "insignia", "Xbox Live: Insignia (work in progress)", true } },
+			{ "kai", "XLink Kai: over the Internet" } },
 		"off", false });
+	/* 1.0.4: Xbox Live through Insignia, a game's choice (off unless chosen for it): with it on the game runs
+	 * as on the Xbox (Settings::online: no patch, mod, cheat or trainer, the Xbox's speed; the menus keep
+	 * the Mods screen shut). Insignia bans players whose games run patched or faster, and nobody plays
+	 * online with an advantage from OGBox. The choices made for the game stay as they were. */
+	o.push_back({ "insignia", Section::Network, "Xbox Live: Insignia",
+		"This game plays on Xbox Live through Insignia's replacement servers (insignia.live), whatever the Connection. "
+		"While it is on, the game runs as on the Xbox: its mods, patches, cheats and trainers are off and can't be opened, "
+		"the speed stays at the Xbox's, and there are no save states and no quick menu (hold OPTIONS to go back to the game "
+		"list). Game fixes stay on. Turned off, everything comes back as you had it. Insignia needs your console registered once and an Xbox "
+		"Live account: see Sign up for Insignia in Settings > Network and shares.",
+		kOnOff, "0", true });
+	o.push_back({ "dash_insignia", Section::Network, "Xbox dashboard on Insignia",
+		"The Xbox dashboard (started with no disc) connects to Insignia: its Xbox Live pages make or recover an account. "
+		"Games connect to Insignia only with Xbox Live: Insignia on in their own settings.",
+		kOnOff, "0", false });
 	{
 		Option peers{ "lan_peers", Section::Network, "Other consoles",
-			"Consoles the network's broadcasts don't reach, by address: lan_peers=10.147.17.5, 10.147.17.9:3075 in /data/ogbox/settings.txt.",
+			"Consoles the network's broadcasts don't reach, by address, separated by commas: 10.147.17.5, 10.147.17.9:3075.",
 			{}, "", false };
 		peers.text = true;
 		o.push_back(peers);
 		Option kai{ "kai_engine", Section::Network, "XLink Kai engine",
-			"The address of the computer running the XLink Kai engine: kai_engine=192.168.1.20 in /data/ogbox/settings.txt.",
+			"The address of the computer running the XLink Kai engine, as 192.168.1.20.",
 			{}, "", false };
 		kai.text = true;
 		o.push_back(kai);
 		Option dns{ "insignia_dns", Section::Network, "DNS server",
-			"Insignia's (46.101.64.175) when empty. Change it only if your provider blocks it: insignia_dns=<address> in /data/ogbox/settings.txt.",
+			"Insignia's (46.101.64.175) when empty. Change it only if your provider blocks that one.",
 			{}, "", false };
 		dns.text = true;
 		o.push_back(dns);
@@ -467,8 +491,7 @@ std::vector<Option> makeOptions()
 		kOnOff, "0", false });
 	{
 		Option place{ "save_sync_place", Section::Network, "Saves kept in sync with",
-			"Chosen in the hard disk manager (Keep saves in sync with...), or save_sync_place=/smb/<share> in "
-			"/data/ogbox/settings.txt.",
+			"A share's folder or a USB drive, as /smb/<share>; easiest chosen in the hard disk manager (Keep saves in sync with...).",
 			{}, "", false };
 		place.text = true;
 		o.push_back(place);
@@ -495,9 +518,17 @@ std::vector<Option> makeOptions()
 			"libretro's thumbnails by its Redump name, else MobCat's scans of the boxes by the disc's serial, else "
 			"the picture in the disc's own default.xbe. A game's page shows its description from Wikipedia.",
 			kOnOff, "1");
-		place("home_layout", "View", "The games as a row of covers with the chosen one's details beside them, or as a "
-			"list with the chosen one's cover and details at the right (for big folders).",
-			{ { "covers", "Covers" }, { "list", "List" } }, "covers");
+		place("home_layout", "View", "How the games are shown. Covers: a row of covers with the chosen one's details over "
+			"them. List: a list with the chosen one's cover and details at the right (for big folders). Shelves: the games "
+			"played last and all of them in rows. Grid and Wall: every cover in rows. Flow: the covers in a row, the "
+			"others turned aside. Bookcase: the games as books. Table: a row for each game with its region, languages, "
+			"when it was played and its size. Showcase: the chosen one large over a strip of covers. Wheel: the names "
+			"on a wheel. Discs: the games' discs, the chosen one turning. The touch pad's click on the game list goes "
+			"through them.",
+			{ { "covers", "Covers" }, { "list", "List" }, { "shelves", "Shelves" }, { "grid", "Grid" }, { "flow", "Flow" },
+				{ "bookcase", "Bookcase" }, { "table", "Table" }, { "showcase", "Showcase" }, { "wheel", "Wheel" },
+				{ "wall", "Wall" }, { "discs", "Discs" } },
+			"covers");
 		place("list_layout", "View", "The folder's discs as a list, or as a grid of their covers.",
 			{ { "list", "List" }, { "grid", "Grid of covers" } }, "list");
 		place("list_names", "Names", "The discs' names as their files have them, or without the extension and the "
@@ -514,7 +545,7 @@ std::vector<Option> makeOptions()
 		/* 0.1.52 */
 		Option theme{ "theme", Section::Interface, "Theme",
 			"How the menus look. Dark: a dark ground lit by the chosen game's colours. Code: black and green, with the "
-			"falling code (0.0.3: the Emerald theme is gone; it shows as Dark).",
+			"falling code.",
 			{ { "dark", "Dark" }, { "code", "Code" } }, "dark", false };
 		theme.now = true;
 		o.push_back(theme);
@@ -576,7 +607,7 @@ std::vector<Option> makeOptions()
 	{
 		/* 0.0.9: the DualSense in the menus, as PSWin has it */
 		Option vib{ "menu_vibration", Section::Interface, "Vibration",
-			"A short buzz at the end of a list and when a game starts. The games' own rumble is Settings > Controller's.",
+			"A short buzz at the end of a list and when a game starts. A game's rumble is set in Settings > Controller.",
 			kOnOff, "1", false };
 		vib.now = true;
 		o.push_back(vib);
@@ -612,6 +643,13 @@ std::vector<Option> makeOptions()
 			kOnOff, "0", false };
 		still.now = true;
 		o.push_back(still);
+		/* 1.0.4: the Advanced page hidden till asked for (it shows anyway where one of its settings is changed) */
+		Option adv{ "show_advanced", Section::Interface, "Show advanced settings",
+			"The Advanced page: the emulator's own switches, for a game that needs one or a problem report. A page with "
+			"one of them changed shows it anyway.",
+			kOnOff, "0", false };
+		adv.now = true;
+		o.push_back(adv);
 	}
 	// ---- Controller: which DualSense button is each of the Xbox's, the sticks, the deadzones
 	{
@@ -645,14 +683,14 @@ std::vector<Option> makeOptions()
 			p.now = true;
 			o.push_back(p);
 		};
-		add("pad_sticks", "Sticks", "", { { "normal", "Normal" }, { "swapped", "Swapped" } }, "normal");
-		add("pad_invert_ly", "Invert left stick", "", kOnOff, "0");
-		add("pad_invert_ry", "Invert right stick", "", kOnOff, "0");
-		add("pad_dead_l", "Left stick deadzone", "", dead, "0");
-		add("pad_dead_r", "Right stick deadzone", "", dead, "0");
-		add("pad_dead_t", "Trigger deadzone", "", dead, "0");
+		add("pad_sticks", "Sticks", "Swapped: the left stick is the Xbox's right, and the right its left.", { { "normal", "Normal" }, { "swapped", "Swapped" } }, "normal");
+		add("pad_invert_ly", "Invert left stick", "Up is down and down is up.", kOnOff, "0");
+		add("pad_invert_ry", "Invert right stick", "Up is down and down is up.", kOnOff, "0");
+		add("pad_dead_l", "Left stick deadzone", "How far the stick moves before the game sees it: raise it if a game drifts.", dead, "0");
+		add("pad_dead_r", "Right stick deadzone", "How far the stick moves before the game sees it: raise it if a game drifts.", dead, "0");
+		add("pad_dead_t", "Trigger deadzone", "How far a trigger is pressed before the game sees it.", dead, "0");
 		/* 0.0.6: the rumble's strength, as PSWin's game profiles have it (a percent of what the game asks for) */
-		add("pad_rumble", "Rumble strength", "", { { "0", "Off" }, { "10", "10%" }, { "20", "20%" }, { "30", "30%" },
+		add("pad_rumble", "Rumble strength", "How strongly the controller rumbles when a game asks.", { { "0", "Off" }, { "10", "10%" }, { "20", "20%" }, { "30", "30%" },
 			{ "40", "40%" }, { "50", "50%" }, { "60", "60%" }, { "70", "70%" }, { "80", "80%" }, { "90", "90%" }, { "100", "100%" } },
 			"100");
 	}
@@ -797,6 +835,16 @@ void Settings::load(const std::string &key)
 	flush();   // 0.0.7: what was changed, kept before reading again
 	gameKey = key;
 	readFile(kSettingsFile, globalValues);
+	/* 1.0.4: Insignia a game's choice: the app's Connection "insignia" (FQ's) and Online mode taken out */
+	const auto net = globalValues.find("network");
+	if (net != globalValues.end() && net->second == "insignia") {
+		globalValues.erase(net);
+		dirtyGlobal = true;
+		pshakux_log("settings: Connection Xbox Live: Insignia is set for each game now: the app's back to Off");
+	}
+	if (globalValues.erase("online_mode")) {
+		dirtyGlobal = true;
+	}
 	gameValues.clear();
 	if (!gameKey.empty()) {
 		readFile(gameSettingsPath(gameKey), gameValues);
@@ -943,9 +991,19 @@ std::string Settings::step(const Option &o, const std::string &v, int by)
 	return o.choices[static_cast<size_t>(at)].value;
 }
 
+/* 1.0.4: Xbox Live through Insignia: a game's "insignia" (Settings > Network of the game); with no game
+ * (the Xbox dashboard), "dash_insignia". FQ's Online mode ("online_mode") is gone: Insignia is the mode. */
+bool Settings::online() const
+{
+	return gameKey.empty() ? global("dash_insignia") == "1" : value("insignia") == "1";
+}
+
 /* 1.0.4: the speed limit: a percentage, 0 Unlimited; a value not among the choices: 100% */
 unsigned Settings::speedLimit() const
 {
+	if (online()) {
+		return 100u;   // FQ: with Insignia, the Xbox's speed
+	}
 	const std::string v = value("speed_limit");
 	return v == "150" ? 150u : v == "200" ? 200u : v == "300" ? 300u : v == "0" ? 0u : 100u;
 }
@@ -953,7 +1011,9 @@ unsigned Settings::speedLimit() const
 std::vector<std::string> Settings::coreArgs() const
 {
 	std::vector<std::string> a;
-	if (on("uncapped")) {
+	if (online()) {   // FQ: with Insignia, the core leaves the rest out (hakux_core.c)
+		a.push_back("online");
+	} else if (on("uncapped")) {
 		a.push_back("uncap");
 	}
 	{
@@ -1020,7 +1080,8 @@ std::vector<std::string> Settings::coreArgs() const
 	}
 	// 0.1.47: the RAM; Auto: 128 MB when a patch on for the game needs it (ogbox_patches.c)
 	const std::string ram = value("console_ram");
-	const bool patch128 = !gameKey.empty() && ogbox_patches_need_128(gameKey.c_str());
+	// 1.0.4: not with Insignia on: its patches are left out, so nothing needs the memory
+	const bool patch128 = !gameKey.empty() && !online() && ogbox_patches_need_128(gameKey.c_str());
 	if (ram == "128" || (ram == "auto" && patch128)) {
 		a.push_back("NC_RAM_MB=128");
 		/* 0.0.3: a game whose XBE limits it to 64 MB gets 64 MB, as on a 128 MB console; a patch that
@@ -1117,7 +1178,11 @@ std::vector<std::string> Settings::coreArgs() const
 	}
 	// the network (NativeCoreActivity.kt's)
 	const std::string net = value("network");
-	if (net == "lan") {
+	if (online()) {   // FQ: Insignia (0.0.6 greyed it out): NAT, Insignia's DNS; 1.0.4: a game's choice
+		const std::string dns = trim(value("insignia_dns"));
+		a.push_back("net=nat");
+		a.push_back("dns=" + (dns.empty() ? std::string("46.101.64.175") : dns));
+	} else if (net == "lan") {
 		a.push_back("net=lan");
 		std::string peers = value("lan_peers");
 		peers.erase(std::remove(peers.begin(), peers.end(), ' '), peers.end());
@@ -1130,10 +1195,6 @@ std::vector<std::string> Settings::coreArgs() const
 			a.push_back("net=kai");
 			a.push_back("kai=" + kai);
 		}
-	} else if (net == "insignia" && false) {   // 0.0.6: Insignia is greyed out (work in progress)
-		const std::string dns = trim(value("insignia_dns"));
-		a.push_back("net=nat");
-		a.push_back("dns=" + (dns.empty() ? std::string("46.101.64.175") : dns));
 	}
 	return a;
 }

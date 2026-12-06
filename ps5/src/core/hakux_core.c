@@ -22,6 +22,7 @@
  */
 #include "core/ogbox_core.h"
 #include "core/ogbox_mods.h"
+#include "core/ogbox_patches.h"
 #include "hle/present_host.h"
 #include "platform/ps5_bootlog.h"
 #include "platform/ps5_priority.h"
@@ -341,9 +342,36 @@ bool pshx_core_configure(const PshxCoreConfig *config)
 
     NcOptions opt;
     nc_options_init(&opt);
+    /* FQ: Online mode first, whatever its place among the words: the ones it leaves out are known then */
+    for (int i = 0; i < config->argc; i++) {
+        if (config->argv[i] && !strcmp(config->argv[i], "online")) {
+            ogbox_online_set(true);
+        }
+    }
+    if (ogbox_online()) {
+        /* 1.0.4: boot.txt's "env NC_SPEED=200" too (set before the core's words are read; the core reads
+         * it at its first kernel call): the Xbox's speed */
+        if (getenv("NC_SPEED")) {
+            pshakux_log("core: Online mode: the environment's NC_SPEED left out");
+            unsetenv("NC_SPEED");
+        }
+    }
     for (int i = 0; i < config->argc; i++) {
         const char *arg = config->argv[i];
         if (!arg || !arg[0]) {
+            continue;
+        }
+        if (ogbox_online() && (!strcmp(arg, "uncap") || !strncmp(arg, "uncap=", 6) || !strncmp(arg, "NC_SPEED=", 9) ||
+                               !strncmp(arg, "trainer=", 8) || !strncmp(arg, "trainer_options=", 16) ||
+                               !strncmp(arg, "mods=", 5) || !strncmp(arg, "loadstate=", 10))) {
+            /* 1.0.4: a mods list of boot.txt's, and a save state (it can hold the game patched or cheated) */
+            pshakux_log("core: Online mode: %s left out", arg);
+            continue;
+        }
+        if (!ogbox_online() && (!strcmp(arg, "net=nat") || !strncmp(arg, "dns=", 4))) {
+            /* 1.0.4: Insignia's connection only with its lock (the settings give both: ogbox_settings.cpp);
+             * boot.txt's "net=nat dns=..." connected a game with its patches and mods on */
+            pshakux_log("core: %s left out: Xbox Live (Insignia) is turned on in the game's settings", arg);
             continue;
         }
         const char *eq = strchr(arg, '=');
@@ -357,6 +385,11 @@ bool pshx_core_configure(const PshxCoreConfig *config)
             name[n] = 0;
             setenv(name, eq + 1, 1);
             pshakux_log("core: switch %s=%s", name, eq + 1);
+            continue;
+        }
+        if (!strcmp(arg, "online")) {
+            /* FQ: Online mode (ogbox_patches.h): no XBE patch, mod, cheat or trainer at the start */
+            pshakux_log("core: Online mode: no patches, mods, cheats or trainers; game fixes kept");
             continue;
         }
         if (nc_option(&opt, arg)) {
@@ -873,6 +906,10 @@ bool pshx_core_set_speed(unsigned pct)
 {
     if (!nc_speed_set) {
         return false;
+    }
+    if (ogbox_online() && pct != 100) {   /* FQ: Online mode: the Xbox's speed only */
+        pshakux_log("core: Online mode: speed %u%% refused, the Xbox's kept", pct);
+        pct = 100;
     }
     nc_speed_set(pct);
     return true;

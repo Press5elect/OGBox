@@ -108,5 +108,16 @@ struct Pacer
 		const uint32_t slot = since * presents + shown + 1;
 		return (slot >= slots) ? 1.0f : static_cast<float>(slot) / static_cast<float>(slots);
 	}
+
+	/// (OGBox) As Time(0, 1), with each picture held for `hold` refreshes: frame generation kept to a
+	/// lower rate than the screen's (60 a second on a 120 Hz screen: hold 2). The refresh's slot is
+	/// rounded up to a multiple of `hold`, so a game at 30 a second on 120 Hz has one picture made
+	/// (0.5), not three (0.25, 0.5, 0.75), and a game at 60 a second has none. Hold 1: Time(0, 1).
+	float TimeHeld(uint32_t hold) const
+	{
+		const uint32_t h = (hold < 1) ? 1 : hold;
+		const uint32_t slot = (since + 1 + h - 1) / h * h;
+		return (slot >= period) ? 1.0f : static_cast<float>(slot) / static_cast<float>(period);
+	}
 };
 } // namespace PS5FrameGen

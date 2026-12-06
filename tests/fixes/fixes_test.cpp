@@ -124,6 +124,19 @@ int main(int argc, char** argv)
 	CHECK(!Sync(B, title, record, Get, r) && !r.error.empty());
 	CHECK(Read(title + "/mods/4D530039.1/trees/mod.txt") == modA2);
 
+	// 5b (1.0.4): a developer build keeps a file it came with and this never fetched; one fetched before
+	//   is updated as ever
+	{ std::ofstream(title + "/mods/4D530039.1/old/mod.txt") << "name: Shipped, newer\n"; }
+	server[B + "game-fixes.txt"] = "# OGBox game fixes 1\n" + Line("mods/4D530039.1/trees/mod.txt", modA) +
+		Line("mods/4D530039.1/old/mod.txt", "name: Main's\n") + Line("gamedata/patches.db", db);
+	server[B + "mods/4D530039.1/trees/mod.txt"] = modA;
+	server[B + "mods/4D530039.1/old/mod.txt"] = "name: Main's\n";
+	CHECK(Sync(B, title, record, Get, r, true));
+	CHECK(Read(title + "/mods/4D530039.1/old/mod.txt") == "name: Shipped, newer\n");
+	CHECK(Read(title + "/mods/4D530039.1/trees/mod.txt") == modA && r.fetched == 1);
+	CHECK(Sync(B, title, record, Get, r));   // a release: main's
+	CHECK(Read(title + "/mods/4D530039.1/old/mod.txt") == "name: Main's\n");
+
 	// 6 (1.0.3): the cheats, at the user's asking: the index's files fetched into the trainers folder
 	//   by their URL-encoded names, each checked; a file already there kept as it is
 	{

@@ -10,7 +10,8 @@
  * folders, the Xbox dashboard, the actions. Below it the chosen game, large: its name, a few chips,
  * a line on where it was left, its buttons. At the foot, the shelf: every game's cover in a row, the
  * chosen one first and larger, the row sliding under it. UP goes to the strip, DOWN back to the
- * games. The list layout puts the games in a column instead, the chosen one beside it.
+ * games. The list layout puts the games in a column instead, the chosen one beside it. The other
+ * views are in ogbox_ui_views.cpp; the head, the strip and the foot here are theirs too.
  *
  * The game page: its cover and facts at the left; its name, chips and description at the right,
  * what to do with it as a row of buttons, and its save states under them.
@@ -282,8 +283,12 @@ void drawHomeList(ImDrawList *dl, ImVec2 S, const HomeView &v);
 
 void drawHome(ImDrawList *dl, ImVec2 S, const HomeView &v)
 {
-	if (v.list) {
+	if (v.list || v.layout == HomeLayout::List) {
 		drawHomeList(dl, S, v);
+		return;
+	}
+	if (v.layout != HomeLayout::Covers) {
+		detail::drawHomeView(dl, S, v);   // Crux2's views (ogbox_ui_views.cpp)
 		return;
 	}
 	const Palette &p = P();
@@ -534,6 +539,33 @@ void drawHomeList(ImDrawList *dl, ImVec2 S, const HomeView &v)
 
 } // namespace
 
+// ---- what the other views take from here (ogbox_ui_internal.h) ---------------------------------
+
+void detail::homeHead(ImDrawList *dl, ImVec2 S, const HomeView &v)
+{
+	drawHomeHead(dl, S, v);
+}
+
+void detail::homeFoot(ImDrawList *dl, ImVec2 S, const HomeView &v)
+{
+	drawHomeFoot(dl, S, v);
+}
+
+float detail::homeStrip(ImDrawList *dl, ImVec2 S, const HomeView &v, float y)
+{
+	return drawStrip(dl, S, v, y);
+}
+
+float detail::homeHero(ImDrawList *dl, const HomeView &v, float x, float y, float w, float a, float maxTitle, int titleLines, bool focused)
+{
+	return drawHero(dl, v, x, y, w, a, maxTitle, titleLines, focused);
+}
+
+void detail::homeEmpty(ImDrawList *dl, const HomeView &v, ImVec2 at, float w)
+{
+	drawEmpty(dl, v, at, w);
+}
+
 // ---- the game page -----------------------------------------------------------------------------
 
 void drawGamePage(ImDrawList *dl, ImVec2 S, const GameView &v, float appear)
@@ -576,7 +608,29 @@ void drawGamePage(ImDrawList *dl, ImVec2 S, const GameView &v, float appear)
 		y += chh + px(28.0f);
 	}
 	// the room the actions and the states need: the description gets the rest
-	const float actionsH = v.actions.empty() ? 0.0f : px(kButtonH) + px(44.0f);
+	/* 1.0.4: the buttons in rows (Xbox Live made seven: the last fell off one row) */
+	const auto actionButton = [&v](size_t i) {
+		Button b{ v.actions[i].name, std::string(), v.actions[i].icon, i == 0 };
+		if (i == 0) {
+			b.key = "X";
+			b.icon = Icon::None;
+		}
+		return b;
+	};
+	int actionRows = v.actions.empty() ? 0 : 1;
+	{
+		float bx = x;
+		for (size_t i = 0; i < v.actions.size(); i++) {
+			const float bw = button(nullptr, ImVec2(0, 0), actionButton(i), 0.0f, a, true);
+			if (bx + bw > x + w && bx > x) {
+				actionRows++;
+				bx = x;
+			}
+			bx += bw + px(12.0f);
+		}
+	}
+	const float rowStep = px(kButtonH) + px(12.0f);
+	const float actionsH = v.actions.empty() ? 0.0f : rowStep * static_cast<float>(actionRows) - px(12.0f) + px(44.0f);
 	const float statesH = v.states.empty() ? 0.0f : px(44.0f) + px(124.0f);
 	if (!v.about.empty()) {
 		const float room = bottom - y - actionsH - statesH - px(64.0f);
@@ -591,23 +645,20 @@ void drawGamePage(ImDrawList *dl, ImVec2 S, const GameView &v, float appear)
 	}
 	if (!v.actions.empty()) {
 		const bool on = v.stateSel < 0;
-		float bx = x;
+		float bx = x, by = y;
 		const int sel = std::max(0, std::min(static_cast<int>(v.actions.size()) - 1, v.actionSel));
 		float captionX = x;
 		for (size_t i = 0; i < v.actions.size(); i++) {
 			const GameAction &act = v.actions[i];
-			Button b{ act.name, std::string(), act.icon, i == 0 };
-			if (i == 0) {
-				b.key = "X";
-				b.icon = Icon::None;
-			}
+			const Button b = actionButton(i);
 			const float bw = button(nullptr, ImVec2(0, 0), b, 0.0f, a, true);
 			if (bx + bw > x + w && bx > x) {
-				break;   // (no room: the rest is reached from the game list)
+				bx = x;   // 1.0.4: the next row
+				by += rowStep;
 			}
 			float &f = value("gp.b." + act.name, 0.0f);
 			f = approach(f, on && static_cast<int>(i) == sel ? 1.0f : 0.0f, 18.0f);
-			button(dl, ImVec2(bx, y), b, f, a);
+			button(dl, ImVec2(bx, by), b, f, a);
 			if (static_cast<int>(i) == sel) {
 				captionX = bx;
 			}
@@ -615,7 +666,7 @@ void drawGamePage(ImDrawList *dl, ImVec2 S, const GameView &v, float appear)
 		}
 		const std::string &cap = v.actions[static_cast<size_t>(sel)].sub;
 		if (on && !cap.empty()) {
-			textFit(dl, F::Small, px(16.0f), ImVec2(std::min(captionX, x + w - px(300.0f)), y + px(kButtonH) + px(14.0f)),
+			textFit(dl, F::Small, px(16.0f), ImVec2(std::min(captionX, x + w - px(300.0f)), by + px(kButtonH) + px(14.0f)),
 				alpha(p.textFaint, a), cap, w);
 		}
 		y += actionsH;
@@ -624,7 +675,7 @@ void drawGamePage(ImDrawList *dl, ImVec2 S, const GameView &v, float appear)
 		text(dl, F::Heading, px(20.0f), ImVec2(x, y), alpha(p.text, a), "Save states");
 		if (v.stateSel >= 0) {
 			float hx = x + measure(F::Heading, px(20.0f), "Save states").x + px(24.0f);
-			for (const Hint &h : std::vector<Hint>{ { "LR", "choose" }, { "X", "load" }, { "O", "back" } }) {
+			for (const Hint &h : std::vector<Hint>{ { "LR", "Choose" }, { "X", "Load" }, { "O", "Back" } }) {
 				hx += hint(dl, ImVec2(hx, y - px(4.0f)), h, alpha(p.textFaint, a)) + px(20.0f);
 			}
 		}

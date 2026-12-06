@@ -227,7 +227,13 @@ bool readBootConfig(BootConfig &config)
 			 * boot.txt of two env lines lost the first as "the image") */
 			const bool keyword = line.rfind("env ", 0) == 0 || line.rfind("prop ", 0) == 0 ||
 			                     line.rfind("hdd=", 0) == 0 || line == "autoboot";
-			if (!haveImage && !keyword) {
+			/* 1.0.4: a line of options first (its first word "name=value", and no such file or folder): a
+			 * boot.txt of options alone lost that line as "the image" */
+			const std::string firstWord = line.substr(0, line.find_first_of(" \t"));
+			struct stat lineSt {};
+			const bool options = firstWord.find('=') != std::string::npos && line != "none" &&
+			                     stat(resolvePath(line).c_str(), &lineSt) != 0;
+			if (!haveImage && !keyword && !options) {
 				config.bootTxtImage = resolvePath(line);
 				haveImage = true;
 				continue;
@@ -356,10 +362,26 @@ bool isDiscImage(const std::string &name)
 		/* 0.0.3: CCI (Cerbios's compressed images); an image split in parts shows as its first,
 		 * game.1.iso (its .2, .3 ... are read with it). 0.0.8: CSO (Stellar's, the original
 		 * console's; ciso.py writes game.1.cso and, past 4 GiB, game.2.cso) */
-		return !(dot >= 2 && name[dot - 2] == '.' && name[dot - 1] >= '2' && name[dot - 1] <= '9');
+		/* 1.0.4: whether a .2 to .9 is a later part is the folder's to say (laterPartOf: its .1 is
+		 * there): a single image named "Name.2.iso" was never listed */
+		return true;
 	}
 	/* 0.0.8: an XBE: the folder it is in booted as the disc (an extracted game, homebrew) */
 	return !strcasecmp(ext, "xbe");   // 0.1.59: CHD (chdman createdvd)
+}
+
+/* 1.0.4: for "game.2.iso" (.2 to .9 before a disc image's extension), its first part's name,
+ * "game.1.iso": with that file in the same folder this one is read with it and not listed. */
+std::string laterPartOf(const std::string &name)
+{
+	const size_t dot = name.rfind('.');
+	if (dot == std::string::npos || dot < 2 || name[dot - 2] != '.' || name[dot - 1] < '2' || name[dot - 1] > '9' ||
+		!strcasecmp(name.c_str() + dot + 1, "xbe") || !isDiscImage(name)) {
+		return std::string();
+	}
+	std::string first = name;
+	first[dot - 1] = '1';
+	return first;
 }
 
 std::string sizeText(int64_t bytes)
@@ -578,6 +600,19 @@ bool listFolder(const std::string &folder, std::vector<LibraryEntry> &out, std::
 	const auto byName = [](const LibraryEntry &a, const LibraryEntry &b) {
 		return strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
 	};
+	/* 1.0.4: an image's later parts left out, where its first part is here */
+	{
+		std::vector<std::string> names;   // (as they are before any is moved)
+		for (const LibraryEntry &e : images) {
+			names.push_back(e.name);
+		}
+		images.erase(std::remove_if(images.begin(), images.end(), [&names](const LibraryEntry &e) {
+			const std::string first = laterPartOf(e.name);
+			return !first.empty() && std::any_of(names.begin(), names.end(), [&first](const std::string &o) {
+				return !strcasecmp(o.c_str(), first.c_str());
+			});
+		}), images.end());
+	}
 	std::sort(folders.begin(), folders.end(), byName);
 	std::sort(images.begin(), images.end(), byName);
 	out = std::move(folders);
@@ -1017,6 +1052,8 @@ public:
 	ogbox::FrameGen frameGen;
 	ogbox::FgMethod fgWanted{ ogbox::FgMethod::Off };
 	uint32_t fgQuality{ 1 };
+	uint32_t fgHold{ 1 };          // 1.0.4: refreshes each picture stays (2: up to 60 fps on a 120 Hz screen)
+	bool display120{ false };      // 1.0.4: the display was asked for its 120 Hz mode at the start
 	PS5FrameGen::Pacer fgPacer;
 	bool fgFailed{ false };      // it could not be made (or failed): the frames go straight to the picture
 	bool fgFresh{ false };       // a new game frame was taken this refresh
@@ -1246,6 +1283,9 @@ public:
 	std::string ledText;
 	// ---- 0.1.53: the in-game quick menu, the game page, the hard disk manager ----
 	std::string runKey;                       // the running game's title ID and version
+	std::string heroLiveKey;                  // 1.0.4: Home's game shown: its Insignia read once, not each frame
+	bool heroLive{ false };
+	bool runOnline{ false };                  // 1.0.4: this run on Xbox Live through Insignia (Settings::online)
 	int pictureBuffer{ -1 };                  // the staging buffer the shown picture came in
 	struct Quick {
 		bool open{ false };
@@ -1255,6 +1295,7 @@ public:
 		bool optionsDown{ false };            // OPTIONS went down while the menu was open
 		double optionsSince{ -1.0 };          // OPTIONS held since (the "held" mode)
 		double startPulseUntil{ 0.0 };        // a short OPTIONS press: the Xbox's Start, this long
+		bool liveHint{ false };               // 1.0.4: with Insignia, "keep holding" said for this hold
 		double restartArmed{ 0.0 };
 		double openedAt{ 0.0 };
 		std::vector<uint8_t> thumb;           // the frozen picture, 320 wide, for a state's card
@@ -1292,6 +1333,7 @@ public:
 		double since{ 0.0 }, lastLog{ 0.0 };
 		uint64_t cacheFirst{ 0 };    // the cache drives' bytes held when it began (the bar's start)
 		bool cacheLeft{ false };     // CIRCLE: the cache drives' unwritten bytes left (the game copies them again)
+		double syncAlone{ -1.0 };    // 1.0.4: since when only the save sync is left (30 s: the exit goes on)
 	} leave;
 	// a small list of choices over a screen (a confirmation, a place, an action)
 	struct Popup {
@@ -1313,6 +1355,8 @@ public:
 		int stateSel{ 0 };
 		double since{ 0.0 };
 		int readTries{ 0 };                   // 0.0.3: its details read again after a failed read
+		bool insignia{ false };               // 1.0.4: the game on Xbox Live (Insignia): no Game Patches
+		std::string insigniaKey{ "-" };       // the key that was read for (read again when it changes)
 	} gp;
 	struct Hdd {
 		std::vector<ogbox::HddTitle> titles;
@@ -1655,10 +1699,10 @@ public:
 			}
 		}
 		CoverTex &t = it->second;
+		t.used = framesDrawn;   // 1.0.4: a failed one too (it was always the first let go, then read again)
 		if (t.failed || t.set == VK_NULL_HANDLE) {
 			return nullptr;
 		}
-		t.used = framesDrawn;
 		*w = static_cast<float>(t.w);
 		*h = static_cast<float>(t.h);
 		return reinterpret_cast<ImTextureID>(t.set);
@@ -1670,8 +1714,14 @@ public:
 		coverUploads = 0;
 		for (size_t i = 0; i < coverRetired.size();) {
 			if (framesDrawn >= coverRetired[i].first) {
-				ui.freeTexture(coverRetired[i].second.set);
-				coverRetired[i].second.tex.destroy();
+				/* 1.0.4: one that never became a texture (a picture that couldn't be read, kept as "failed")
+				 * has no device: destroy() read it through null when the cache let it go */
+				if (coverRetired[i].second.set != VK_NULL_HANDLE) {
+					ui.freeTexture(coverRetired[i].second.set);
+				}
+				if (coverRetired[i].second.tex.device) {
+					coverRetired[i].second.tex.destroy();
+				}
 				coverRetired.erase(coverRetired.begin() + static_cast<long>(i));
 			} else {
 				i++;
@@ -1753,7 +1803,18 @@ public:
 				if (!ps5vfs_is_virtual(game.c_str()) && stat(game.c_str(), &st) != 0) {
 					continue;   // (gone, or its drive not plugged in)
 				}
-				entries.push_back({ LibraryEntry::Image, baseName(game), game, 0, std::string() });
+				/* 1.0.4: an extracted game by its folder's name, as its folder lists it (every one was
+				 * "default.xbe": one name for the covers and the row) */
+				std::string shown = baseName(game);
+				if (!strcasecmp(shown.c_str(), "default.xbe")) {
+					const size_t cut = game.find_last_of('/');
+					const std::string parent = cut == std::string::npos ? std::string() : baseName(game.substr(0, cut));
+					if (!parent.empty()) {
+						shown = parent;
+					}
+				}
+				entries.push_back({ LibraryEntry::Image, shown, game, 0,
+					shown == baseName(game) ? std::string() : std::string("Extracted game (a folder)") });
 				if (entries.size() > 40) {
 					break;
 				}
@@ -1849,15 +1910,15 @@ public:
 	{
 		if (folder.empty()) {
 			/* 0.0.2: nothing above a tab's places: CIRCLE asks before closing OGBox (Crux2's way) */
-			openPopup("Close OGBox?", "Are you sure?", { "No", "Yes, close it" }, [this](int i) {
-				if (i == 1) {
+			openPopup("Close OGBox?", "Are you sure?", { "Close OGBox", "Go back" }, [this](int i) {
+				if (i == 0) {
 					pshakux_log("library: Quit OGBox (CIRCLE, confirmed)");
 					leaveAfterWrites("OGBox closes", [this]() {
 						prefs.flush();   // 0.0.7: settings not yet written
 						quit = true;
 					});
 				}
-			});
+			}, 1);
 			return;
 		}
 		for (const LibraryEntry &place : listPlaces()) {
@@ -1902,9 +1963,7 @@ public:
 			openSettings(std::string(), std::string());
 			break;
 		case LibraryEntry::Dashboard:
-			startPath = "none";
-			startDelay = 2;
-			pshakux_log("library: starting the Xbox dashboard");
+			startGame("none", std::string(), 2);   // 1.0.4: with a game's checks (the data folder there)
 			break;
 		case LibraryEntry::Hdd:
 			openHdd(0);
@@ -1938,11 +1997,11 @@ public:
 				"OGBox keeps the Xbox hard disk (your saves), the caches and the covers in " + root +
 				", which isn't there: the drive it's on may be unplugged. Plug it in and start the game again, "
 				"or choose another data folder (it starts with an empty hard disk; the one on the drive stays as it is).",
-				{ "Go back", "Choose another data folder" }, [this](int i) {
-					if (i == 1) {
+				{ "Choose another data folder", "Go back" }, [this](int i) {
+					if (i == 0) {
 						openStorage(false);
 					}
-				});
+				}, 1);
 			return;
 		}
 		std::string gameKey = key;
@@ -1958,13 +2017,15 @@ public:
 			startPath = path;
 			startDelay = 2;   // a frame or two to say so before the relaunch
 			gp.open = false;
-			if (state.empty()) {
+			if (path == "none") {
+				pshakux_log("library: starting the Xbox dashboard");
+			} else if (state.empty()) {
 				pshakux_log("library: starting %s", path.c_str());
 			} else {
 				pshakux_log("library: starting %s where it was left (%s)", path.c_str(), state.c_str());
 			}
 		};
-		if (!left.used || how == 2) {
+		if (!left.used || how == 2 || insigniaOn(gameKey)) {   // 1.0.4: with Insignia no state (it stays for later)
 			go(std::string());
 			return;
 		}
@@ -2127,8 +2188,22 @@ public:
 		}
 		PshxWrites w;
 		pshx_core_writes(&w);
-		const bool syncing = ogbox::saveSyncRunning();
+		bool syncing = ogbox::saveSyncRunning();
 		const double now = now_seconds();
+		/* 1.0.4: a save sync whose place stopped answering held the exit for good (a game's start gives
+		 * it 30 s): with only the sync left for 30 s, the exit goes on; the copy it was making is marked
+		 * in its list and made again at the next sync */
+		if (syncing && !w.writes && !w.closes) {
+			if (leave.syncAlone < 0.0) {
+				leave.syncAlone = now;
+			} else if (now - leave.syncAlone >= 30.0) {
+				pshakux_log("ogbox: %s: the save sync still copying after 30 s (its place may not be answering): left",
+					leave.what.c_str());
+				syncing = false;
+			}
+		} else {
+			leave.syncAlone = -1.0;
+		}
 		const bool saves = w.writes || w.closes || syncing;
 		if (!saves && (!w.cache_bytes || leave.cacheLeft)) {
 			pshakux_log("ogbox: %s: the disk's writes done after %.1f s%s", leave.what.c_str(), now - leave.since,
@@ -2190,7 +2265,7 @@ public:
 			if (static_cast<size_t>(&option - boot.options.data()) < boot.bootTxtOptions) {
 				continue;   // boot.txt's: the next run reads them itself (passed too, they doubled at each switch)
 			}
-			if (option != "relaunch" && option.rfind("loadstate=", 0) != 0) {
+			if (!option.empty() && option != "relaunch" && option.rfind("loadstate=", 0) != 0) {
 				words.push_back("--option");
 				words.push_back(option);
 			}
@@ -2482,6 +2557,24 @@ public:
 		}
 		prefs.load(key);
 		runKey = key;   // 0.1.53: the quick menu's states and settings
+		runOnline = prefs.online();
+		/* 1.0.4: with Insignia no save state at all: one can hold the game patched, modded or cheated, and a
+		 * file beside it saying it doesn't could be made by hand. No quick menu either (it pauses the game,
+		 * which an online game can't be): OPTIONS held goes back to the game list (gameMenuControls). */
+		if (runOnline) {
+			for (size_t i = boot.options.size(); i-- > 0;) {
+				if (boot.options[i].rfind("loadstate=", 0) == 0) {
+					pshakux_log("ogbox: Xbox Live (Insignia): the state %s not loaded: the game starts afresh",
+						boot.options[i].c_str() + 10);
+					boot.options.erase(boot.options.begin() + static_cast<std::ptrdiff_t>(i));
+					if (i < boot.bootTxtOptions) {
+						boot.bootTxtOptions--;
+					}
+				}
+			}
+			toast = "Xbox Live (Insignia): no quick menu or save states. Hold OPTIONS to go back to the game list.";
+			toastUntil = now_seconds() + 8.0;
+		}
 		/* 0.0.1: the GPU's threads on cores of their own (on by default), before the core starts them */
 		pshakux_priority_gpu_pin(prefs.on("gpu_cores") ? 1 : 0);
 		themeCode = prefs.global("theme") == "code";   // 0.1.52: the in-game panels too
@@ -2489,6 +2582,8 @@ public:
 		readPictureSettings();
 		fgWanted = ogbox::fgMethodFromSetting(prefs.value("framegen"));
 		fgQuality = static_cast<uint32_t>(std::max(0, std::min(2, prefs.number("framegen_quality"))));
+		display120 = prefs.value("output_refresh") == "120";
+		fgHold = prefs.value("framegen_rate") == "60" ? 2u : 1u;
 		loadPadMap();
 		static std::vector<std::string> fromSettings;
 		fromSettings = prefs.coreArgs();
@@ -2539,7 +2634,9 @@ public:
 		/* 0.1.54: the game's trainer (core/ogbox_trainers.h), run by hakuX before the game */
 		static std::vector<std::string> fromTrainer;
 		fromTrainer.clear();
-		if (!key.empty()) {
+		if (!key.empty() && prefs.online()) {
+			pshakux_log("ogbox: Xbox Live (Insignia): no trainer, patches, mods or cheats; the Xbox's speed");   // FQ, 1.0.4
+		} else if (!key.empty()) {
 			char rel[384] = "", bits[128] = "", path[1024] = "";
 			if (ogbox_trainers_chosen(key.c_str(), rel, sizeof(rel), bits, sizeof(bits))) {
 				setTrainerRoots();
@@ -4237,6 +4334,11 @@ public:
 	/* 0.0.7: the quick menu changes the method or the quality of a running game's frame generation at once */
 	void refreshFrameGen(const std::string &key)
 	{
+		if (key == "framegen_rate") {
+			fgHold = prefs.value("framegen_rate") == "60" ? 2u : 1u;   // the pacer reads it at the next refresh
+			pshakux_log("framegen: up to %s fps", fgHold > 1 ? "60" : "120");
+			return;
+		}
 		if (key != "framegen" && key != "framegen_quality") {
 			return;
 		}
@@ -4259,11 +4361,16 @@ public:
 		}
 		fgPacer.Vsync(fgFresh);
 		float t = 1.0f;
+		/* 1.0.4: up to 60 fps on a 120 Hz screen (Frame generation rate): each picture stays two refreshes (the
+		 * measured refresh, once there is one, has the last word: a TV that kept 60 Hz holds nothing) */
+		const uint32_t hold = (fgHold > 1 && display120 && (passRefresh <= 0 || passRefresh < 12.5)) ? fgHold : 1u;
 		if (fgPacer.Makes(1)) {
-			t = fgPacer.Time(0, 1);
+			t = hold > 1 ? fgPacer.TimeHeld(hold) : fgPacer.Time(0, 1);
 		}
 		const bool made = t < 1.0f && frameGen.havePair();
-		if (fgFresh || made || fgMade) {
+		/* the same made picture as the refresh before: it stays on the screen, nothing is made again */
+		const bool again = made && fgMade && !fgFresh && t == fgTime;
+		if (!again && (fgFresh || made || fgMade)) {
 			fgShow = true;
 			fgTime = made ? t : 1.0f;
 		}
@@ -4556,6 +4663,9 @@ public:
 		lightBars(false);
 		if (leave.active) {
 			leaveInput(menuPad.pressed);   // 0.0.9: an exit waiting for the disk has the controller
+			for (int player = 0; player < PAD_PLAYERS; player++) {
+				pad_player_vibrate(player, 0.0f, 0.0f);   // 1.0.4: the game's last rumble went on through the wait
+			}
 			return;
 		}
 		if (shareWait.active) {
@@ -4626,14 +4736,14 @@ public:
 				/* 0.0.6: with a combination opening the menu, OPTIONS is Start and the whole touch pad Back
 				 * (held, in the touch pad mode, it opens the menu: Back while held a moment only) */
 				const bool comboMode = quickMode == "combo" || quickMode == "touch_hold" || quickMode == "l3r3";
-				const bool back = holdMode || comboMode || touchBack[player];
+				const bool back = holdMode || comboMode || runOnline || touchBack[player];
 				const bool shouldersHeld = player == 0 && quickMode == "combo" && (buttons & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
 					r.l2 > 127 && r.r2 > 127;
-				if (touch && back && autoBack && !(player == 0 && quickMode == "touch_hold" && qm.optionsSince >= 0.0 &&
+				if (touch && back && autoBack && !(player == 0 && !runOnline && quickMode == "touch_hold" && qm.optionsSince >= 0.0 &&
 						now_seconds() - qm.optionsSince > 0.25)) {
 					x.buttons |= PSHX_PAD_BACK;
 				}
-				if (autoStart && ((touch && !back) || ((buttons & PAD_OPTIONS) && (player != 0 || comboMode) && !shouldersHeld) ||
+				if (autoStart && ((touch && !back) || ((buttons & PAD_OPTIONS) && (player != 0 || comboMode || runOnline) && !shouldersHeld) ||
 						(player == 0 && now_seconds() < qm.startPulseUntil))) {
 					x.buttons |= PSHX_PAD_START;   // (the last: a short OPTIONS press in the held mode)
 				}
@@ -4908,7 +5018,10 @@ public:
 
 	void chooseTrainer(const std::string &rel)
 	{
-		ogbox_trainers_choose(modsKey.c_str(), rel.c_str());
+		if (!ogbox_trainers_choose(modsKey.c_str(), rel.c_str())) {   // 1.0.4: shown chosen only when written
+			showToast("Not changed: the game's trainer choice can't be written");
+			return;
+		}
 		tv.chosen = rel;
 		tv.bits.clear();
 		loadTrainerOptions();
@@ -4995,7 +5108,9 @@ public:
 				add(f, { [this, k]() {
 					const OgboxUserPatchFile u = userFiles[k];
 					std::lock_guard<std::mutex> disc(g_discInfoMutex);
-					if (ogbox_patches_attach(modsKey.c_str(), u.rel, !u.attached) && u.attached) {
+					if (!ogbox_patches_attach(modsKey.c_str(), u.rel, !u.attached)) {
+						showToast("Not changed: the list of attached patches can't be written");   // 1.0.4
+					} else if (u.attached) {
 						ogbox_mods_choose_kind(modsKey.c_str(), "patch", ("user:" + std::string(u.rel)).c_str(), false);
 					}
 					loadModList();
@@ -5077,9 +5192,13 @@ public:
 			if (!m.gamefix && !(other && !m.on)) {
 				press = [this, i]() {
 					OgboxModEntry &e = modList[i];
-					e.on = !e.on;
 					std::lock_guard<std::mutex> disc(g_discInfoMutex);
-					ogbox_mods_choose_kind(modsKey.c_str(), e.cheat ? "cheat" : e.patch ? "patch" : "mod", e.id, e.on);
+					/* 1.0.4: shown as changed only when written (it showed on while the file kept it off) */
+					if (ogbox_mods_choose_kind(modsKey.c_str(), e.cheat ? "cheat" : e.patch ? "patch" : "mod", e.id, !e.on)) {
+						e.on = !e.on;
+					} else {
+						showToast("Not changed: the game's choices (mods.txt) can't be written");
+					}
 					detailsPath.clear();   // the details again, with the change
 				};
 			}
@@ -5153,7 +5272,10 @@ public:
 						tv.bits.resize(tv.options.size(), '0');
 					}
 					tv.bits[k] = tv.bits[k] == '1' ? '0' : '1';
-					ogbox_trainers_set_options(modsKey.c_str(), tv.bits.c_str());
+					if (!ogbox_trainers_set_options(modsKey.c_str(), tv.bits.c_str())) {   // 1.0.4
+						tv.bits[k] = tv.bits[k] == '1' ? '0' : '1';
+						showToast("Not changed: the trainer's choices can't be written");
+					}
 					detailsPath.clear();
 				}, help });
 			}
@@ -5297,6 +5419,33 @@ public:
 		ImDrawList *dl = beginUiScreen("##mods", library ? Ground::Full : Ground::Dim);
 		ui::drawListScreen(dl, ImVec2(static_cast<float>(width), static_cast<float>(height)), v);
 		endUiScreen();
+	}
+
+	/* 1.0.4: Xbox Live through Insignia for a game: the run's (it started so), or its settings' now. With it
+	 * the game's Patches and Mods screen stays shut: the core leaves every patch, mod, cheat and trainer
+	 * out (the game fixes kept), and the choices made there stay as they were for when it is off. */
+	bool insigniaOn(const std::string &key)
+	{
+		if (key.empty()) {
+			return false;
+		}
+		if (!library && key == runKey) {
+			return runOnline;   // a run is what it started as (its Insignia isn't changed from the quick menu)
+		}
+		if (prefs.game() == key) {
+			return prefs.online();
+		}
+		ogbox::Settings s;
+		s.load(key);
+		return s.online();
+	}
+
+	void insigniaRefusal()
+	{
+		pshakux_log("ogbox: Xbox Live (Insignia) is on: the game's patches and mods not opened");
+		openPopup("Xbox Live (Insignia) is on", "Patches, mods, cheats and trainers are off while this game plays on Xbox "
+			"Live through Insignia: nobody plays online with an advantage. To use them, turn Xbox Live: Insignia off in "
+			"the game's Settings > Network. They come back as you left them.", { "OK" }, [](int) {});
 	}
 
 	void openMods(const std::string &key, const std::string &title, const std::string &image = std::string())
@@ -6634,8 +6783,17 @@ public:
 		const ogbox::Option *opt{ nullptr };
 	};
 
+	/* 1.0.7: the FPS counter too (#32): a global setting the quick menu changes at once */
+	static bool quickOptLive(const ogbox::Option &o)
+	{
+		return std::string(o.key) == "show_fps";
+	}
+
 	static bool quickOptAllowed(const ogbox::Option *o)
 	{
+		if (o && quickOptLive(*o)) {
+			return true;
+		}
 		return o && o->perGame && !o->text && !o->choices.empty() &&
 			(o->section == ogbox::Section::Graphics || o->section == ogbox::Section::Performance ||
 				o->section == ogbox::Section::Audio || o->section == ogbox::Section::Console || o->section == ogbox::Section::Video);
@@ -6789,6 +6947,13 @@ public:
 	void quickStepOption(const ogbox::Option &o, int by)
 	{
 		std::string next = ogbox::Settings::step(o, prefs.value(o.key), by);
+		if (quickOptLive(o)) {
+			prefs.setGlobal(o.key, next);
+			prefs.flush();
+			showFps = next != "0";
+			fpsCorner = next;
+			return;
+		}
 		if (std::string(o.key) == "render_scale" && prefs.global("high_res") != "1") {
 			/* 0.0.9: 1x to 6x round, unless Settings > Advanced unlocks 7x to 12x */
 			const int at = std::max(1, std::min(6, std::atoi(prefs.value(o.key).c_str())));
@@ -6840,8 +7005,8 @@ public:
 
 	void quickOpen()
 	{
-		if (qm.open || relaunchAsked) {
-			return;   // (a game that failed has the menu too: its way back to the list)
+		if (qm.open || relaunchAsked || runOnline) {
+			return;   // (a game that failed has the menu too: its way back to the list; 1.0.4: none with Insignia)
 		}
 		qm.open = true;
 		qm.sel = QR_RESUME;
@@ -7092,7 +7257,7 @@ public:
 		const std::string title = st.newer.size() > 1 ? "What's new in the " + std::to_string(st.newer.size()) +
 			" newer releases" : "What's new in OGBox " + st.tag;
 		pshakux_log("update: the notes of %zu newer releases are shown", st.newer.size());
-		openPopup(title, "The right stick scrolls.\n\n" + st.notes, { "Install", "Back" }, [this](int choice) {
+		openPopup(title, "The right stick scrolls.\n\n" + st.notes, { "Install", "Go back" }, [this](int choice) {
 			if (choice == 0) {
 				startUpdate();
 			} else {
@@ -7115,7 +7280,7 @@ public:
 		openPopup("Go back to OGBox " + st.previous_label + "?", "OGBox puts back the version it was before the last "
 			"update, " + st.previous_label + " (kept in its folder, " + size + "), and then closes: start it again from the "
 			"home screen. Your settings, the Xbox hard disk, states and games stay. The newer version is offered again; "
-			"choose Skip this version to stay on this one.", { "Go back", "Cancel" }, [this](int choice) {
+			"choose Skip this version to stay on this one.", { "Put back " + st.previous_label, "Keep this version" }, [this](int choice) {
 				if (choice == 0) {
 					rollbackWanted = true;
 					updateSeen = PS5Update::State::Idle;   // (its answer is answered, whatever came before)
@@ -7585,7 +7750,16 @@ public:
 			}
 			if (qm.after == Quick::After::Library) {
 				if (!ok) {
-					pshakux_log("quick menu: the state wasn't saved (%s): back to the game list anyway", qm.why->c_str());
+					/* 1.0.4: said, and asked: it went back to the list as if it had saved */
+					pshakux_log("quick menu: the state wasn't saved (%s)", qm.why->c_str());
+					openPopup("Not saved", "Where you are couldn't be saved (" + *qm.why + "). Quit without saving?",
+						{ "Quit without saving", "Go back" }, [this](int i) {
+							if (i == 0) {
+								qm.busy = "Back to the game list";
+								relaunchToLibrary();
+							}
+						});
+					return;
 				}
 				relaunchToLibrary();
 				return;
@@ -7605,6 +7779,31 @@ public:
 		if (qm.pendingRestart) {
 			qm.pendingRestart = false;
 			quickRestart();
+			return;
+		}
+		/* 1.0.4: with Insignia no quick menu (it pauses the game, and the others online don't wait): OPTIONS is
+		 * the Xbox's Start at once, and held a second and a half it goes back to the game list */
+		if (runOnline && !qm.open && qm.sub == Quick::Sub::None) {
+			if (pop.open) {
+				popupInput(navPressed());
+				return;
+			}
+			if ((held & PAD_OPTIONS) && !relaunchAsked) {
+				if (qm.optionsSince < 0.0) {
+					qm.optionsSince = now;
+					qm.liveHint = false;
+				} else if (!qm.liveHint && now - qm.optionsSince >= 0.5) {
+					qm.liveHint = true;
+					showToast("Keep holding OPTIONS to go back to the game list");
+				} else if (now - qm.optionsSince >= 1.5) {
+					qm.optionsSince = -1.0;
+					pshakux_log("ogbox: Xbox Live (Insignia): OPTIONS held: back to the game list");
+					showToast("Back to the game list");
+					relaunchToLibrary();
+				}
+			} else {
+				qm.optionsSince = -1.0;
+			}
 			return;
 		}
 		/* the button that opens it */
@@ -7789,7 +7988,9 @@ public:
 			}
 			break;
 		case QR_MODS:
-			if (!runKey.empty()) {
+			if (!runKey.empty() && insigniaOn(runKey)) {
+				insigniaRefusal();   // 1.0.4
+			} else if (!runKey.empty()) {
 				openMods(runKey, ogbox::shortName(baseName(boot.image)));   // (not the disc: the game reads it)
 				qm.sub = Quick::Sub::Mods;
 			}
@@ -7853,7 +8054,7 @@ public:
 			{ "load", "Load State", slot.used ? slotText : "\xE2\x86\x90 slot " + std::to_string(qm.slot) + " is empty \xE2\x86\x92",
 				ui::Icon::Load, !slot.used },
 			{ "settings", "Game Settings", "", ui::Icon::Gear, runKey.empty() },
-			{ "mods", "Patches", "next start", ui::Icon::Puzzle, runKey.empty() },
+			{ "mods", "Game Patches", "next start", ui::Icon::Puzzle, runKey.empty() },
 			{ "drawlog", "Log What the GPU Draws", "debugging only", ui::Icon::Info, false },
 			{ "restart", restartArmed ? "Restart: press again" : "Restart the Game", "", ui::Icon::Restart, false },
 			{ "quit", "Quit the Game", "", ui::Icon::Power, false },
@@ -7924,7 +8125,7 @@ public:
 		}
 		v.busy = qm.busy;
 		if (qm.edit) {
-			v.footer = { { "X", "Show / hide" }, { "LR", "Move up / down" }, { "S", "Default" }, { "T", "Done" } };
+			v.footer = { { "X", "Show / hide" }, { "LR", "Move up / down" }, { "S", "Default order" }, { "T", "Done" } };
 		} else {
 			const bool optRow = !v.rows.empty() && v.rows[static_cast<size_t>(v.sel)].key.rfind("opt:", 0) == 0;
 			v.footer = { { "X", "Choose" } };
@@ -7944,14 +8145,16 @@ public:
 
 	/* ---- 0.1.53: a list of choices over the screen (confirmations, places, actions) ---------- */
 
+	/* first: the choice chosen when it opens (1.0.4: "Go back" for one that can't be undone, as the choices
+	 * read the same way everywhere: what it does first, "Go back" last) */
 	void openPopup(const std::string &title, const std::string &text, const std::vector<std::string> &items,
-		std::function<void(int)> pick)
+		std::function<void(int)> pick, int first = 0)
 	{
 		pop.open = true;
 		pop.title = title;
 		pop.text = text;
 		pop.items = items;
-		pop.sel = 0;
+		pop.sel = std::max(0, std::min(first, static_cast<int>(items.size()) - 1));
 		pop.pick = std::move(pick);
 	}
 
@@ -8001,6 +8204,8 @@ public:
 			gp.open = true;
 			gp.since = now_seconds();
 			gp.savesKnown.clear();   // (saves brought in or deleted there: "Saves" or "Import Saves" looked at again)
+			gp.insigniaKey = "-";    // 1.0.4: (its settings may have changed Insignia)
+			heroLiveKey.clear();
 			refreshDetailCounts();   // (and its own settings and patches on: Crux2 37502c4's "looks up again")
 		}
 	}
@@ -8088,6 +8293,13 @@ public:
 		if (!syncOn()) {
 			if (!quiet) {
 				showToast("Choose where the saves are kept in sync first (Keep saves in sync with...).");
+			}
+			return;
+		}
+		if (hddJob) {   // 1.0.4: not beside a copy or deletion of the hard disk screen's (hddRun)
+			pshakux_log("save sync: not started (the hard disk screen's \"%s\" is under way)", hddJobWhat.c_str());
+			if (!quiet) {
+				showToast("Saves are being copied or deleted: sync them once that is done.");
 			}
 			return;
 		}
@@ -8285,6 +8497,13 @@ public:
 	void hddRun(const std::string &what, int total, std::function<void(HddJob &)> work)
 	{
 		if (hddJob) {
+			return;
+		}
+		if (ogbox::saveSyncRunning()) {
+			/* 1.0.4: the sync copies the same saves both ways: a copy or deletion beside it could be undone
+			 * by it, or copy half a save */
+			pshakux_log("hard disk: %s: not started, the save sync is under way", what.c_str());
+			showToast("The saves are being synced: try again when that is done.");
 			return;
 		}
 		auto job = std::make_shared<HddJob>();
@@ -9234,7 +9453,46 @@ public:
 		std::string folder, first, last;
 		std::vector<int> games, cards;
 		std::vector<ui::HomeGame> list;
+		std::vector<int> recent;   // the Shelves view's "Recently played": indexes of games, the newest first
 	} hc;
+	int homeShelf{ -1 };   // the Shelves view: 0 Recently played, 1 All games (-1: a new list, not chosen yet)
+	int homeRecentAt{ 0 };   // ... where its Recently played shelf was left
+
+	/* Settings > Game list > View. */
+	ui::HomeLayout homeLayout()
+	{
+		return ui::homeLayoutOf(prefs.global("home_layout"));
+	}
+
+	/* The Shelves view's shelf after the list or the choice changed. A new list starts on Recently
+	 * played when it has one (as Crux2's does), on its newest game unless another than the list's
+	 * first was already chosen; a game chosen that isn't on that shelf (a letter jumped to, the game
+	 * come back to from the strip) is on All games. */
+	void homeShelfCheck()
+	{
+		if (hc.recent.empty()) {
+			homeShelf = 1;
+			return;
+		}
+		const int g = homeGameAt(selected);
+		if (g < 0) {
+			return;   // (the strip has the controller)
+		}
+		const bool in = std::find(hc.recent.begin(), hc.recent.end(), g) != hc.recent.end();
+		if (homeShelf < 0) {
+			if (in) {
+				homeShelf = 0;
+			} else if (g == 0) {
+				homeShelf = 0;
+				selected = hc.games[static_cast<size_t>(hc.recent.front())];
+				lastGame = selected;
+			} else {
+				homeShelf = 1;
+			}
+		} else if (homeShelf == 0 && !in) {
+			homeShelf = 1;
+		}
+	}
 
 	void homeCacheCheck()
 	{
@@ -9264,6 +9522,10 @@ public:
 		hc.games.clear();
 		hc.cards.clear();
 		hc.list.clear();
+		hc.recent.clear();
+		homeShelf = -1;
+		homeRecentAt = 0;
+		std::vector<std::pair<double, int>> played;
 		for (size_t i = 0; i < entries.size(); i++) {
 			const LibraryEntry &e = entries[i];
 			if (e.kind != LibraryEntry::Image) {
@@ -9277,10 +9539,22 @@ public:
 			if (const ogbox::DiscRecord *rec = ogbox::GameDb::get().byFileName(e.name)) {
 				g.genre = rec->region;
 				g.sub = rec->region;
+				g.languages = rec->languages;
 			}
 			g.size = e.note;
 			g.tint = ui::tintFor(g.title);
+			if (const double at = ogbox::playedAt(e.path); at > 0.0) {
+				played.emplace_back(at, static_cast<int>(hc.list.size()));
+			}
 			hc.list.push_back(std::move(g));
+		}
+		/* the Shelves view's Recently played: this list's games that were played, the newest first,
+		 * 24 at most (made here, with the list, not each frame) */
+		std::sort(played.begin(), played.end(), [](const std::pair<double, int> &a, const std::pair<double, int> &b) {
+			return a.first != b.first ? a.first > b.first : a.second < b.second;
+		});
+		for (size_t i = 0; i < played.size() && i < 24; i++) {
+			hc.recent.push_back(played[i].second);
 		}
 		/* 0.0.3: every game's cover of the folder asked for now, in the list's order, not only those in
 		 * sight (the home asked for a cover as it came on screen or was chosen) */
@@ -9342,6 +9616,16 @@ public:
 	/* What the buttons do on the home, in either layout (not the directions). */
 	void homeActions(uint32_t p)
 	{
+		/* The touch pad's click goes through the views (Crux2's: the menus had no use for it; in a
+		 * game it is Back or the quick menu's, never here). Not with OPTIONS held: the two together
+		 * close OGBox. */
+		if ((p & PAD_TOUCH_PAD) && !(menuPad.held & PAD_OPTIONS)) {
+			const int next = (static_cast<int>(homeLayout()) + 1) % static_cast<int>(ui::HomeLayout::Count);
+			prefs.setGlobal("home_layout", ui::homeLayoutKey(static_cast<ui::HomeLayout>(next)));
+			prefs.flush();
+			showToast(std::string("View: ") + ui::homeLayoutName(static_cast<ui::HomeLayout>(next)));
+			return;
+		}
 		const LibraryEntry *e = selectedEntry();
 		const bool onGame = e && e->kind == LibraryEntry::Image;
 		if (p & PAD_CROSS) {
@@ -9375,7 +9659,19 @@ public:
 			switchTab((p & PAD_R1) ? 1 : -1);
 			return;
 		}
-		if ((p & (VPAD_L2 | VPAD_R2)) && onGame) {
+		if ((p & (VPAD_L2 | VPAD_R2)) && onGame && homeLayout() == ui::HomeLayout::Shelves && homeShelf == 0 && !hc.recent.empty()) {
+			/* the Shelves view's Recently played isn't in the names' order: six at a time (Crux2's) */
+			const int n = static_cast<int>(hc.recent.size());
+			const auto it = std::find(hc.recent.begin(), hc.recent.end(), homeGameAt(selected));
+			const int at = it == hc.recent.end() ? 0 : static_cast<int>(it - hc.recent.begin());
+			const int to = std::max(0, std::min(n - 1, at + ((p & VPAD_R2) ? 6 : -6)));
+			if (to == at) {
+				ui::listEdge();
+			}
+			selected = hc.games[static_cast<size_t>(hc.recent[static_cast<size_t>(to)])];
+			lastGame = selected;
+			homeRecentAt = to;
+		} else if ((p & (VPAD_L2 | VPAD_R2)) && onGame) {
 			jumpByLetter((p & VPAD_R2) ? 1 : -1);
 			if (selected >= 0 && selected < static_cast<int>(entries.size()) && entries[static_cast<size_t>(selected)].kind == LibraryEntry::Image) {
 				lastGame = selected;
@@ -9385,14 +9681,24 @@ public:
 
 	/* The home's directions. The games: LEFT / RIGHT along the shelf (the list: UP / DOWN one, LEFT /
 	 * RIGHT ten); UP from them (the list: from its first) to the strip over them, its folders and
-	 * actions, where LEFT / RIGHT move and DOWN goes back to the game last chosen. */
+	 * actions, where LEFT / RIGHT move and DOWN goes back to the game last chosen. The other views
+	 * (Crux2's): one row of all the games (Flow, Showcase, Discs) as the shelf; one column (Table,
+	 * Wheel) as the list; rows (Grid, Wall, Bookcase) LEFT / RIGHT in the row and UP / DOWN by a row
+	 * (ui::homeColumns, as they are drawn), UP from the first row to the strip; Shelves LEFT / RIGHT
+	 * along the shelf, UP / DOWN between Recently played and All games, UP from the upper one to the
+	 * strip. */
 	void homeInput(uint32_t p)
 	{
 		if (!startPath.empty()) {
 			return;
 		}
 		homeCacheCheck();
-		const bool list = prefs.global("home_layout") == "list";
+		const ui::HomeLayout layout = homeLayout();
+		if (layout == ui::HomeLayout::Shelves) {
+			homeShelfCheck();
+		}
+		const bool list = layout == ui::HomeLayout::List || layout == ui::HomeLayout::Table || layout == ui::HomeLayout::Wheel;
+		const int columns = ui::homeColumns(layout, static_cast<float>(width));
 		const std::vector<int> &games = hc.games, &cards = hc.cards;
 		const LibraryEntry *e = selectedEntry();
 		const bool onGame = e && e->kind == LibraryEntry::Image;
@@ -9402,7 +9708,72 @@ public:
 				(entries[static_cast<size_t>(entry)].kind == LibraryEntry::Image ? lastGame : lastCard) = entry;
 			}
 		};
-		if (onGame) {
+		const auto toStrip = [&]() {
+			lastGame = selected;
+			choose(std::find(cards.begin(), cards.end(), lastCard) != cards.end() ? lastCard : cards.front());
+		};
+		if (onGame && layout == ui::HomeLayout::Shelves) {
+			const int n = static_cast<int>(games.size());
+			const int g = static_cast<int>(std::find(games.begin(), games.end(), selected) - games.begin());
+			const bool recent = homeShelf == 0 && !hc.recent.empty();
+			const int m = recent ? static_cast<int>(hc.recent.size()) : n;
+			int at = g;
+			if (recent) {
+				at = static_cast<int>(std::find(hc.recent.begin(), hc.recent.end(), g) - hc.recent.begin());
+				at = at >= m ? 0 : at;
+				homeRecentAt = at;
+			}
+			const int to = std::max(0, std::min(m - 1, at + ((p & PAD_RIGHT) ? 1 : 0) - ((p & PAD_LEFT) ? 1 : 0)));
+			if (((p & PAD_RIGHT) && at >= m - 1) || ((p & PAD_LEFT) && at == 0) || ((p & PAD_DOWN) && !recent) ||
+				((p & PAD_UP) && (recent || hc.recent.empty()) && cards.empty())) {
+				ui::listEdge();
+			}
+			if ((p & PAD_UP) && !recent && !hc.recent.empty()) {
+				// to Recently played, where it was left
+				homeShelf = 0;
+				homeRecentAt = std::max(0, std::min(static_cast<int>(hc.recent.size()) - 1, homeRecentAt));
+				choose(games[static_cast<size_t>(hc.recent[static_cast<size_t>(homeRecentAt)])]);
+			} else if ((p & PAD_UP) && !cards.empty()) {
+				toStrip();
+			} else if ((p & PAD_DOWN) && recent) {
+				homeShelf = 1;   // the same game, on All games
+			} else if (to != at) {
+				if (recent) {
+					homeRecentAt = to;
+				}
+				choose(games[static_cast<size_t>(recent ? hc.recent[static_cast<size_t>(to)] : to)]);
+			}
+		} else if (onGame && columns > 1) {
+			// rows of covers (Grid, Wall) or of books (Bookcase)
+			const int n = static_cast<int>(games.size());
+			const int at = static_cast<int>(std::find(games.begin(), games.end(), selected) - games.begin());
+			int to = at;
+			if ((p & PAD_LEFT) && at % columns > 0) {
+				to--;
+			} else if ((p & PAD_RIGHT) && at % columns < columns - 1 && at < n - 1) {
+				to++;
+			} else if (p & (PAD_LEFT | PAD_RIGHT)) {
+				ui::listEdge();
+			}
+			if ((p & PAD_DOWN) && to + columns < n) {
+				to += columns;
+			} else if ((p & PAD_DOWN) && to / columns < (n - 1) / columns) {
+				to = n - 1;   // (the last row is shorter: to its last game)
+			} else if (p & PAD_DOWN) {
+				ui::listEdge();
+			}
+			if ((p & PAD_UP) && to - columns >= 0) {
+				to -= columns;
+			} else if ((p & PAD_UP) && !cards.empty()) {
+				toStrip();
+				to = at;
+			} else if (p & PAD_UP) {
+				ui::listEdge();
+			}
+			if (to != at && selected == games[static_cast<size_t>(at)]) {
+				choose(games[static_cast<size_t>(to)]);
+			}
+		} else if (onGame) {
 			const int n = static_cast<int>(games.size());
 			const int at = static_cast<int>(std::find(games.begin(), games.end(), selected) - games.begin());
 			int to = at;
@@ -9485,7 +9856,8 @@ public:
 		homeSettle();
 		const ImVec2 S(static_cast<float>(width), static_cast<float>(height));
 		ui::HomeView v;
-		v.list = prefs.global("home_layout") == "list";
+		v.layout = homeLayout();
+		v.list = v.layout == ui::HomeLayout::List;
 		v.logo = uiLogo();
 		for (const int t : tabsShown()) {
 			v.tabs.push_back(tabName(t));   // 0.0.6: Internal (was "Games"), USB, Network
@@ -9517,6 +9889,16 @@ public:
 			}
 		}
 		homeCacheCheck();
+		if (v.layout == ui::HomeLayout::Shelves) {
+			homeShelfCheck();
+			v.recent = hc.recent;   // (24 at most)
+			v.shelf = homeShelf == 0 ? 0 : 1;
+		} else if (v.layout == ui::HomeLayout::Table) {
+			v.played = [this](size_t k) -> std::string {   // (asked for the rows in sight only)
+				const double at = ogbox::playedAt(entries[static_cast<size_t>(hc.games[k])].path);
+				return at > 0.0 ? ogbox::dateText(static_cast<int64_t>(at)) : std::string();
+			};
+		}
 		const std::vector<int> &games = hc.games, &cards = hc.cards;
 		v.gameSel = homeGameAt(selected);
 		if (v.gameSel < 0 && !games.empty()) {
@@ -9555,7 +9937,12 @@ public:
 			v.title = done && info.ok && info.title[0] ? std::string(info.title) : ogbox::shortName(shown->name);
 			const ogbox::StateSlot left = done && info.ok ? ogbox::stateSlot(info.key, ogbox::kQuitSlot) : ogbox::StateSlot();
 			const double played = ogbox::playedAt(shown->path);
-			v.kicker = left.used ? "Continue" : played > 0.0 ? "Play again" : "Play";
+			if (done && info.ok && heroLiveKey != info.key) {   // 1.0.4: with Insignia it starts afresh: not "Continue"
+				heroLiveKey = info.key;
+				heroLive = insigniaOn(heroLiveKey);
+			}
+			const bool live = done && info.ok && heroLive;
+			v.kicker = left.used && !live ? "Continue" : played > 0.0 ? "Play again" : "Play";
 			if (rec && !rec->region.empty()) {
 				v.chips.push_back({ rec->region, 0 });
 			}
@@ -9573,9 +9960,12 @@ public:
 			if (folder.empty() && shown) {
 				v.meta += " In " + parentOf(shown->path) + ".";
 			}
-			v.primary = left.used ? "Continue" : "Play";
-			if (left.used) {
+			v.primary = left.used && !live ? "Continue" : "Play";
+			if (left.used && !live) {
 				v.secondary = "Start from the beginning";
+			}
+			if (live) {
+				v.meta += " Xbox Live (Insignia) on: from the start.";   // 1.0.4
 			}
 			{   /* 0.0.5: its description (Wikipedia's), as the game page shows it */
 				std::string text, article;
@@ -9670,6 +10060,7 @@ public:
 			}
 			v.footer.push_back({ "T", "Game Details" });
 			v.footer.push_back({ "L2 R2", "A to Z" });
+			v.footer.push_back({ "TP", "View" });
 		} else {
 			v.footer = { { "LR", "Choose" }, { "X", "Open" } };
 			if (!games.empty()) {
@@ -9692,21 +10083,56 @@ public:
 	// ---- the settings -----------------------------------------------------------------------------
 
 	enum SetPage { SP_PICTURE, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_DATA, SP_HDD, SP_UPDATES, SP_ABOUT,
-		SP_GAME_RESET, SP_CONTROLLER };
+		SP_GAME_RESET, SP_CONTROLLER, SP_PERF };
+
+	/* 1.0.4: Advanced shown when asked for (Interface > Show advanced settings), or when one of its settings is
+	 * changed on this page's layer (so nothing changed is out of sight) */
+	bool advancedShown() const
+	{
+		if (prefs.global("show_advanced") == "1") {
+			return true;
+		}
+		for (const auto &grp : setGroups(SP_ADVANCED)) {
+			for (const std::string &key : grp.second) {
+				const ogbox::Option *o = ogbox::option(key);
+				if (!o || (forGame && !o->perGame)) {
+					continue;
+				}
+				const std::string v = forGame ? prefs.override_(o->key) : prefs.global(o->key);
+				if (forGame ? !v.empty() : (!v.empty() && v != o->def)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
 
 	std::vector<int> setPages() const
 	{
+		std::vector<int> pages;
 		if (forGame) {
-			return { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_GAME_RESET };
+			pages = { SP_PICTURE, SP_PERF, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_GAME_RESET };   // 1.0.4: Insignia
+			if (!library) {
+				pages.erase(std::find(pages.begin(), pages.end(), SP_NETWORK));   // (Insignia: not in a run)
+			}
+		} else {
+			/* 0.0.6: the data folder and the Xbox hard disk's place under About, its saves under XBOX */
+			pages = { SP_PICTURE, SP_PERF, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES, SP_ABOUT };
 		}
-		/* 0.0.6: the data folder and the Xbox hard disk's place under About, its saves under XBOX */
-		return { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES, SP_ABOUT };
+		if (!advancedShown()) {
+			pages.erase(std::find(pages.begin(), pages.end(), SP_ADVANCED));
+		}
+		return pages;
 	}
 
-	static const char *setPageName(int page)
+	const char *setPageName(int page) const
 	{
+		if (forGame && page == SP_NETWORK) {
+			return "Network";   // 1.0.4: a game's: Xbox Live through Insignia
+		}
 		switch (page) {
-		case SP_PICTURE: return "Picture and Sound";
+		case SP_PICTURE: return "Picture";
+		case SP_PERF: return "Performance and sound";   // 1.0.4
 		case SP_CONTROLLER: return "Controller";
 		case SP_XBOX: return "XBOX";
 		case SP_ADVANCED: return "Advanced";
@@ -9726,8 +10152,9 @@ public:
 	{
 		switch (page) {
 		case SP_PICTURE:
-			return { { "", { "render_scale", "aspect", "upscale", "fsr_sharpness", "fxaa", "ssaa_filter", "framegen", "aniso", "lod_bias", "tex_role", "sharpen", "dither",
+			return { { "", { "render_scale", "aspect", "upscale", "fsr_sharpness", "fxaa", "ssaa_filter", "aniso", "lod_bias", "tex_role", "sharpen", "dither",
 				"deband", "crt", "crop_overscan", "show_fps" } },
+				{ "Display", { "output_refresh", "vrr", "framegen", "framegen_rate", "framegen_quality" } },   // 1.0.4
 				{ "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour" } },
 				{ "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
 				{ "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_bc", "alpha_aa" } },
@@ -9736,15 +10163,17 @@ public:
 		case SP_XBOX:
 			return { { "", { "language", "av_pack", "screen_format", "hdd_size" } }, { "Video modes", { "480p", "720p", "1080i", "pal60" } },
 				{ "Clock", { "clock_days", "clock_hours" } } };
+		case SP_PERF:   // 1.0.4: what a player tunes most, out of Advanced
+			return { { "", { "speed_limit", "uncapped", "frame_pacing", "fast_drive", "async_shaders", "prebuild_shaders" } },
+				{ "Sound", { "audio_mixing", "audio_hrtf" } } };
 		case SP_ADVANCED: {
 			std::vector<std::pair<std::string, std::vector<std::string>>> g = {
-				{ "", { "frame_pacing", "speed_limit", "uncapped", "fast_drive", "gpu_cores", "async_shaders", "prebuild_shaders", "exact_depth", "log_mode",
-					"fast_writes", "audio_mixing", "audio_resampler", "audio_hrtf", "console_ram", "high_res" } },
+				{ "", { "gpu_cores", "exact_depth", "log_mode", "fast_writes", "audio_resampler", "console_ram", "high_res" } },
 			};
 			std::vector<std::string> other;
 			for (const ogbox::Option &o : ogbox::options()) {
 				bool placed = false;
-				for (int p2 : { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES }) {
+				for (int p2 : { SP_PICTURE, SP_PERF, SP_CONTROLLER, SP_XBOX, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES }) {
 					for (const auto &grp : setGroups(p2)) {
 						placed = placed || std::find(grp.second.begin(), grp.second.end(), o.key) != grp.second.end();
 					}
@@ -9768,13 +10197,14 @@ public:
 			return g;
 		}
 		case SP_NETWORK:
-			return { { "Online play", { "network", "insignia_dns", "kai_engine", "lan_peers" } } };
+			return { { "Online play", { "insignia", "network", "dash_insignia", "insignia_dns", "kai_engine", "lan_peers" } },
+				{ "Saves", { "save_sync", "save_sync_place" } } };   // 1.0.4 (they were in Advanced's Other)
 		case SP_LIST:
 			return { { "Places", { "list_games", "list_internal", "list_usb", "list_ext", "list_network" } },
 				{ "How it looks", { "home_layout", "list_covers", "list_names", "list_sort", "list_sizes" } } };
 		case SP_INTERFACE:
 			/* 0.0.9: the DualSense in the menus (PSWin's) */
-			return { { "", { "theme", "rain", "quick_menu", "startup_video" } }, { "DualSense", { "menu_vibration", "circle_confirms", "light_bar" } },
+			return { { "", { "theme", "rain", "quick_menu", "startup_video", "show_advanced" } }, { "DualSense", { "menu_vibration", "circle_confirms", "light_bar" } },
 				{ "Accessibility", { "text_size", "high_contrast", "reduce_motion" } } };   // 1.0.4
 		case SP_CONTROLLER:
 			/* 0.0.6: the buttons on the controller's picture, in its order (left column, then right) */
@@ -9838,7 +10268,7 @@ public:
 	static bool liveKey(const std::string &k)
 	{
 		static const char *const keys[] = { "aspect", "crop_overscan", "fxaa", "upscale", "fsr_sharpness", "show_fps", "framegen",
-			"framegen_quality", "deband", "ssaa_filter", "crt", "pic_brightness", "pic_contrast", "pic_colour" };
+			"framegen_quality", "framegen_rate", "deband", "ssaa_filter", "crt", "pic_brightness", "pic_contrast", "pic_colour" };
 		for (const char *x : keys) {
 			if (k == x) {
 				return true;
@@ -9888,7 +10318,20 @@ public:
 	}
 
 	/* A value set from the settings, with what follows from it at once. */
+	/* 1.0.4: the page stays the one shown when Advanced comes or goes with a change (setPages) */
 	void setValue(const ogbox::Option &o, const std::string &next)
+	{
+		const std::vector<int> before = setPages();
+		const int page = setNavSel >= 0 && setNavSel < static_cast<int>(before.size()) ? before[static_cast<size_t>(setNavSel)] : -1;
+		setValueNow(o, next);
+		const std::vector<int> after = setPages();
+		if (after != before) {
+			const auto it = std::find(after.begin(), after.end(), page);
+			setNavSel = it != after.end() ? static_cast<int>(it - after.begin()) : std::min(setNavSel, static_cast<int>(after.size()) - 1);
+		}
+	}
+
+	void setValueNow(const ogbox::Option &o, const std::string &next)
 	{
 		const std::string key = o.key;
 		if (key == "pad_rumble") {   // 0.0.6: a short buzz at the new strength, as PSWin gives
@@ -10126,6 +10569,60 @@ public:
 		};
 	}
 
+	/* FQ: Settings > Network and shares: the Xbox dashboard (Xbox Live's account pages) and the steps to
+	 * sign up for Insignia. OGBox includes no Xbox file: the dashboard is the player's own, copied from
+	 * their Xbox to the hard disk's C: drive. 1.0.4: Insignia is a game's choice (Online mode gone): a
+	 * game's page says what it turns off. */
+	void insigniaRows(const std::string &hdd, std::vector<ui::SetRow> &rows, std::vector<RowAct> &acts)
+	{
+		if (forGame) {
+			actionRow("ins_game", "With Insignia on", "no mods or cheats", "Insignia bans players whose games run with "
+				"frame-rate patches, mods, cheats, trainers or a faster speed, and OGBox keeps them all off for a game on "
+				"Insignia: its Game Patches screen doesn't open. Your choices there stay as they were and come back "
+				"when Insignia is off.", nullptr, rows, acts, ui::Icon::Info);
+			return;
+		}
+		/* 1.0.4: Insignia's own steps (insignia.live/connect, as for xemu), in one row: its popup has the six */
+		const bool dash = dashboardPresent(hdd);
+		actionRow("ins_guide", "Sign up for Insignia", "6 steps", "How to register this console with Insignia and get an "
+			"Xbox Live account, step by step: press X to read them.",
+			[this, hdd, dash]() {
+				openPopup("Sign up for Insignia",
+					"1. Start at insignia.live/connect (on a computer or phone). Choose Xbox Live, and for \"Which console "
+					"or emulator will you use?\" choose Xemu (OGBox connects as it does).\n\n"
+					"2. Get the Setup Assistant: the latest from github.com/insignia-live/setup-assistant-release/releases, "
+					"Insignia-Setup.iso, or default.xbe in a folder of its own. Put it with your games.\n\n"
+					"3. Register this console, once: on the Setup Assistant's page press Xbox Live to turn it on, start it, "
+					"register the Xbox and wait for the message that it was registered.\n\n"
+					"4. Test the connection: exit the Setup Assistant, turn Xbox dashboard on Insignia on, open the Xbox "
+					"dashboard (Open the Xbox dashboard, here) and run the Connection Test in its Xbox Network Settings." +
+					std::string(dash ? "" : " OGBox doesn't include the dashboard: copy xboxdash.xbe and its folders from your "
+						"own Xbox's C: drive (dashboard 5960) to " + hdd + "/Partition2.") + "\n\n"
+					"5. Your subscription: give your email address in step 6 of insignia.live/connect to get your "
+					"subscription address, then make or recover your account in the dashboard's Xbox Live pages.\n\n"
+					"6. Play: on a game's page press Xbox Live to turn it on, start the game and sign in from its Xbox Live "
+					"menu. While it is on, its patches, mods, cheats and trainers stay off.",
+					{ "OK" }, [](int) {});
+			}, rows, acts, ui::Icon::Info);
+		if (dash && library) {
+			actionRow("dash_open", "Open the Xbox dashboard", "start", "Your Xbox dashboard from the hard disk's C: drive, with "
+				"no disc: its Xbox Network Settings test the connection, its Xbox Live pages make or recover an account (with "
+				"Xbox dashboard on Insignia on).",
+				[this]() {
+					if (!startPath.empty()) {
+						return;
+					}
+					leaveSettings();   // the settings written first: the dashboard runs with this connection
+					pshakux_log("settings: the Xbox dashboard asked for (Network and shares)");
+					startGame("none", std::string(), 2);   // 1.0.4: with a game's checks
+				}, rows, acts, ui::Icon::Dash);
+		} else if (!dash) {
+			actionRow("dash_open", "Open the Xbox dashboard", "not on the hard disk", "OGBox doesn't include the Xbox dashboard. "
+				"Copy xboxdash.xbe and its folders from your own Xbox's C: drive (dashboard 5960) to " + hdd + "/Partition2; "
+				"this entry starts it then.", nullptr, rows, acts, ui::Icon::Dash);
+		}
+	}
+
 	/* The page's rows and what each does. */
 	void settingsModel(int page, std::vector<ui::SetRow> &rows, std::vector<RowAct> &acts)
 	{
@@ -10133,7 +10630,8 @@ public:
 			bool any = false;
 			for (const std::string &key : grp.second) {
 				const ogbox::Option *o = ogbox::option(key);
-				if (!o || (forGame && !o->perGame) || (key == "rain" && prefs.global("theme") != "code")) {
+				if (!o || (forGame && !o->perGame) || (key == "rain" && prefs.global("theme") != "code") ||
+					(key == "insignia" && !forGame)) {   // 1.0.4: Insignia, a game's choice only
 					continue;
 				}
 				/* the page's value of a key, as optionRow reads it */
@@ -10150,6 +10648,19 @@ public:
 					continue;
 				}
 				if (key.compare(0, 3, "ao_") == 0 && pageValue("ao") != "1") {
+					continue;
+				}
+				/* 1.0.4: each of these only where it does something (its own setting first) */
+				const std::string aa = pageValue("fxaa");
+				if ((key == "ssaa_filter" && aa != "ssaa" && aa != "ssaa_smaa") ||
+					(key == "framegen_quality" && pageValue("framegen") != "flow") ||
+					(key == "framegen_rate" && (pageValue("framegen") == "off" || pageValue("framegen").empty())) ||
+					(key == "vrr" && pageValue("output_refresh") != "120") ||
+					((key == "hdr_white" || key == "hdr_highlights") && pageValue("hdr") != "1") ||
+					(key == "tex_upscale_bc" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
+					(key == "kai_engine" && pageValue("network") != "kai") ||
+					(key == "lan_peers" && pageValue("network") != "lan") ||
+					(key == "save_sync_place" && pageValue("save_sync") != "1")) {
 					continue;
 				}
 				if (!any && !grp.first.empty()) {
@@ -10171,7 +10682,10 @@ public:
 			}
 			break;
 		case SP_NETWORK:
-			shareRows(rows, acts);
+			insigniaRows(hdd, rows, acts);   // FQ
+			if (!forGame) {
+				shareRows(rows, acts);
+			}
 			break;
 		case SP_LIST:
 			if (!haveDash) {
@@ -10270,7 +10784,7 @@ public:
 			}
 			break;
 		case SP_GAME_RESET:
-			actionRow("reset", "Set everything to Default", std::to_string(prefs.overrides()) + " of its own",
+			actionRow("reset", "Set everything to Default", std::to_string(prefs.overrides()) + " changed",
 				"Every setting of this game back to Default.", [this]() {
 					/* the settings it had, then what follows from each in a running game (afterGameChange) */
 					std::vector<const ogbox::Option *> had;
@@ -10305,6 +10819,7 @@ public:
 		};
 		switch (page) {
 		case SP_PICTURE: return lab("render_scale") + " \xC2\xB7 " + lab("aspect");
+		case SP_PERF: return lab("speed_limit") + " \xC2\xB7 " + lab("audio_mixing");
 		case SP_XBOX: return lab("language") + " \xC2\xB7 " + lab("av_pack");
 		case SP_CONTROLLER: {
 			int changed = 0;
@@ -10318,6 +10833,12 @@ public:
 		}
 		case SP_ADVANCED: *warn = true; return "experimental";
 		case SP_NETWORK: {
+			if (forGame) {   // 1.0.4: the game's Insignia
+				const std::string own = prefs.override_("insignia");
+				const bool on = (own.empty() ? prefs.global("insignia") : own) == "1";
+				*dot = on ? ui::P().ok : 0;
+				return on ? "Xbox Live: Insignia" : "Insignia off";
+			}
 			const std::string net = prefs.global("network");
 			*dot = net.empty() || net == "0" || net == "off" ? 0 : ui::P().ok;
 			const size_t n = shares.shares.size();
@@ -10329,7 +10850,7 @@ public:
 		case SP_HDD: return "saves and caches";
 		case SP_UPDATES: return updateLine();
 		case SP_ABOUT: return pshakux_build_label();   // 0.0.6: the version only
-		case SP_GAME_RESET: return std::to_string(prefs.overrides()) + " of its own";
+		case SP_GAME_RESET: return std::to_string(prefs.overrides()) + " changed";
 		default: return std::string();
 		}
 	}
@@ -10448,14 +10969,14 @@ public:
 					}
 				}
 				openPopup("Reset " + std::string(setPageName(page)) + "?", forGame ? "This game's settings here are removed, and it uses "
-					"Default again." : "Every setting here goes back to how OGBox comes.", { "No", "Yes, reset them" }, [this, resets](int i) {
-						if (i == 1) {
+					"Default again." : "Every setting here goes back to how OGBox comes.", { "Reset them", "Go back" }, [this, resets](int i) {
+						if (i == 0) {
 							for (const std::function<void()> &reset : resets) {
 								reset();
 							}
 							showToast("Reset");
 						}
-					});
+					}, 1);
 			}
 			return;
 		}
@@ -10685,8 +11206,8 @@ public:
 			a.reset = [this, i]() {
 				const std::string name = shares.shares[i].name;
 				openPopup("Remove " + name + "?", "It goes from the list and from " + std::string(kNetworkFile) + "; the files on the "
-					"server stay.", { "No", "Yes, remove it" }, [this, i](int k) {
-						if (k == 1 && i < shares.shares.size()) {
+					"server stay.", { "Remove it", "Go back" }, [this, i](int k) {
+						if (k == 0 && i < shares.shares.size()) {
 							ogbox::unmountShare(shares.shares[i]);
 							const std::string name2 = shares.shares[i].name;
 							shares.shares.erase(shares.shares.begin() + static_cast<long>(i));
@@ -10694,7 +11215,7 @@ public:
 							showToast(name2 + " removed");
 							setRowSel = std::max(0, setRowSel - 1);
 						}
-					});
+					}, 1);
 			};
 			acts.push_back(a);
 		}
@@ -11072,7 +11593,7 @@ public:
 
 	// ---- the game page ----------------------------------------------------------------------------
 
-	enum GameAct { GA_PLAY, GA_FRESH, GA_STATES, GA_SETTINGS, GA_MODS, GA_SAVES };
+	enum GameAct { GA_PLAY, GA_FRESH, GA_STATES, GA_SETTINGS, GA_MODS, GA_LIVE, GA_SAVES };
 
 	/* 0.0.6: whether the game has saves on the Xbox hard disk (E:\UDATA\<title ID>), looked at once a page */
 	bool gameHasSaves()
@@ -11117,21 +11638,35 @@ public:
 	std::vector<int> gameActs() const
 	{
 		std::vector<int> a = { GA_PLAY };
-		if (gp.info.ok && ogbox::stateSlot(gp.info.key, ogbox::kQuitSlot).used) {
+		/* 1.0.4: with Insignia no save state: Play is from the start, and where you left off without it stays */
+		const bool live = gp.insignia && gp.insigniaKey == gp.info.key;
+		if (gp.info.ok && !live && ogbox::stateSlot(gp.info.key, ogbox::kQuitSlot).used) {
 			a.push_back(GA_FRESH);
 		}
 		if (gp.info.ok) {
-			a.push_back(GA_STATES);   // 0.0.6: Load State always (it says when there is none)
+			if (!live) {
+				a.push_back(GA_STATES);   // 0.0.6: Load State always (it says when there is none)
+			}
 			a.push_back(GA_SETTINGS);
 			a.push_back(GA_MODS);
+			a.push_back(GA_LIVE);   // 1.0.4: Xbox Live through Insignia, on or off here
 			a.push_back(GA_SAVES);
 		}
 		return a;
 	}
 
+	void gamePageInsignia()
+	{
+		if (gp.insigniaKey != gp.info.key) {   // 1.0.4: once per key, not each frame
+			gp.insigniaKey = gp.info.key;
+			gp.insignia = insigniaOn(gp.insigniaKey);
+		}
+	}
+
 	void gamePageInputNew(uint32_t p)
 	{
 		gamePageInfo();
+		gamePageInsignia();
 		if (gp.states) {
 			const std::vector<int> slots = usedStateSlots(gp.info.key);
 			const int n = static_cast<int>(slots.size());
@@ -11147,7 +11682,7 @@ public:
 				/* 0.0.9: a state deleted, "Where I left off" among them (the cache copies it alone used go
 				 * at the next save, which sweeps those no state uses) */
 				const ogbox::StateSlot st = ogbox::stateSlot(gp.info.key, slots[static_cast<size_t>(std::min(gp.stateSel, n - 1))]);
-				const std::string name = st.slot == ogbox::kQuitSlot ? std::string("Where I left off") : "Slot " + std::to_string(st.slot);
+				const std::string name = st.slot == ogbox::kQuitSlot ? std::string("Where you left off") : "Slot " + std::to_string(st.slot);
 				openPopup("Delete this state?", name + ", saved " + ogbox::dateText(st.mtime) + ".", { "Delete", "Go back" },
 					[this, st, name](int i) {
 						if (i != 0) {
@@ -11158,6 +11693,7 @@ public:
 						const int was = gp.pill >= 0 && gp.pill < static_cast<int>(before.size()) ? before[static_cast<size_t>(gp.pill)] : GA_PLAY;
 						const bool ok = std::remove(st.path.c_str()) == 0;
 						std::remove(st.thumb.c_str());
+						std::remove((st.path + ".insignia").c_str());   // 1.0.4
 						pshakux_log("library: the state %s %s", st.path.c_str(), ok ? "deleted" : "could not be deleted");
 						showToast(ok ? name + " deleted" : "The state could not be deleted");
 						const int left = static_cast<int>(usedStateSlots(gp.info.key).size());
@@ -11173,6 +11709,10 @@ public:
 					});
 			} else if ((p & PAD_CROSS) && n && startPath.empty()) {
 				const ogbox::StateSlot st = ogbox::stateSlot(gp.info.key, slots[static_cast<size_t>(std::min(gp.stateSel, n - 1))]);
+				if (insigniaOn(gp.info.key)) {   // 1.0.4: no state with Insignia (the row isn't there: for sure)
+					gp.states = false;
+					return;
+				}
 				startState = st.path;
 				startPath = gp.path;
 				startDelay = 2;
@@ -11225,9 +11765,16 @@ public:
 			openSettings(gp.info.key, title);
 			break;
 		case GA_MODS:
+			if (insigniaOn(gp.info.key)) {
+				insigniaRefusal();   // 1.0.4
+				break;
+			}
 			gp.open = false;
 			gp.returnTo = true;
 			openMods(gp.info.key, title, gp.path);
+			break;
+		case GA_LIVE:
+			toggleInsignia();
 			break;
 		case GA_SAVES:
 			gp.open = false;
@@ -11237,9 +11784,53 @@ public:
 		}
 	}
 
+	/* 1.0.4: the game page's Xbox Live: the game's "insignia" (Settings > Network of the game) turned
+	 * on or off, written at once; its Game Patches row follows. The patches', mods' and cheats' own
+	 * choices are not touched: with it off they are what they were. */
+	void toggleInsignia()
+	{
+		if (!gp.info.ok || !gp.info.key[0]) {
+			return;
+		}
+		const std::string key = gp.info.key;
+		ogbox::Settings s;
+		s.load(key);
+		const bool on = !s.online();
+		s.setOverride("insignia", on ? "1" : std::string());
+		if (!on && s.online()) {
+			s.setOverride("insignia", "0");   // (settings.txt's own "insignia = 1": off for this game all the same)
+		}
+		s.flush();
+		if (prefs.game() == key) {
+			prefs.load(key);
+		}
+		gp.insigniaKey = "-";   // (read again: the page's rows)
+		heroLiveKey.clear();
+		gamePageInsignia();
+		{
+			const std::vector<int> acts = gameActs();   // (Load State comes and goes with it: the button stays chosen)
+			const auto at = std::find(acts.begin(), acts.end(), static_cast<int>(GA_LIVE));
+			if (at != acts.end()) {
+				gp.pill = static_cast<int>(at - acts.begin());
+			}
+		}
+		refreshDetailCounts();
+		pshakux_log("library: %s: Xbox Live (Insignia) %s from its page", key.c_str(), on ? "on" : "off");
+		if (on) {
+			openPopup("Xbox Live (Insignia) on", "This game connects to Xbox Live through Insignia. While it is on, its "
+				"patches, mods, cheats and trainers are off, so nobody plays online with an advantage. There are no save "
+				"states and no quick menu, as an online game can't pause: hold OPTIONS to go back to the game list. "
+				"Press Xbox Live again to turn it off: everything comes back as you left it.",
+				{ "OK" }, [](int) {});
+		} else {
+			showToast("Xbox Live (Insignia) off: patches, mods and cheats are back as you left them.");
+		}
+	}
+
 	void drawGamePageNew()
 	{
 		gamePageInfo();
+		gamePageInsignia();
 		const ImVec2 S(static_cast<float>(width), static_cast<float>(height));
 		ui::GameView v;
 		const std::string base = baseName(gp.path);
@@ -11280,7 +11871,7 @@ public:
 		for (size_t i = 0; i < slots.size(); i++) {
 			const ogbox::StateSlot st = ogbox::stateSlot(gp.info.key, slots[i]);
 			ui::GameState s;
-			s.label = (st.slot == ogbox::kQuitSlot ? std::string("Where I left off") : "Slot " + std::to_string(st.slot)) + " \xC2\xB7 " +
+			s.label = (st.slot == ogbox::kQuitSlot ? std::string("Where you left off") : "Slot " + std::to_string(st.slot)) + " \xC2\xB7 " +
 				ogbox::dateText(st.mtime);
 			float tw = 0.0f, th = 0.0f;
 			const ImTextureID img = fileImage(st.thumb, st.thumb + "#" + std::to_string(st.mtime), &tw, &th);
@@ -11296,6 +11887,10 @@ public:
 		for (const int a : acts) {
 			switch (a) {
 			case GA_PLAY:
+				if (gp.insignia) {   // 1.0.4
+					v.actions.push_back({ "Play", "On Xbox Live, from the start", ui::Icon::Play });
+					break;
+				}
 				v.actions.push_back({ left.used ? "Continue" : "Play", left.used ? "Where you left off, " + ogbox::dateText(left.mtime) : "",
 					ui::Icon::Play });
 				break;
@@ -11305,11 +11900,19 @@ public:
 					: std::to_string(slots.size()) + " saved: choose one to start from it", ui::Icon::Load });
 				break;
 			case GA_SETTINGS:
-				v.actions.push_back({ "Settings", own ? std::to_string(own) + " of its own" : "Default", ui::Icon::Gear });
+				v.actions.push_back({ "Settings", own ? std::to_string(own) + " changed for this game" : "As in Settings", ui::Icon::Gear });
 				break;
 			case GA_MODS:
+				if (gp.insignia) {   // 1.0.4
+					v.actions.push_back({ "Game Patches", "Off: Xbox Live (Insignia) is on", ui::Icon::Puzzle });
+					break;
+				}
 				v.actions.push_back({ "Game Patches", extras ? std::to_string(extras) + " patches, mods, cheats and trainers for it" +
 					(onCount ? ", " + std::to_string(onCount) + " on" : std::string()) : std::string("None known for it"), ui::Icon::Puzzle });
+				break;
+			case GA_LIVE:
+				v.actions.push_back({ gp.insignia ? "Xbox Live: On" : "Xbox Live: Off", gp.insignia ? "Insignia on: no patches, mods or cheats. X turns it off"
+					: "Insignia off. X turns it on: the game plays online, with no patches, mods or cheats", ui::Icon::Network });
 				break;
 			case GA_SAVES:
 				/* 0.0.6: Import Saves while it has none on the Xbox hard disk */

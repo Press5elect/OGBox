@@ -723,9 +723,23 @@ static bool has_word(const char *s, const char *w)
 
 bool ogbox_patches_need_128(const char *key)
 {
-    static OgboxPatch list[64];
-    const int n = ogbox_patches_catalog(key, list, 64);
-    for (int i = 0; i < n; i++) {
+    /* 1.0.4: all of them (only the first 64 were read: a game with more, a patch on past them unseen) */
+    int cap = 128, n = 0;
+    OgboxPatch *list = NULL;
+    for (;;) {
+        OgboxPatch *grown = realloc(list, (size_t)cap * sizeof(OgboxPatch));
+        if (!grown) {
+            break;
+        }
+        list = grown;
+        n = ogbox_patches_catalog(key, list, cap);
+        if (n < cap || cap >= 8192) {
+            break;
+        }
+        cap *= 2;
+    }
+    bool result = false;
+    for (int i = 0; i < n && list; i++) {
         const OgboxPatch *p = &list[i];
         if (!p->on) {
             continue;
@@ -743,10 +757,12 @@ bool ogbox_patches_need_128(const char *key)
         if (needs) {
             pshakux_log("patches: %s: %s (%s) needs the 128 MB RAM upgrade, its notes say: the game gets 128 MB "
                         "(Settings > Console > Memory: Auto)", key, p->name, p->id);
-            return true;
+            result = true;
+            break;
         }
     }
-    return false;
+    free(list);
+    return result;
 }
 
 static char g_crc_key[32];
@@ -1875,6 +1891,18 @@ int ogbox_patches_check(const NcDisc *disc, const char *key, const OgboxBuf *xbe
     return n;
 }
 
+static bool g_online;
+
+void ogbox_online_set(bool on)
+{
+    g_online = on;
+}
+
+bool ogbox_online(void)
+{
+    return g_online;
+}
+
 int ogbox_patches_prepare(const NcDisc *disc, const char *key, const char *work_dir, FILE *manifest)
 {
     /* 1.0.4: default.xbe's CRC-32 and size, if the release check didn't read them (the player's BPS
@@ -1891,9 +1919,16 @@ int ogbox_patches_prepare(const NcDisc *disc, const char *key, const char *work_
     db_load_all(key);
     g_user_log = false;
     read_on(key);
-    unsigned on = 0;
+    unsigned on = 0, offline = 0;
     for (unsigned i = 0; i < g_ndb; i++) {
+        if (g_online && g_db[i].p.on) {   /* FQ: Online mode: none applied */
+            g_db[i].p.on = false;
+            offline++;
+        }
         on += g_db[i].p.on;
+    }
+    if (offline) {
+        pshakux_log("patches: Online mode: %u patches on but not applied", offline);
     }
     pshakux_log("patches: %s: %u in gamedata/patches.db, %u of yours, %u on", key, g_ndb - g_nuser, g_nuser, on);
     if (!on || !disc) {

@@ -12,6 +12,8 @@ restarts the title), so one file can hold several games.
   (`ogbox-boot.previous.log`) into `ogbox-crash.log`, which stays until the next crash, and the game
   list says so once (`ps5_crash.cpp`: `pshakux_crash_previous`). A game's start (autoboot) copies it
   and leaves the notice for the next game list.
+- Settings > Advanced is hidden until **Settings > Interface > Show advanced settings** is on (1.0.4;
+  it shows anyway where one of its settings is changed).
 - **Settings > Advanced > Boot log** is "Only when something goes wrong" by default: the log is
   kept in memory and written after a crash, a failed game, 15 s without a new frame, or the quick
   menu's **Save the Log**. A file with only `[log: this session's log is kept in memory ...]` and a
@@ -93,6 +95,7 @@ for every game. All of them are untested on the console (`open-work.md`).
 | Switch (setting) | What it does, and its log lines |
 | --- | --- |
 | `NC_HLE_TEXROLE=0` (**Sharpness for colour textures only**, on; shown with Texture sharpness or Anisotropic filtering above Default) | On (the core's default): `NC_HLE_LODBIAS` and `NC_HLE_ANISO` apply to colour stages only (`shader/texrole.h`); lookups, normal maps, shadow buffers, render targets and alpha-only stages keep the game's sampler. `0`: every smooth, mipmapped stage, as before. `texture sharpness: by stage role (...)` or `every smooth, mipmapped stage (NC_HLE_TEXROLE=0)` once, then every 10 s (60 times at most) `texture sharpness: by stage role (N stages kept as the game set them: lookups, render targets, shadow buffers, alpha only, unread; N colour stages sharpened ...)` |
+| `NC_HLE_HALFSCALE=0` / `=1` | Linear targets of 360 x 288 or less (glow and blur chains: `surf_scale`) render at 1x by default, for every title but `4B4E0034`, whose depth-of-field chain at 1x blurred the whole picture at 2x and above. `=0`: scaled with the frame for every title; `=1`: at 1x for every title. When the title scales them, once: `small linear targets scaled for title 4b4e0034 (NC_HLE_HALFSCALE=1: at 1x)` |
 | `NC_HLE_SMALLRT_FILTER=0` (**Smooth small effects**, on) | On (the core's default): a 1x target (glow, blur chain: `surf_scale`) magnified into a scaled target is read through a cubic B-spline (4 taps) instead of one bilinear tap. Once: `1x targets read smoothly: B-spline on N stages (first draw: stages x, pixel shader / fixed function, surface id WxH)`; off: `1x targets read smoothly: off (NC_HLE_SMALLRT_FILTER=0)` |
 | `NC_HLE_SHADOW_PCF=3\|5` (**Shadow softness**: Game's own (2x2) / Soft (3x3) / Softer (5x5)) | Shadow buffers' compare averaged over N x N of the NV2A's 2 x 2 compares. `shadow buffers: NxN filtering (game's own: 2x2)` when set; for any game that compares, once: `hakuX-hle-pipe: shadow compare: N draws in the first 10 s (from the first)` (no such line: the game has no shadow buffers, the setting does nothing) |
 | `NC_HLE_ALPHA_AA=1\|2` (**Foliage coverage**: Off / Alpha-tested / Alpha-tested and blended) | Alpha-tested textures' mip levels keep level 0's coverage under the game's test (`tex/alpha_cov.h`); 2 also for blended draws. `NC_HLE_ALPHA_AA=N: alpha-tested textures' mip levels keep level 0's coverage` at the start, then the first 16 textures changed: `alpha coverage: texture id, WxH format ff as ff, N levels, test >= ref: levels 1-3 alpha x a b c, the smallest x d` |

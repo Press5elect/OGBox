@@ -47,8 +47,10 @@ struct Report
 };
 
 /// The work (any thread): base is the repository's ps5/ folder ("https://.../main/ps5/").
+/// keepShipped (1.0.4, a developer build): a file the build came with and this never fetched is not
+/// replaced by main's: a test build's own newer fixes stayed only until its first start.
 bool Sync(const std::string& base, const std::string& titleDir, const std::string& record, const Getter& get,
-	Report& report);
+	Report& report, bool keepShipped = false);
 
 /// At start: Sync() on a thread of its own, once a run, with OGBoxNet::Get and Press5elect/OGBox's main.
 void Start(const std::string& titleDir);

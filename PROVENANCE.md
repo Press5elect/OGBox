@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.0.6.
+This record is current to OGBox 1.0.7.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's and `tiers9` for 1.0.6's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's and `tiers10` for 1.0.7's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -102,6 +102,19 @@ The following components contain OGBox's own PS5 implementation work, written by
     wrong (`native/dev/nv2a.c`);
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
+- **Report, depth and target fixes in hakuX's GPU** (1.0.7), in hakuX-native `tiers10` and the patch:
+  an access beside a shut report page on its 16 KiB host block reads it, and no report gate for
+  `4D530004` and `4D530064` (`hw/xbox/hle/pb/`); no depth clamp for EQUAL passes that write no
+  depth (`hw/xbox/hle/vk/`); a blit reaching past its source target's image goes through memory;
+  `4B4E0034`'s small linear targets scaled with the frame; the trainer's header offsets checked in
+  64 bits (`native/core/trainer.c`); xbased 1.2.9's render-target `cpu_used` expiry and 1.2.14's
+  constant generation bumped only by a change, ported.
+- **Insignia per game, Online mode and the front end** (1.0.7): Xbox Live through Insignia, per
+  game, with Online mode leaving out patches, mods, cheats, trainers, speed changes and save states
+  (`ps5/src/ogbox_main.cpp`, `ps5/src/core/hakux_core.c`, `ps5/src/core/ogbox_mods.c`,
+  `ps5/tools/game-fixes-index.py`); the library's views after Crux2's (`ps5/src/ogbox_ui_views.cpp`,
+  Crux2 by Press5elect); the frame generation rate (`ps5/src/framegen/ps5_framegen_pacer.h`
+  `TimeHeld`).
 - **Display and alpha-test fixes in hakuX's GPU** (1.0.6), in hakuX-native `tiers9` and the patch:
   a video mode set with half its rows' pitch (D3D's field rendering) shows each frame's top half
   at the display's height (`hw/xbox/hle/pb/pbdraw.c` `mode_size`, `shown_part`), and the alpha
@@ -260,7 +273,15 @@ Among it:
   carries it in `mods/widescreen.dat` (xbased commit 2031611; the entries `patches.db` kept from `wdb.dat` are the same): the
   `Widescreen (any release)` entries of `ps5/gamedata/patches.db` (1.0.4), with one title ID the
   database gives as `4553006` read as `45530006` (ES-006);
-- Crux2's platform code and frame generation (Press5elect, under Crux2's own attribution term);
+- Crux2's platform code and frame generation (Press5elect, under Crux2's own attribution term), with
+  PSGopher's changes to its optical flow (Press5elect, PSGopher `d122736`, its "PSGopher" hunks under
+  PSGopher's attribution term): the still guard in the composite, and the descriptor sets asked again
+  from a larger pool with the failure's Vulkan results said;
+- Crux2's library views (Press5elect, GPL-3.0-or-later, under Crux2's own attribution term; Crux2
+  `f0efa95`, `ps5/frontend/bigpicture/bp_library.cpp`, itself from PSFlyCast's `shell/ps5/bigpicture.cpp`,
+  GPL-2.0-or-later): the game list's Shelves, Grid, Flow, Bookcase, Table, Showcase, Wheel, Wall and
+  Discs views and their directions (`ps5/src/ogbox_ui_views.cpp`, `homeInput` in
+  `ps5/src/ogbox_main.cpp`), drawn with OGBox's own menu pieces;
 - MihawkGen (Mihawk, GPL-3.0-or-later);
 - the AMD FidelityFX SDK and FSR 1 (AMD, MIT), NVIDIA Image Scaling (NVIDIA, MIT), and SMAA (its
   authors, MIT);

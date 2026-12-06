@@ -26,6 +26,10 @@ parts come from:
                             and the title's icon and pictures made from it);
   "Crux2 by Press5elect"    for the files made from Crux2 (github.com/Press5elect/Crux2): those
                             whose header carries "keep the attribution "Crux2 by Press5elect"";
+  "PSGopher by Press5elect" for the changes marked "PSGopher" in the files made from it
+                            (github.com/Press5elect/PSGopher): the frame generation's still guard
+                            and its descriptor sets asked again (ps5/src/framegen/ps5_compute_fx.*,
+                            ps5/third_party/fidelityfx/crux2/fg_warp.comp);
   "Kelvin by Press5elect"   for the files made from Kelvin: those whose header names Kelvin and
                             Press5elect ("credit to Press5elect").
 

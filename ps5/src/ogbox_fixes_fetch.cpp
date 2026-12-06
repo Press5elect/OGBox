@@ -274,7 +274,7 @@ void RemoveEmptyParents(const std::string& titleDir, std::string path)
 } // namespace
 
 bool Sync(const std::string& base, const std::string& titleDir, const std::string& record, const Getter& get,
-	Report& report)
+	Report& report, bool keepShipped)
 {
 	report = Report();
 	std::vector<uint8_t> body;
@@ -339,6 +339,11 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 		const bool had = ReadAll(place, have, kMostBytes);
 		if (had && have.size() == e.bytes && PS5Update::Sha256Hex(have.data(), have.size()) == e.sha)
 			continue;
+		if (had && keepShipped && !fetchedBefore.count(e.path))
+		{
+			fixes_log("fixes: %s: the build's own kept (a developer build)", e.path.c_str());
+			continue;
+		}
 		body.clear();
 		const int st = get(base + e.path, body);
 		if (st != 200 || body.size() != e.bytes || PS5Update::Sha256Hex(body.data(), body.size()) != e.sha)
@@ -659,7 +664,8 @@ void Start(const std::string& titleDir)
 	std::thread([titleDir]() {
 		Report r;
 		Sync("https://raw.githubusercontent.com/Press5elect/OGBox/main/ps5/", titleDir, "/data/ogbox/fixes-fetched.txt",
-			[](const std::string& url, std::vector<uint8_t>& out) { return OGBoxNet::Get(url, out, 60); }, r);
+			[](const std::string& url, std::vector<uint8_t>& out) { return OGBoxNet::Get(url, out, 60); }, r,
+			!pshakux_build_release());   // 1.0.4: a test build's own fixes are what it is testing
 		std::lock_guard<std::mutex> lock(g_mutex);
 		g_report = std::move(r);
 		g_done = true;

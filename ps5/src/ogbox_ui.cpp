@@ -29,7 +29,12 @@ ImFont *g_fonts[static_cast<int>(F::Count)]{};
 float g_baked[static_cast<int>(F::Count)]{};
 double g_now = 0.0, g_last = 0.0;
 float g_dt = 1.0f / 60.0f;
-std::map<std::string, float> g_values;
+struct Value {
+	float v;
+	double used;   // 1.0.4: when last asked for: one not asked for a while goes (beginFrame)
+};
+std::map<std::string, Value> g_values;
+double g_valuesPruned = 0.0;
 TexMaker g_maker;
 Tex g_glow, g_grad;
 bool g_glowTried = false;
@@ -530,6 +535,13 @@ void beginFrame(double seconds)
 	g_last = seconds;
 	g_now = seconds;
 	ensureTextures();
+	/* 1.0.4: the motions' values of screens long gone (a key per game, row and popup: it only grew) */
+	if (seconds - g_valuesPruned >= 10.0) {
+		g_valuesPruned = seconds;
+		for (auto it = g_values.begin(); it != g_values.end();) {
+			it = seconds - it->second.used > 30.0 ? g_values.erase(it) : std::next(it);
+		}
+	}
 }
 
 double now()
@@ -556,9 +568,10 @@ float &value(const std::string &key, float init)
 {
 	auto it = g_values.find(key);
 	if (it == g_values.end()) {
-		it = g_values.emplace(key, init).first;
+		it = g_values.emplace(key, Value{ init, g_now }).first;
 	}
-	return it->second;
+	it->second.used = g_now;
+	return it->second.v;
 }
 
 float easeOut(float t)

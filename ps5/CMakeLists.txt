@@ -156,6 +156,7 @@ add_library(samples OBJECT
 	src/ogbox_theme.cpp
 	src/ogbox_ui.cpp
 	src/ogbox_ui_home.cpp
+	src/ogbox_ui_views.cpp
 	src/ogbox_ui_settings.cpp
 	src/ogbox_ui_screens.cpp
 	src/ogbox_shares.cpp

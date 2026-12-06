@@ -265,12 +265,14 @@ static void parse_file(const char *path, Entry *e)
 static void add(Scan *s, int root, const char *rel, const char *path, const struct stat *st)
 {
     if (s->n == s->cap) {
-        s->cap = s->cap ? s->cap * 2 : 1024;
-        Entry *grown = realloc(s->list, s->cap * sizeof(Entry));
+        /* 1.0.4: the size kept only once it is there (a failed realloc left cap doubled over the old list) */
+        const size_t cap = s->cap ? s->cap * 2 : 1024;
+        Entry *grown = realloc(s->list, cap * sizeof(Entry));
         if (!grown) {
             return;
         }
         s->list = grown;
+        s->cap = cap;
     }
     Entry *e = &s->list[s->n];
     memset(e, 0, sizeof(*e));

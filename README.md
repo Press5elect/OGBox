@@ -9,13 +9,14 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.0.6:**
-- Games drawn in fields (`4D530031`) fill the screen instead of its top half.
-- Sprites that flickered in `43430018` and `43430019` stay: the alpha test compares as the Xbox's
-  GPU does.
+**What's new in 1.0.7:**
+- Xbox Live through Insignia, per game, in Online mode: no patches, mods, cheats or save states.
+- The game list's views from Crux2, and settings regrouped.
+- Frame generation can stay at 60 fps or go to 120 fps.
+- Fixes for `4B4E0034` (spikes, white lawn, blur), `4D530064` (shadows) and `4D530004` (30 fps).
 
-**Latest release: [v1.0.6](https://github.com/Press5elect/OGBox/releases/tag/v1.0.6).** Download
-`OGBox-v1.0.6.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.0.7](https://github.com/Press5elect/OGBox/releases/tag/v1.0.7).** Download
+`OGBox-v1.0.7.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -31,7 +32,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.0.6 is the fifteenth public release, after a long run of
+This is **experimental** software. 1.0.7 is the sixteenth public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 
@@ -150,7 +151,7 @@ resolution, anti-aliasing, sharpening and so on) is off until you turn it on.
 - **Console:** language, memory (64 MB, or the 128 MB upgrade some patches need; Auto picks it
   when such a patch is on), Fast disc drive, the clock and the hard disk's size.
 - **Video modes:** screen format, 480p, 720p, 1080i, PAL 60 and the video cable.
-- **Network:** off, LAN, XLink Kai or Insignia.
+- **Network:** off, LAN or XLink Kai; Xbox Live through Insignia per game (see [docs/insignia.md](docs/insignia.md): no patches, mods or cheats while it is on; signing up).
 - **Game list:** which places show, covers, layout (list or a grid of covers), names, sort order,
   and disc sizes.
 - **Interface:** the theme (Dark, or Code with its falling green code), the FPS counter, checking
