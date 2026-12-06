@@ -26,18 +26,11 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `1c547ce0cf`
 (constant generation only on a change) and `10442e6384` (`cpu_used` expiry), the xbased ports.
 
-## Found, not built yet (the owner asked for no build)
-
-`4B4E0034`'s spikes: the heap's defragmenting blits (160 x 318 at pitch 640) went image to image
-from a 160 x 120 target's 120 rows and wrote no memory (open-work.md's row). Fix on
-`wg-defrag-ft`, PC-tested (`tests/cohalias defrag`). The next test build's question, when the
-owner asks for one: 4B4E0034 at 2x, attacking at the spots that broke: do the spikes stay away,
-and does the lawn stay right?
-
 ## Test builds waiting on the owner
 
 | Tag | What | Question |
 | --- | --- | --- |
+| FY (ZIP sha256 starts `58b47454ee244e68`, identity `58fa1fb2a942f8e7`) | `4B4E0034`'s spikes (and maybe its white lawn): FT's core (`4dbb4dab98`) + `5307ea8374` (hakux-native `wg-defrag-ft`, local): a blit reaching past its source target's image goes through memory. The title's heap moves a 203,520-byte vertex buffer as 160 x 318 at pitch 640 from where a 160 x 120 target was; the core copied the target's 120 rows image to image and wrote no memory (open-work.md's row). Not in it: FX's hot-block change (no benefit shown). PC: `tests/cohalias defrag` fails before in every GPU timing at 16 KiB and 4 KiB pages, passes after | 4B4E0034 at 2x, `NC_HLE_HALFSCALE=0` kept, attacking at the spots that broke for longer than it took before: do the spikes stay away, and does the lawn stay right? |
 | FN | Frame generation still guard (PSGopher's) | Do still screens stop shimmering with frame generation on? |
 | FO | Nexus Core theme | Does the theme look and read right on the TV? |
 | FX (ZIP sha256 starts `4942c6b5886825f1`, identity `0e0a1a99fcd63d13`) | `4B4E0034`'s white lawn at 2x+: FT's core (`4dbb4dab98`) + `4b34329ba4` (hakux-native `wg-hotblock`, local): a hot 16 KiB block's guards land before the block is given back (the cause, found on the PC: open-work.md's row). FV's and FW's changes not in it. PC: cohalias 240 runs, 0 failed; chaos seed 2 and 3 (16 KiB) match memory at every texel; coh16k all pass (L1, L2, L5, L6 fail without the fix) | 4B4E0034 at 2x, `NC_HLE_HALFSCALE=0` kept, attacking at the lawn spot for longer than it took to turn white before: does the lawn stay right? The log's "accesses beside guards served N (hot pages N)" line, and the frame rate against FT's |
