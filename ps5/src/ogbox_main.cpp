@@ -9946,9 +9946,12 @@ public:
 			if (folder.empty() && shown) {
 				v.meta += " In " + parentOf(shown->path) + ".";
 			}
-			v.primary = left.used ? "Continue" : "Play";
-			if (left.used) {
+			v.primary = left.used && !live ? "Continue" : "Play";
+			if (left.used && !live) {
 				v.secondary = "Start from the beginning";
+			}
+			if (live) {
+				v.meta += " Xbox Live (Insignia) on: from the start.";   // 1.0.4
 			}
 			{   /* 0.0.5: its description (Wikipedia's), as the game page shows it */
 				std::string text, article;
