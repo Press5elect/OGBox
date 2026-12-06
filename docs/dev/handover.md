@@ -16,7 +16,7 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | Build GC (`cc2dca0`): the audit's fixes, Insignia closed, wording, settings compacted, Crux2's views (merged from `ui-views`, `9027cc1`); all on `4db47fc` (FZ's docs) on `a11c4a9` (ps5.patch from `wg-defrag-ft`, pushed). Nothing since `a11c4a9` pushed |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | Build GD (`7a51e79`): GC + Frame generation rate. Build GC (`cc2dca0`): the audit's fixes, Insignia closed, wording, settings compacted, Crux2's views (merged from `ui-views`, `9027cc1`); all on `4db47fc` (FZ's docs) on `a11c4a9` (ps5.patch from `wg-defrag-ft`, pushed). Nothing since `a11c4a9` pushed |
 | `/home/user/hx-wt/pcbis` | `wg-defrag` (local) | `d1dc9ce009` (the defrag blit fix) on `wg-hotblock` (`4b34329ba4`, build FX) on `4dbb4dab98` (FT's core) |
 | `/home/user/hx-wt/defrag` | `wg-sharp` (local) on `wg-defrag-ft` (pushed) | `80eabc096d` (the trainer header checks in 64 bits, build GC) on `d5e4332ed1`: build FZ, on `5307ea8374` (the same fix) on `4dbb4dab98` (FT's core), without the hot-block change FX showed no benefit from: build FY, and what `ps5/patches/hakux/ps5.patch` is made from now (13 commits since `tiers9`) |
 | `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR; `6d1b29a957`: build FS; `4dbb4dab98`: build FT |
@@ -30,6 +30,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GD (ZIP sha256 starts `5017a7720d515f0e`, identity `8df47e1a03f778ff`) | GC + Frame generation rate (`7a51e79`, section "Build GD" below); core `80eabc096d` | At 120 Hz with frame generation on, a game at 30 fps: Settings > Picture > Display > Frame generation rate, Up to 60 fps against Up to 120 fps (changes at once in a game): the FPS overlay's shown rate 60 against 120, the log's `framegen: up to 60 fps` and the 10 s `framegen:` line (about 300 made in 10 s at 60, 900 at 120); which looks better while the camera moves. Plus GC's questions |
 | GC (ZIP sha256 starts `e5eaa7aaa5e2295b`, identity `d0295d2694d17333`) | The audit, all of it (section "Build GC" below); core `80eabc096d`; replaces GB, which was not tested | Insignia on for a game: no quick menu, OPTIONS held 1.5 s back to the list, Play (no Continue/Load State), log's `Online mode` lines; Insignia off: everything as before. The new views (touch pad cycles them), the Settings pages (Performance and sound; Advanced only with Interface > Show advanced settings), and games as usual |
 | GB (ZIP sha256 starts `4cb316aa7025f3a1`, identity `ced51ebacbd5186c`) | GA + the game page's Xbox Live button (`953bdae`); replaces GA, which was not tested | GA's questions, with Insignia turned on and off from the game page's Xbox Live: Off / On; the buttons on two rows read right |
 | GA (ZIP sha256 starts `440f7fe9548fa24e`, identity `857d8782718a1fee`) | FZ's core (`wg-sharp`) + Insignia per game (`c8ea564`, section below) | A game: Settings > Network > Xbox Live: Insignia on; its Game Patches (page and quick menu) refused with the message; a game with a 60 fps patch on runs without it (log `ogbox: Xbox Live (Insignia)`, `mods: Online mode` lines); Insignia off: the patch back. A state saved without Insignia refused with it on |
@@ -59,6 +60,12 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GD: Frame generation rate (OGBox `7a51e79`, core `80eabc096d`)
+
+The owner asked for frame generation to be kept to 60 fps (from 30) or go to 120 fps. New setting `framegen_rate` (per game, Picture > Display, shown with frame generation on): Up to 120 fps (default, as before) / Up to 60 fps. At a 120 Hz display Up to 60 fps holds each picture two refreshes (`Pacer::TimeHeld`): a 30 fps game gets one made frame (t 0.5), a 60 fps game none; the same made picture is not made again on the second refresh. Applied only with `output_refresh=120` and the measured refresh not 60 Hz. PC: a pacer simulation (30/40/60 fps games at 120 Hz), the front end type-checks, all PC tests pass. Not seen on the console.
+
+Before it, the owner asked for PSGopher's MihawkGen improvements against shimmer: none exist. PSGopher's MihawkGen library is byte-identical to OGBox's, both upstream `c57232a` (upstream's only commit); its one shimmer fix is the optical-flow still guard (`76234fa`), already in OGBox as `8134eb1`. Told the owner; waiting on where else it might be.
 
 ## Build GC: the audit, all of it (OGBox `40bb99b`..`cc2dca0`, core `80eabc096d`)
 
