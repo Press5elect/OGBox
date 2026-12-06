@@ -4,6 +4,12 @@ Read this before starting any work, and rewrite it every time a test build is ma
 state of the work in flight: what is on which branch, which builds wait on the owner, and what
 each open task has found so far. Settled facts go into `open-work.md` or `workflow.md`.
 
+**Never delete this file or empty it**: rewrite it in place (old rows may be shortened, not
+dropped while their work is open). The PC tests fail without it (`tests/run-pc-tests.sh`). Commit
+it with every rewrite and push it with the work it describes: work that lived only on a machine
+was lost twice when the machine was replaced (GE/GF's commits, then `wg-defrag`, `wg-hotblock`
+and `ui-nexus`).
+
 ## Rules that bite
 
 - Never push or publish without the owner's word, each time. Local commits are fine.
@@ -16,18 +22,19 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | Build GG (this commit, local): the patch database's sc3.xbe patches reach the title update's XBE; `60fps-update` removed; GF's texture fix rebuilt from the GF ZIP. On `0cec748` (1.0.7's notes, pushed). GE and GF's local commits were lost with a container; their content is in GG |
-| `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `ps5/patches/hakux/ps5.patch` is made from it now (merged to main after GI was confirmed). `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. Rebuilt from memory after the container loss (GE/GF's `1c6cee9fe0` gone) |
-| `/home/user/hx-wt/pcbis` | `wg-defrag` (local) | `d1dc9ce009` (the defrag blit fix) on `wg-hotblock` (`4b34329ba4`, build FX) on `4dbb4dab98` (FT's core) |
-| `/home/user/hx-wt/defrag` | `wg-sharp` (local) on `wg-defrag-ft` (pushed) | `80eabc096d` (the trainer header checks in 64 bits, build GC) on `d5e4332ed1`: build FZ, on `5307ea8374` (the same fix) on `4dbb4dab98` (FT's core), without the hot-block change FX showed no benefit from: build FY, and what `ps5/patches/hakux/ps5.patch` is made from now (13 commits since `tiers9`) |
-| `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR; `6d1b29a957`: build FS; `4dbb4dab98`: build FT |
-| `/home/user/ogbox-wt/nexus` | `ui-nexus` | `48d3e67` Nexus Core theme (build FO), local only |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | Restarted from main `91f6db2` (#36: patches reach a title update's XBE, `55530041 v2`'s textures, a test build keeps its own game-fix files; GI confirmed). Nothing in flight |
+| `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
+| (lost) | `wg-defrag`, `wg-hotblock`, `ui-nexus` | Local only on a replaced machine, gone: `d1dc9ce009` (a defrag blit fix, never tested), `4b34329ba4` (build FX, no benefit shown), `48d3e67` (the Nexus Core theme, build FO, never answered). Rebuild only if asked |
+| hakux-native | `fq-work` (pushed, `4dbb4dab98`) | FQ to FT's core, superseded by `wg-sharp` |
 
 `fq-work` = `fp-work` + reverts of `0021f1326d` (diagnostic) and `c3305bd19c` (report submits:
 no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `1c547ce0cf`
 (constant generation only on a change) and `10442e6384` (`cpu_used` expiry), the xbased ports.
 
 ## Test builds waiting on the owner
+
+Nothing waits on the owner now. Next, when the owner says so: release 1.0.8 (main as it is; the
+60 FPS patch reaches `55530041 v2`'s title update only with 1.0.8's core).
 
 | Tag | What | Question |
 | --- | --- | --- |
