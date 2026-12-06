@@ -18,7 +18,7 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 | --- | --- | --- |
 | `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | `0852aab` (Insignia, Online mode) on `171f860` (#32) on `8134eb1` (FN), unpushed |
 | `/home/user/hx-wt/pcbis` | `wg-defrag` (local) | `d1dc9ce009` (the defrag blit fix) on `wg-hotblock` (`4b34329ba4`, build FX) on `4dbb4dab98` (FT's core) |
-| `/home/user/hx-wt/defrag` | `wg-defrag-ft` (local) | `5307ea8374` (the same fix) on `4dbb4dab98` (FT's core), without the hot-block change FX showed no benefit from: the core for the next `4B4E0034` build |
+| `/home/user/hx-wt/defrag` | `wg-defrag-ft` (pushed) | `5307ea8374` (the same fix) on `4dbb4dab98` (FT's core), without the hot-block change FX showed no benefit from: build FY, and what `ps5/patches/hakux/ps5.patch` is made from now (13 commits since `tiers9`) |
 | `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR; `6d1b29a957`: build FS; `4dbb4dab98`: build FT |
 | `/home/user/ogbox-wt/nexus` | `ui-nexus` | `48d3e67` Nexus Core theme (build FO), local only |
 
