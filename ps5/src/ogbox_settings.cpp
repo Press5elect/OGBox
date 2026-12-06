@@ -1057,7 +1057,8 @@ std::vector<std::string> Settings::coreArgs() const
 	}
 	// 0.1.47: the RAM; Auto: 128 MB when a patch on for the game needs it (ogbox_patches.c)
 	const std::string ram = value("console_ram");
-	const bool patch128 = !gameKey.empty() && ogbox_patches_need_128(gameKey.c_str());
+	// 1.0.4: not with Insignia on: its patches are left out, so nothing needs the memory
+	const bool patch128 = !gameKey.empty() && !online() && ogbox_patches_need_128(gameKey.c_str());
 	if (ram == "128" || (ram == "auto" && patch128)) {
 		a.push_back("NC_RAM_MB=128");
 		/* 0.0.3: a game whose XBE limits it to 64 MB gets 64 MB, as on a 128 MB console; a patch that

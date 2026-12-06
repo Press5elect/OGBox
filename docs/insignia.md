@@ -22,11 +22,16 @@ with an advantage from OGBox. While a game has Insignia on:
   Xbox Live (Insignia) is on, and that turning it off in the game's Settings > Network brings
   patches and mods back;
 - every XBE patch, mod, cheat and trainer is left out at the start (the core's `online` word), the
-  speed limit and the uncapped frame rate held at the Xbox's. The game fixes that can't be turned
-  off stay: they only make a game run as it does on the Xbox;
-- only save states saved with Insignia on load (a `<state>.insignia` file beside each says so). A
-  state saved without Insignia can hold the game patched or cheated: the quick menu and the game's
-  page refuse it, and a run started with one starts the game afresh.
+  speed limit and the uncapped frame rate held at the Xbox's, and so are a `boot.txt`'s `mods=`,
+  `NC_SPEED` and save state. The game fixes that can't be turned off stay: they only make a game run as
+  it does on the Xbox, and only those OGBox ships count (their checksums are built in,
+  `ps5/src/core/ogbox_gamefix_list.h`: a mod that calls itself a game fix is still a mod);
+- Insignia's connection (`net=nat`, `dns=`) comes only from the game's setting, with all of the above:
+  a `boot.txt` that asks for it on its own is not connected;
+- there are **no save states**: a state can hold the game patched or cheated. The game's page shows
+  Play (from the start) and no Load State; where you left off without Insignia is kept for later;
+- there is **no quick menu**: it pauses the game, and an online game can't wait. OPTIONS is the Xbox's
+  Start; **hold OPTIONS** for a second and a half to go back to the game list.
 
 Your choices on the Game Patches screen are not changed: with Insignia off again, the patches, mods,
 cheats and trainer you had on are on again.

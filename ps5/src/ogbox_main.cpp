@@ -1275,6 +1275,8 @@ public:
 	std::string ledText;
 	// ---- 0.1.53: the in-game quick menu, the game page, the hard disk manager ----
 	std::string runKey;                       // the running game's title ID and version
+	std::string heroLiveKey;                  // 1.0.4: Home's game shown: its Insignia read once, not each frame
+	bool heroLive{ false };
 	bool runOnline{ false };                  // 1.0.4: this run on Xbox Live through Insignia (Settings::online)
 	int pictureBuffer{ -1 };                  // the staging buffer the shown picture came in
 	struct Quick {
@@ -1285,6 +1287,7 @@ public:
 		bool optionsDown{ false };            // OPTIONS went down while the menu was open
 		double optionsSince{ -1.0 };          // OPTIONS held since (the "held" mode)
 		double startPulseUntil{ 0.0 };        // a short OPTIONS press: the Xbox's Start, this long
+		bool liveHint{ false };               // 1.0.4: with Insignia, "keep holding" said for this hold
 		double restartArmed{ 0.0 };
 		double openedAt{ 0.0 };
 		std::vector<uint8_t> thumb;           // the frozen picture, 320 wide, for a state's card
@@ -2014,7 +2017,7 @@ public:
 				pshakux_log("library: starting %s where it was left (%s)", path.c_str(), state.c_str());
 			}
 		};
-		if (!left.used || how == 2) {
+		if (!left.used || how == 2 || insigniaOn(gameKey)) {   // 1.0.4: with Insignia no state (it stays for later)
 			go(std::string());
 			return;
 		}
@@ -2254,7 +2257,7 @@ public:
 			if (static_cast<size_t>(&option - boot.options.data()) < boot.bootTxtOptions) {
 				continue;   // boot.txt's: the next run reads them itself (passed too, they doubled at each switch)
 			}
-			if (option != "relaunch" && option.rfind("loadstate=", 0) != 0) {
+			if (!option.empty() && option != "relaunch" && option.rfind("loadstate=", 0) != 0) {
 				words.push_back("--option");
 				words.push_back(option);
 			}
@@ -2547,15 +2550,22 @@ public:
 		prefs.load(key);
 		runKey = key;   // 0.1.53: the quick menu's states and settings
 		runOnline = prefs.online();
-		/* 1.0.4: with Insignia, only a state saved with Insignia on loads: one saved without it can hold the
-		 * game patched, modded or cheated (insigniaState) */
-		for (std::string &option : boot.options) {
-			if (runOnline && option.rfind("loadstate=", 0) == 0 && !insigniaState(option.substr(10))) {
-				pshakux_log("ogbox: Xbox Live (Insignia): the state %s was saved without Insignia: the game starts afresh",
-					option.c_str() + 10);
-				option.clear();
-				showToast("Xbox Live (Insignia) is on: the state wasn't loaded, as it was saved without Insignia.");
+		/* 1.0.4: with Insignia no save state at all: one can hold the game patched, modded or cheated, and a
+		 * file beside it saying it doesn't could be made by hand. No quick menu either (it pauses the game,
+		 * which an online game can't be): OPTIONS held goes back to the game list (gameMenuControls). */
+		if (runOnline) {
+			for (size_t i = boot.options.size(); i-- > 0;) {
+				if (boot.options[i].rfind("loadstate=", 0) == 0) {
+					pshakux_log("ogbox: Xbox Live (Insignia): the state %s not loaded: the game starts afresh",
+						boot.options[i].c_str() + 10);
+					boot.options.erase(boot.options.begin() + static_cast<std::ptrdiff_t>(i));
+					if (i < boot.bootTxtOptions) {
+						boot.bootTxtOptions--;
+					}
+				}
 			}
+			toast = "Xbox Live (Insignia): no quick menu or save states. Hold OPTIONS to go back to the game list.";
+			toastUntil = now_seconds() + 8.0;
 		}
 		/* 0.0.1: the GPU's threads on cores of their own (on by default), before the core starts them */
 		pshakux_priority_gpu_pin(prefs.on("gpu_cores") ? 1 : 0);
@@ -4703,14 +4713,14 @@ public:
 				/* 0.0.6: with a combination opening the menu, OPTIONS is Start and the whole touch pad Back
 				 * (held, in the touch pad mode, it opens the menu: Back while held a moment only) */
 				const bool comboMode = quickMode == "combo" || quickMode == "touch_hold" || quickMode == "l3r3";
-				const bool back = holdMode || comboMode || touchBack[player];
+				const bool back = holdMode || comboMode || runOnline || touchBack[player];
 				const bool shouldersHeld = player == 0 && quickMode == "combo" && (buttons & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
 					r.l2 > 127 && r.r2 > 127;
-				if (touch && back && autoBack && !(player == 0 && quickMode == "touch_hold" && qm.optionsSince >= 0.0 &&
+				if (touch && back && autoBack && !(player == 0 && !runOnline && quickMode == "touch_hold" && qm.optionsSince >= 0.0 &&
 						now_seconds() - qm.optionsSince > 0.25)) {
 					x.buttons |= PSHX_PAD_BACK;
 				}
-				if (autoStart && ((touch && !back) || ((buttons & PAD_OPTIONS) && (player != 0 || comboMode) && !shouldersHeld) ||
+				if (autoStart && ((touch && !back) || ((buttons & PAD_OPTIONS) && (player != 0 || comboMode || runOnline) && !shouldersHeld) ||
 						(player == 0 && now_seconds() < qm.startPulseUntil))) {
 					x.buttons |= PSHX_PAD_START;   // (the last: a short OPTIONS press in the held mode)
 				}
@@ -5384,8 +5394,8 @@ public:
 		if (key.empty()) {
 			return false;
 		}
-		if (!library && key == runKey && runOnline) {
-			return true;
+		if (!library && key == runKey) {
+			return runOnline;   // a run is what it started as (its Insignia isn't changed from the quick menu)
 		}
 		if (prefs.game() == key) {
 			return prefs.online();
@@ -5401,25 +5411,6 @@ public:
 		openPopup("Xbox Live (Insignia) is on", "Patches, mods, cheats and trainers are off while this game plays on Xbox "
 			"Live through Insignia: nobody plays online with an advantage. To use them, turn Xbox Live: Insignia off in "
 			"the game's Settings > Network. They come back as you left them.", { "OK" }, [](int) {});
-	}
-
-	/* 1.0.4: a state saved with Insignia on (a file beside it says so): only these load with Insignia */
-	static std::string insigniaMark(const std::string &state) { return state + ".insignia"; }
-	static bool insigniaState(const std::string &state)
-	{
-		struct stat st {};
-		return stat(insigniaMark(state).c_str(), &st) == 0;
-	}
-	static void markInsigniaState(const std::string &state, bool online)
-	{
-		if (!online) {
-			std::remove(insigniaMark(state).c_str());
-			return;
-		}
-		if (FILE *f = std::fopen(insigniaMark(state).c_str(), "w")) {
-			std::fputs("saved with Xbox Live (Insignia) on: no patch, mod, cheat or trainer\n", f);
-			std::fclose(f);
-		}
 	}
 
 	void openMods(const std::string &key, const std::string &title, const std::string &image = std::string())
@@ -6958,8 +6949,7 @@ public:
 		auto result = qm.result;
 		auto why = qm.why;
 		const std::string path = qm.applyPath, tmp = path + ".part";
-		const bool online = runOnline;
-		std::thread([result, why, tmp, path, online]() {
+		std::thread([result, why, tmp, path]() {
 			char err[256] = "";
 			bool ok = pshx_core_save_state(tmp.c_str(), err, sizeof(err));
 			if (ok && std::rename(tmp.c_str(), path.c_str()) != 0) {
@@ -6969,8 +6959,6 @@ public:
 			if (!ok) {
 				std::remove(tmp.c_str());
 				*why = err;
-			} else {
-				markInsigniaState(path, online);   // 1.0.4
 			}
 			result->store(ok ? 1 : 2);
 		}).detach();
@@ -6982,8 +6970,8 @@ public:
 
 	void quickOpen()
 	{
-		if (qm.open || relaunchAsked) {
-			return;   // (a game that failed has the menu too: its way back to the list)
+		if (qm.open || relaunchAsked || runOnline) {
+			return;   // (a game that failed has the menu too: its way back to the list; 1.0.4: none with Insignia)
 		}
 		qm.open = true;
 		qm.sel = QR_RESUME;
@@ -7051,8 +7039,7 @@ public:
 		const std::string path = st.path, thumbPath = st.thumb;
 		const std::vector<uint8_t> thumb = qm.thumb;
 		const uint32_t tw = qm.thumbW, th = qm.thumbH;
-		const bool online = runOnline;
-		std::thread([result, why, tmp, path, thumbPath, thumb, tw, th, online]() {
+		std::thread([result, why, tmp, path, thumbPath, thumb, tw, th]() {
 			char err[256] = "";
 			bool ok = pshx_core_save_state(tmp.c_str(), err, sizeof(err));
 			if (ok && std::rename(tmp.c_str(), path.c_str()) != 0) {
@@ -7060,7 +7047,6 @@ public:
 				ok = false;
 			}
 			if (ok) {
-				markInsigniaState(path, online);   // 1.0.4: with Insignia on or not
 				/* the picture of this state, or none (a state before's picture must not stay beside it) */
 				if (thumb.empty() || !writeBmp(thumbPath, thumb.data(), tw, th, tw * 4)) {
 					std::remove(thumbPath.c_str());
@@ -7076,12 +7062,6 @@ public:
 	/* The title started again with the state (hakuX loads a state as the game boots). */
 	void quickLoad(const std::string &statePath, bool applying = false)
 	{
-		if (!applying && insigniaOn(runKey) && !insigniaState(statePath)) {
-			qm.busy.clear();
-			openPopup("Xbox Live (Insignia) is on", "This state was saved without Insignia, and could hold the game patched, "
-				"modded or cheated: with Insignia on, only states saved with it on load.", { "OK" }, [](int) {});
-			return;
-		}
 		leaveAfterWrites(applying ? "applying the settings" : "loading the state", [this, statePath]() { quickLoadNow(statePath); },
 			applying ? "Applying Settings" : "");
 	}
@@ -7735,7 +7715,16 @@ public:
 			}
 			if (qm.after == Quick::After::Library) {
 				if (!ok) {
-					pshakux_log("quick menu: the state wasn't saved (%s): back to the game list anyway", qm.why->c_str());
+					/* 1.0.4: said, and asked: it went back to the list as if it had saved */
+					pshakux_log("quick menu: the state wasn't saved (%s)", qm.why->c_str());
+					openPopup("Not saved", "Where you are couldn't be saved (" + *qm.why + "). Quit without saving?",
+						{ "Quit without saving", "Go back" }, [this](int i) {
+							if (i == 0) {
+								qm.busy = "Back to the game list";
+								relaunchToLibrary();
+							}
+						});
+					return;
 				}
 				relaunchToLibrary();
 				return;
@@ -7755,6 +7744,31 @@ public:
 		if (qm.pendingRestart) {
 			qm.pendingRestart = false;
 			quickRestart();
+			return;
+		}
+		/* 1.0.4: with Insignia no quick menu (it pauses the game, and the others online don't wait): OPTIONS is
+		 * the Xbox's Start at once, and held a second and a half it goes back to the game list */
+		if (runOnline && !qm.open && qm.sub == Quick::Sub::None) {
+			if (pop.open) {
+				popupInput(navPressed());
+				return;
+			}
+			if ((held & PAD_OPTIONS) && !relaunchAsked) {
+				if (qm.optionsSince < 0.0) {
+					qm.optionsSince = now;
+					qm.liveHint = false;
+				} else if (!qm.liveHint && now - qm.optionsSince >= 0.5) {
+					qm.liveHint = true;
+					showToast("Keep holding OPTIONS to go back to the game list");
+				} else if (now - qm.optionsSince >= 1.5) {
+					qm.optionsSince = -1.0;
+					pshakux_log("ogbox: Xbox Live (Insignia): OPTIONS held: back to the game list");
+					showToast("Back to the game list");
+					relaunchToLibrary();
+				}
+			} else {
+				qm.optionsSince = -1.0;
+			}
 			return;
 		}
 		/* the button that opens it */
@@ -8154,6 +8168,7 @@ public:
 			gp.since = now_seconds();
 			gp.savesKnown.clear();   // (saves brought in or deleted there: "Saves" or "Import Saves" looked at again)
 			gp.insigniaKey = "-";    // 1.0.4: (its settings may have changed Insignia)
+			heroLiveKey.clear();
 			refreshDetailCounts();   // (and its own settings and patches on: Crux2 37502c4's "looks up again")
 		}
 	}
@@ -9708,7 +9723,12 @@ public:
 			v.title = done && info.ok && info.title[0] ? std::string(info.title) : ogbox::shortName(shown->name);
 			const ogbox::StateSlot left = done && info.ok ? ogbox::stateSlot(info.key, ogbox::kQuitSlot) : ogbox::StateSlot();
 			const double played = ogbox::playedAt(shown->path);
-			v.kicker = left.used ? "Continue" : played > 0.0 ? "Play again" : "Play";
+			if (done && info.ok && heroLiveKey != info.key) {   // 1.0.4: with Insignia it starts afresh: not "Continue"
+				heroLiveKey = info.key;
+				heroLive = insigniaOn(heroLiveKey);
+			}
+			const bool live = done && info.ok && heroLive;
+			v.kicker = left.used && !live ? "Continue" : played > 0.0 ? "Play again" : "Play";
 			if (rec && !rec->region.empty()) {
 				v.chips.push_back({ rec->region, 0 });
 			}
@@ -9850,6 +9870,9 @@ public:
 	std::vector<int> setPages() const
 	{
 		if (forGame) {
+			if (!library) {
+				return { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_GAME_RESET };   // (Insignia: not in a run)
+			}
 			return { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_GAME_RESET };   // 1.0.4: Insignia
 		}
 		/* 0.0.6: the data folder and the Xbox hard disk's place under About, its saves under XBOX */
@@ -11339,11 +11362,15 @@ public:
 	std::vector<int> gameActs() const
 	{
 		std::vector<int> a = { GA_PLAY };
-		if (gp.info.ok && ogbox::stateSlot(gp.info.key, ogbox::kQuitSlot).used) {
+		/* 1.0.4: with Insignia no save state: Play is from the start, and where you left off without it stays */
+		const bool live = gp.insignia && gp.insigniaKey == gp.info.key;
+		if (gp.info.ok && !live && ogbox::stateSlot(gp.info.key, ogbox::kQuitSlot).used) {
 			a.push_back(GA_FRESH);
 		}
 		if (gp.info.ok) {
-			a.push_back(GA_STATES);   // 0.0.6: Load State always (it says when there is none)
+			if (!live) {
+				a.push_back(GA_STATES);   // 0.0.6: Load State always (it says when there is none)
+			}
 			a.push_back(GA_SETTINGS);
 			a.push_back(GA_MODS);
 			a.push_back(GA_LIVE);   // 1.0.4: Xbox Live through Insignia, on or off here
@@ -11352,9 +11379,18 @@ public:
 		return a;
 	}
 
+	void gamePageInsignia()
+	{
+		if (gp.insigniaKey != gp.info.key) {   // 1.0.4: once per key, not each frame
+			gp.insigniaKey = gp.info.key;
+			gp.insignia = insigniaOn(gp.insigniaKey);
+		}
+	}
+
 	void gamePageInputNew(uint32_t p)
 	{
 		gamePageInfo();
+		gamePageInsignia();
 		if (gp.states) {
 			const std::vector<int> slots = usedStateSlots(gp.info.key);
 			const int n = static_cast<int>(slots.size());
@@ -11397,9 +11433,8 @@ public:
 					});
 			} else if ((p & PAD_CROSS) && n && startPath.empty()) {
 				const ogbox::StateSlot st = ogbox::stateSlot(gp.info.key, slots[static_cast<size_t>(std::min(gp.stateSel, n - 1))]);
-				if (insigniaOn(gp.info.key) && !insigniaState(st.path)) {   // 1.0.4
-					openPopup("Xbox Live (Insignia) is on", "This state was saved without Insignia, and could hold the game "
-						"patched, modded or cheated: with Insignia on, only states saved with it on load.", { "OK" }, [](int) {});
+				if (insigniaOn(gp.info.key)) {   // 1.0.4: no state with Insignia (the row isn't there: for sure)
+					gp.states = false;
 					return;
 				}
 				startState = st.path;
@@ -11486,17 +11521,30 @@ public:
 		s.load(key);
 		const bool on = !s.online();
 		s.setOverride("insignia", on ? "1" : std::string());
+		if (!on && s.online()) {
+			s.setOverride("insignia", "0");   // (settings.txt's own "insignia = 1": off for this game all the same)
+		}
 		s.flush();
 		if (prefs.game() == key) {
 			prefs.load(key);
 		}
 		gp.insigniaKey = "-";   // (read again: the page's rows)
+		heroLiveKey.clear();
+		gamePageInsignia();
+		{
+			const std::vector<int> acts = gameActs();   // (Load State comes and goes with it: the button stays chosen)
+			const auto at = std::find(acts.begin(), acts.end(), static_cast<int>(GA_LIVE));
+			if (at != acts.end()) {
+				gp.pill = static_cast<int>(at - acts.begin());
+			}
+		}
 		refreshDetailCounts();
 		pshakux_log("library: %s: Xbox Live (Insignia) %s from its page", key.c_str(), on ? "on" : "off");
 		if (on) {
 			openPopup("Xbox Live (Insignia) on", "This game connects to Xbox Live through Insignia. While it is on, its "
-				"patches, mods, cheats and trainers are off, so nobody plays online with an advantage, and only save "
-				"states saved with Insignia on load. Press Xbox Live again to turn it off: they come back as you left them.",
+				"patches, mods, cheats and trainers are off, so nobody plays online with an advantage. There are no save "
+				"states and no quick menu, as an online game can't pause: hold OPTIONS to go back to the game list. "
+				"Press Xbox Live again to turn it off: everything comes back as you left it.",
 				{ "OK" }, [](int) {});
 		} else {
 			showToast("Xbox Live (Insignia) off: patches, mods and cheats are back as you left them.");
@@ -11506,10 +11554,7 @@ public:
 	void drawGamePageNew()
 	{
 		gamePageInfo();
-		if (gp.insigniaKey != gp.info.key) {   // 1.0.4: once per key, not each frame
-			gp.insigniaKey = gp.info.key;
-			gp.insignia = insigniaOn(gp.insigniaKey);
-		}
+		gamePageInsignia();
 		const ImVec2 S(static_cast<float>(width), static_cast<float>(height));
 		ui::GameView v;
 		const std::string base = baseName(gp.path);
@@ -11566,6 +11611,10 @@ public:
 		for (const int a : acts) {
 			switch (a) {
 			case GA_PLAY:
+				if (gp.insignia) {   // 1.0.4
+					v.actions.push_back({ "Play", "On Xbox Live, from the start", ui::Icon::Play });
+					break;
+				}
 				v.actions.push_back({ left.used ? "Continue" : "Play", left.used ? "Where you left off, " + ogbox::dateText(left.mtime) : "",
 					ui::Icon::Play });
 				break;

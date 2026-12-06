@@ -42,12 +42,35 @@ def build():
     return '\n'.join(lines) + '\n'
 
 
+def known():
+    """src/core/ogbox_gamefix_list.h: the sha256 of every mod.txt that is a game fix ("gamefix: true").
+    With Xbox Live (Insignia) on, only these stay on (core/ogbox_mods.c): a mod can't name itself one."""
+    lines = ['/* OGBox - the game fixes this build knows: ps5/tools/game-fixes-index.py writes this (the PC',
+             ' * tests check it is current). The sha256 of each mod.txt with "gamefix: true" in ps5/mods:',
+             ' * with Xbox Live (Insignia) on, a mod stays on only as one of these (core/ogbox_mods.c).',
+             ' * SPDX-FileCopyrightText: 2026 Press5elect',
+             ' * SPDX-License-Identifier: GPL-3.0-or-later */',
+             'static const char *const k_gamefix_sha256[] = {']
+    for path, title in files():
+        if title.startswith('mods/') and title.endswith('/mod.txt'):
+            data = open(path, 'rb').read()
+            if re.search(rb'(?mi)^\s*gamefix\s*:\s*(true|1|yes)\s*$', data):
+                lines.append(f'    "{hashlib.sha256(data).hexdigest()}",   /* {title} */')
+    lines += ['    0', '};']
+    return '\n'.join(lines) + '\n'
+
+
+header = os.path.join(ps5, 'src', 'core', 'ogbox_gamefix_list.h')
 text = build()
+head = known()
 if '--check' in sys.argv[1:]:
     have = open(out).read() if os.path.exists(out) else ''
     if have != text:
         sys.exit('game-fixes-index: ps5/game-fixes.txt is not current: run ps5/tools/game-fixes-index.py')
+    if (open(header).read() if os.path.exists(header) else '') != head:
+        sys.exit('game-fixes-index: ps5/src/core/ogbox_gamefix_list.h is not current: run ps5/tools/game-fixes-index.py')
     print('game-fixes-index: current')
 else:
     open(out, 'w').write(text)
-    print(f'game-fixes-index: {out} ({text.count(chr(10)) - 2} files)')
+    open(header, 'w').write(head)
+    print(f'game-fixes-index: {out} ({text.count(chr(10)) - 2} files), {header} ({head.count('/* mods/')} game fixes)')
