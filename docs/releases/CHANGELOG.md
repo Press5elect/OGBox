@@ -4,14 +4,36 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
-## Unreleased
+## 1.0.7
+
+Added
+- Xbox Live through Insignia, turned on per game (the game page's Xbox Live button, or its
+  Settings > Network). While it is on, the game runs in Online mode: no XBE patches, mods, cheats,
+  trainers, speed limit or save states, and no quick menu (it would pause the game); hold OPTIONS to
+  go back to the game list. Settings > Network has the sign-up guide and the Xbox dashboard.
+- The game list's views from Crux2: Shelves, Grid, Flow, Bookcase, Table, Showcase, Wheel, Wall and
+  Discs; the touch pad changes the view.
+- Settings > Picture > Display: Frame generation rate. Up to 120 fps (as before) or up to 60 fps: at
+  120 Hz, a game at 30 fps gets one made frame and shows at 60, a game at 60 fps none.
+- The quick menu can show the FPS counter.
 
 Changed
+- Settings, regrouped: a Performance and sound page; rows shown only where they apply; Advanced
+  shown with Interface > Show advanced settings (or when one of its settings is changed). Names and
+  choices reworded to say what they do.
 - Frame generation with FSR 3 optical flow shimmers less: where the two pictures barely differ around
   a pixel and the motion found there is two pixels at most, the pixel is the two mixed in place, not
   fetched from where the flow's false motion in dither and fine texture puts it (PSGopher's change).
   Its descriptor sets are asked again from a larger pool if the first cannot give them, and a failure
   says why.
+
+Fixed
+- `4B4E0034`: spikes and a white lawn at 2x and above (a blit past its source target now goes
+  through memory), and its blur at 2x and above (its small targets scale with the picture).
+- `4D530064`: character shadows solid (no depth clamp for EQUAL passes that write no depth); it and
+  `4D530004` back to 30 fps (no report gate for the two titles).
+- A crash on an unreadable cover; saves kept safe in the save sync, export and storage move (a file
+  is deleted only once its copy is in place); settings toggles that failed to write say so.
 
 ## 1.0.6
 
