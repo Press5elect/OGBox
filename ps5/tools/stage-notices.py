@@ -119,6 +119,9 @@ def pins() -> dict:
         "@libzip": read(deps / "libzip/.pshakux-revision"),
         "@rapidjson": read(deps / "rapidjson/.pshakux-revision"),
         "@certifi": certifi_version(),
+        # RTE: compiled in when the build found it (ps5/cmake/hakux.cmake writes rte-built.txt);
+        # None: not in this build, its part left out of the notices
+        "@rte": git_revision(Path(read(build / "rte-built.txt", ""))) if read(build / "rte-built.txt", "") else None,
     }
 
 
@@ -157,6 +160,8 @@ def stage(app: Path) -> int:
     lines = [legal.rstrip(), "", "=" * 92, "THE PARTS", "=" * 92, ""]
     records = []
     for component in components:
+        if component["source"]["revision"] in resolved and resolved[component["source"]["revision"]] is None:
+            continue                    # (a part this build does not have: RTE without vendor/rte)
         texts = []
         for name, source in component["texts"].items():
             source_path = Path(source) if source.startswith("/") else (ROOT / source)

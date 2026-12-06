@@ -54,6 +54,11 @@ wording rules as OGBox's ([`workflow.md`](workflow.md)).
    the patch for the build and puts the committed one back.
 4. A new source file is added to both build lists: OGBox's `ps5/cmake/hakux.cmake` and
    hakux-native's `native/cmake/hle.cmake`.
+5. RTE (Runtime Texture Enhancement, behind `NC_HLE_RTE=1`) is not part of hakuX: `vk/draw.c`
+   uses it only when compiled with `HLE_RTE`. OGBox's build takes it from `vendor/rte`
+   (`ps5/tools/fetch-rte.sh`: the pinned revision from the RTE checkout beside this one,
+   `RTE_MIRROR`), and builds without it when there is none; hakux-native's own build takes it from
+   `-DNC_RTE_DIR=<RTE checkout>`. Moving RTE's pin is a change to `fetch-rte.sh`'s revision.
 
 ## Folding the core into OGBox (at a release)
 

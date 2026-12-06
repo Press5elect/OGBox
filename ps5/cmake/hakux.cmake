@@ -11,6 +11,9 @@
 #                 default vendor/hakuX at the pin, with ps5/patches/hakux laid over it)
 #   PSHAKUX_DEPS  .deps/src: libslirp 4.7.0, nv2a_vsh_cpu, xxHash (ps5/tools/build-deps.sh)
 #   GLSLANG_DIR   glslang's console build (ps5/tools/build-glslang.sh)
+#   PSHAKUX_RTE_DIR  RTE (Runtime Texture Enhancement, RTE by Press5elect; ps5/tools/fetch-rte.sh's
+#                 vendor/rte): compiled in when given, hakuX's vk/draw.c with HLE_RTE (NC_HLE_RTE=1
+#                 turns it on; off unless set); empty: no RTE, the build as before
 #   NC_CPU        the guest CPU: "native" compiles native/cpu/cpu_native.c (the native backend,
 #                 compat-mode execution on the console's own CPU) when the source has it; the
 #                 stub (ps5/hakux/cpu/cpu_stub.c, weak) is always linked, so whatever the
@@ -227,6 +230,38 @@ target_include_directories(hakux_hle PRIVATE ${CMAKE_BINARY_DIR}/hakux-deps-root
 	${PSHAKUX_DEPS}/xxhash ${HAKUX_DIR}/native/compat/glib ${NC_VSH})
 target_compile_definitions(hakux_hle PRIVATE HLE_HOST_TEST)
 
+# ---- RTE (Runtime Texture Enhancement, RTE by Press5elect, GPL-3.0-or-later): texture upscaling's
+# images by compute shaders on the HLE's own device and command buffer, behind NC_HLE_RTE=1 (off
+# unless set). Its sources as its own CMakeLists.txt lists them, with the hakuX files' Vulkan
+# headers and volk (VK_NO_PROTOTYPES: every function from the HLE's device). rte-built.txt tells
+# ps5/tools/stage-notices.py that this build has RTE in it.
+set(PSHAKUX_RTE_DIR "" CACHE PATH "RTE's source (ps5/tools/fetch-rte.sh: vendor/rte); empty: no RTE")
+set(PSHAKUX_RTE_OBJECTS "")
+set(PSHAKUX_RTE_TARGETS "")
+if(PSHAKUX_RTE_DIR AND EXISTS ${PSHAKUX_RTE_DIR}/src/vk_backend.cpp)
+	set(rte ${PSHAKUX_RTE_DIR})
+	add_library(hakux_rte OBJECT
+		${rte}/src/cache.cpp ${rte}/src/classifier.cpp ${rte}/src/config.cpp ${rte}/src/reference.cpp
+		${rte}/src/reference_bc.cpp ${rte}/src/reference_fsr.cpp ${rte}/src/rte_c.cpp ${rte}/src/scaler.cpp
+		${rte}/src/scheduler.cpp ${rte}/src/shaders.cpp ${rte}/src/vk_backend.cpp ${rte}/src/rte_vk_c.cpp)
+	set_target_properties(hakux_rte PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+	target_include_directories(hakux_rte PRIVATE ${rte}/include ${rte}/src ${ROOT}/external)
+	target_compile_definitions(hakux_rte PRIVATE VK_NO_PROTOTYPES)
+	target_compile_options(hakux_rte PRIVATE -O2 -g1 -ffunction-sections -fdata-sections -fno-omit-frame-pointer)
+	# (the CPU references round as written, as RTE builds them)
+	set_source_files_properties(${rte}/src/reference.cpp ${rte}/src/reference_fsr.cpp PROPERTIES
+		COMPILE_OPTIONS "-ffp-contract=off")
+	target_compile_definitions(hakux_hle PRIVATE HLE_RTE=1)
+	target_include_directories(hakux_hle PRIVATE ${rte}/include)
+	set(PSHAKUX_RTE_OBJECTS $<TARGET_OBJECTS:hakux_rte>)
+	set(PSHAKUX_RTE_TARGETS hakux_rte)
+	file(WRITE ${CMAKE_BINARY_DIR}/rte-built.txt "${rte}\n")
+	message(STATUS "OGBox: RTE (${rte}); NC_HLE_RTE=1 turns it on")
+else()
+	file(REMOVE ${CMAKE_BINARY_DIR}/rte-built.txt)
+	message(STATUS "OGBox: no RTE (ps5/tools/fetch-rte.sh found none): texture upscaling by OGBox's own pass only")
+endif()
+
 # ---- the MCPX APU (xemu's, on the core's services), with the console's sound output
 set(NC_APU ${HAKUX_DIR}/native/dev/apu)
 add_library(hakux_apu OBJECT
@@ -262,5 +297,6 @@ target_include_directories(hakux_ps5 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 set(PSHAKUX_HAKUX_OBJECTS
 	$<TARGET_OBJECTS:hakux_glib> $<TARGET_OBJECTS:hakux_slirp> $<TARGET_OBJECTS:hakux_chdr> $<TARGET_OBJECTS:hakux_core>
-	$<TARGET_OBJECTS:hakux_hle> $<TARGET_OBJECTS:hakux_apu> $<TARGET_OBJECTS:hakux_ps5>)
-set(PSHAKUX_HAKUX_TARGETS hakux_glib hakux_slirp hakux_chdr hakux_core hakux_hle hakux_apu hakux_ps5)
+	$<TARGET_OBJECTS:hakux_hle> $<TARGET_OBJECTS:hakux_apu> $<TARGET_OBJECTS:hakux_ps5> ${PSHAKUX_RTE_OBJECTS})
+set(PSHAKUX_HAKUX_TARGETS hakux_glib hakux_slirp hakux_chdr hakux_core hakux_hle hakux_apu hakux_ps5
+	${PSHAKUX_RTE_TARGETS})

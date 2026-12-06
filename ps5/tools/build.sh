@@ -44,13 +44,15 @@ esac
 bash "$ps5/tools/build-deps.sh"
 hakux_tree=$(cd -- "${HAKUX_SRC:-$root/vendor/hakuX}" 2>/dev/null && pwd || echo "$root/vendor/hakuX")
 hakux_dir=$(bash "$ps5/tools/prepare-hakux.sh" "$hakux_tree")
+# RTE (tools/fetch-rte.sh, from ../RTE): compiled in when there; NC_HLE_RTE=1 turns it on (off unless set)
+rte_dir=$(bash "$ps5/tools/fetch-rte.sh")
 cpu=${NC_CPU:-native}
 # The guest's kernel area when the title keeps libc.prx at 0x80000000 (the fallback, 0x80120000):
 # 0.1.4 takes that range back at start-up and sets no hole at run time (ps5/cmake/hakux.cmake).
 hole=${PSHAKUX_WINDOW_HOLE_END:-0x80120000u}
 
 # (Configured again when what it is configured with changes.)
-configure="$ps5|$hakux_tree|$cpu|$hole|$vulkan|$sdk"
+configure="$ps5|$hakux_tree|$cpu|$hole|$vulkan|$sdk|$rte_dir"
 if [[ -f $build/build.ninja && $(cat "$build/configure-flags.txt" 2>/dev/null) != "$configure" ]]; then
     rm -f "$build/CMakeCache.txt" "$build/build.ninja"
 fi
@@ -60,7 +62,7 @@ if [[ ! -f $build/build.ninja ]]; then
     cmake -S "$ps5" -B "$build" -G Ninja -DCMAKE_MAKE_PROGRAM="$ninja" \
         -DCMAKE_TOOLCHAIN_FILE="$sdk/toolchain/prospero.cmake" \
         -DPS5_VULKAN_DIR="$vulkan" -DHAKUX_DIR="$hakux_dir" -DHAKUX_SOURCE_TREE="$hakux_tree" -DNC_CPU="$cpu" \
-        -DPSHAKUX_WINDOW_HOLE_END="$hole" \
+        -DPSHAKUX_WINDOW_HOLE_END="$hole" -DPSHAKUX_RTE_DIR="$rte_dir" \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_VERBOSE_MAKEFILE=OFF > "$build.configure.log" 2>&1 \
         || { cat "$build.configure.log" >&2; exit 1; }
     grep 'OGBox:' "$build.configure.log" | sed 's/^-- /    /' >&2 || true
