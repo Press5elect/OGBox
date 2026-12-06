@@ -12,6 +12,8 @@ restarts the title), so one file can hold several games.
   (`ogbox-boot.previous.log`) into `ogbox-crash.log`, which stays until the next crash, and the game
   list says so once (`ps5_crash.cpp`: `pshakux_crash_previous`). A game's start (autoboot) copies it
   and leaves the notice for the next game list.
+- Settings > Advanced is hidden until **Settings > Interface > Show advanced settings** is on (1.0.4;
+  it shows anyway where one of its settings is changed).
 - **Settings > Advanced > Boot log** is "Only when something goes wrong" by default: the log is
   kept in memory and written after a crash, a failed game, 15 s without a new frame, or the quick
   menu's **Save the Log**. A file with only `[log: this session's log is kept in memory ...]` and a

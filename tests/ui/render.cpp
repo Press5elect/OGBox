@@ -287,12 +287,12 @@ int main(int argc, char **argv)
 	ui::SettingsView set;
 	set.logo = logo;
 	set.title = "Settings";
-	set.nav = { { "Picture and sound", "2x \xC2\xB7 Auto" }, { "XBOX", "English \xC2\xB7 HDTV" },
-		{ "Advanced", "experimental", 0, true }, { "Network and shares", "LAN \xC2\xB7 2 shares", ui::P().ok, false, true },
+	set.nav = { { "Picture", "2x \xC2\xB7 Auto" }, { "Performance and sound", "100% \xC2\xB7 As on the Xbox" },
+		{ "XBOX", "English \xC2\xB7 HDTV" }, { "Network and shares", "LAN \xC2\xB7 2 shares", ui::P().ok, false, true },
 		{ "Game list", "with covers" }, { "Interface", "Dark" }, { "Updates", "0.0.6 \xC2\xB7 the newest" }, { "About", "0.0.6" } };
 	set.navSel = 0;
 	set.focusNav = false;
-	set.pageTitle = "Picture and sound";
+	set.pageTitle = "Picture";
 	set.pageAction = "";
 	{
 		ui::SetRow r;

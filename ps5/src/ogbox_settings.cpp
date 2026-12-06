@@ -169,7 +169,7 @@ std::vector<Option> makeOptions()
 		"Smooths the colour bands in skies, fog and dark gradients, more visible at high internal resolutions; edges "
 		"and detail are kept. Low: the fine steps of 32-bit colour. High: the wider ones of 16-bit colour.",
 		{ { "0", "Off" }, { "low", "Low" }, { "high", "High" } }, "0", true });
-	o.push_back({ "aspect", Section::Graphics, "Aspect ratio", "",
+	o.push_back({ "aspect", Section::Graphics, "Aspect ratio", "The picture's shape on the TV. Auto: as the game draws it.",
 		{ { "auto", "Auto" }, { "4:3", "4:3" }, { "16:9", "16:9" }, { "stretch", "Stretch to the screen" } },
 		"auto", true });
 	/* 0.0.6: Bilinear (Sharp) and FSR1 (AMD's EASU) in place of Snapdragon GSR ("sgsr" reads as FSR1) */
@@ -289,7 +289,7 @@ std::vector<Option> makeOptions()
 		"Darkens corners and creases from the game's depth, drawn under the HUD. Works by itself for games without "
 		"vertex programs; for the others set Near and Far below (the log says which a game is and why none is drawn).",
 		kOnOff, "0", true });
-	o.push_back({ "ao_strength", Section::Graphics, "Ambient occlusion strength", "",
+	o.push_back({ "ao_strength", Section::Graphics, "Ambient occlusion strength", "How dark the corners and creases are made.",
 		{ { "50", "Light" }, { "100", "Normal" }, { "150", "Strong" } }, "100", true });
 	o.push_back({ "ao_radius", Section::Graphics, "Ambient occlusion radius",
 		"How far around each point it looks, as a share of the picture's height.",
@@ -431,7 +431,7 @@ std::vector<Option> makeOptions()
 		{ { "auto", "Automatic" }, { "8", "8 GB (the Xbox's)" }, { "16", "16 GB" }, { "32", "32 GB" },
 			{ "64", "64 GB" }, { "128", "128 GB" } },
 		"auto", false });
-	o.push_back({ "av_pack", Section::Video, "Video cable", "",
+	o.push_back({ "av_pack", Section::Video, "Video cable", "The cable the Xbox thinks it has: it decides which video modes games may use.",
 		{ { "hdtv", "HDTV (component): all modes" }, { "standard", "Standard AV (composite): 480i only" },
 			{ "svideo", "S-Video: 480i only" } },
 		"hdtv", true });
@@ -627,6 +627,13 @@ std::vector<Option> makeOptions()
 			kOnOff, "0", false };
 		still.now = true;
 		o.push_back(still);
+		/* 1.0.4: the Advanced page hidden till asked for (it shows anyway where one of its settings is changed) */
+		Option adv{ "show_advanced", Section::Interface, "Show advanced settings",
+			"The Advanced page: the emulator's own switches, for a game that needs one or a problem report. A page with "
+			"one of them changed shows it anyway.",
+			kOnOff, "0", false };
+		adv.now = true;
+		o.push_back(adv);
 	}
 	// ---- Controller: which DualSense button is each of the Xbox's, the sticks, the deadzones
 	{
@@ -660,14 +667,14 @@ std::vector<Option> makeOptions()
 			p.now = true;
 			o.push_back(p);
 		};
-		add("pad_sticks", "Sticks", "", { { "normal", "Normal" }, { "swapped", "Swapped" } }, "normal");
-		add("pad_invert_ly", "Invert left stick", "", kOnOff, "0");
-		add("pad_invert_ry", "Invert right stick", "", kOnOff, "0");
-		add("pad_dead_l", "Left stick deadzone", "", dead, "0");
-		add("pad_dead_r", "Right stick deadzone", "", dead, "0");
-		add("pad_dead_t", "Trigger deadzone", "", dead, "0");
+		add("pad_sticks", "Sticks", "Swapped: the left stick is the Xbox's right, and the right its left.", { { "normal", "Normal" }, { "swapped", "Swapped" } }, "normal");
+		add("pad_invert_ly", "Invert left stick", "Up is down and down is up.", kOnOff, "0");
+		add("pad_invert_ry", "Invert right stick", "Up is down and down is up.", kOnOff, "0");
+		add("pad_dead_l", "Left stick deadzone", "How far the stick moves before the game sees it: raise it if a game drifts.", dead, "0");
+		add("pad_dead_r", "Right stick deadzone", "How far the stick moves before the game sees it: raise it if a game drifts.", dead, "0");
+		add("pad_dead_t", "Trigger deadzone", "How far a trigger is pressed before the game sees it.", dead, "0");
 		/* 0.0.6: the rumble's strength, as PSWin's game profiles have it (a percent of what the game asks for) */
-		add("pad_rumble", "Rumble strength", "", { { "0", "Off" }, { "10", "10%" }, { "20", "20%" }, { "30", "30%" },
+		add("pad_rumble", "Rumble strength", "How strongly the controller rumbles when a game asks.", { { "0", "Off" }, { "10", "10%" }, { "20", "20%" }, { "30", "30%" },
 			{ "40", "40%" }, { "50", "50%" }, { "60", "60%" }, { "70", "70%" }, { "80", "80%" }, { "90", "90%" }, { "100", "100%" } },
 			"100");
 	}

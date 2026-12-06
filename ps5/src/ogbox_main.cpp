@@ -9902,18 +9902,46 @@ public:
 	// ---- the settings -----------------------------------------------------------------------------
 
 	enum SetPage { SP_PICTURE, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_DATA, SP_HDD, SP_UPDATES, SP_ABOUT,
-		SP_GAME_RESET, SP_CONTROLLER };
+		SP_GAME_RESET, SP_CONTROLLER, SP_PERF };
+
+	/* 1.0.4: Advanced shown when asked for (Interface > Show advanced settings), or when one of its settings is
+	 * changed on this page's layer (so nothing changed is out of sight) */
+	bool advancedShown() const
+	{
+		if (prefs.global("show_advanced") == "1") {
+			return true;
+		}
+		for (const auto &grp : setGroups(SP_ADVANCED)) {
+			for (const std::string &key : grp.second) {
+				const ogbox::Option *o = ogbox::option(key);
+				if (!o || (forGame && !o->perGame)) {
+					continue;
+				}
+				const std::string v = forGame ? prefs.override_(o->key) : prefs.global(o->key);
+				if (forGame ? !v.empty() : (!v.empty() && v != o->def)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
 
 	std::vector<int> setPages() const
 	{
+		std::vector<int> pages;
 		if (forGame) {
+			pages = { SP_PICTURE, SP_PERF, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_GAME_RESET };   // 1.0.4: Insignia
 			if (!library) {
-				return { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_GAME_RESET };   // (Insignia: not in a run)
+				pages.erase(std::find(pages.begin(), pages.end(), SP_NETWORK));   // (Insignia: not in a run)
 			}
-			return { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_GAME_RESET };   // 1.0.4: Insignia
+		} else {
+			/* 0.0.6: the data folder and the Xbox hard disk's place under About, its saves under XBOX */
+			pages = { SP_PICTURE, SP_PERF, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES, SP_ABOUT };
 		}
-		/* 0.0.6: the data folder and the Xbox hard disk's place under About, its saves under XBOX */
-		return { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES, SP_ABOUT };
+		if (!advancedShown()) {
+			pages.erase(std::find(pages.begin(), pages.end(), SP_ADVANCED));
+		}
+		return pages;
 	}
 
 	const char *setPageName(int page) const
@@ -9922,7 +9950,8 @@ public:
 			return "Network";   // 1.0.4: a game's: Xbox Live through Insignia
 		}
 		switch (page) {
-		case SP_PICTURE: return "Picture and Sound";
+		case SP_PICTURE: return "Picture";
+		case SP_PERF: return "Performance and sound";   // 1.0.4
 		case SP_CONTROLLER: return "Controller";
 		case SP_XBOX: return "XBOX";
 		case SP_ADVANCED: return "Advanced";
@@ -9942,8 +9971,9 @@ public:
 	{
 		switch (page) {
 		case SP_PICTURE:
-			return { { "", { "render_scale", "aspect", "upscale", "fsr_sharpness", "fxaa", "ssaa_filter", "framegen", "aniso", "lod_bias", "tex_role", "sharpen", "dither",
+			return { { "", { "render_scale", "aspect", "upscale", "fsr_sharpness", "fxaa", "ssaa_filter", "aniso", "lod_bias", "tex_role", "sharpen", "dither",
 				"deband", "crt", "crop_overscan", "show_fps" } },
+				{ "Display", { "output_refresh", "vrr", "framegen", "framegen_quality" } },   // 1.0.4
 				{ "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour" } },
 				{ "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
 				{ "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_bc", "alpha_aa" } },
@@ -9952,15 +9982,17 @@ public:
 		case SP_XBOX:
 			return { { "", { "language", "av_pack", "screen_format", "hdd_size" } }, { "Video modes", { "480p", "720p", "1080i", "pal60" } },
 				{ "Clock", { "clock_days", "clock_hours" } } };
+		case SP_PERF:   // 1.0.4: what a player tunes most, out of Advanced
+			return { { "", { "speed_limit", "uncapped", "frame_pacing", "fast_drive", "async_shaders", "prebuild_shaders" } },
+				{ "Sound", { "audio_mixing", "audio_hrtf" } } };
 		case SP_ADVANCED: {
 			std::vector<std::pair<std::string, std::vector<std::string>>> g = {
-				{ "", { "frame_pacing", "speed_limit", "uncapped", "fast_drive", "gpu_cores", "async_shaders", "prebuild_shaders", "exact_depth", "log_mode",
-					"fast_writes", "audio_mixing", "audio_resampler", "audio_hrtf", "console_ram", "high_res" } },
+				{ "", { "gpu_cores", "exact_depth", "log_mode", "fast_writes", "audio_resampler", "console_ram", "high_res" } },
 			};
 			std::vector<std::string> other;
 			for (const ogbox::Option &o : ogbox::options()) {
 				bool placed = false;
-				for (int p2 : { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES }) {
+				for (int p2 : { SP_PICTURE, SP_PERF, SP_CONTROLLER, SP_XBOX, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES }) {
 					for (const auto &grp : setGroups(p2)) {
 						placed = placed || std::find(grp.second.begin(), grp.second.end(), o.key) != grp.second.end();
 					}
@@ -9984,13 +10016,14 @@ public:
 			return g;
 		}
 		case SP_NETWORK:
-			return { { "Online play", { "insignia", "network", "dash_insignia", "insignia_dns", "kai_engine", "lan_peers" } } };
+			return { { "Online play", { "insignia", "network", "dash_insignia", "insignia_dns", "kai_engine", "lan_peers" } },
+				{ "Saves", { "save_sync", "save_sync_place" } } };   // 1.0.4 (they were in Advanced's Other)
 		case SP_LIST:
 			return { { "Places", { "list_games", "list_internal", "list_usb", "list_ext", "list_network" } },
 				{ "How it looks", { "home_layout", "list_covers", "list_names", "list_sort", "list_sizes" } } };
 		case SP_INTERFACE:
 			/* 0.0.9: the DualSense in the menus (PSWin's) */
-			return { { "", { "theme", "rain", "quick_menu", "startup_video" } }, { "DualSense", { "menu_vibration", "circle_confirms", "light_bar" } },
+			return { { "", { "theme", "rain", "quick_menu", "startup_video", "show_advanced" } }, { "DualSense", { "menu_vibration", "circle_confirms", "light_bar" } },
 				{ "Accessibility", { "text_size", "high_contrast", "reduce_motion" } } };   // 1.0.4
 		case SP_CONTROLLER:
 			/* 0.0.6: the buttons on the controller's picture, in its order (left column, then right) */
@@ -10104,7 +10137,20 @@ public:
 	}
 
 	/* A value set from the settings, with what follows from it at once. */
+	/* 1.0.4: the page stays the one shown when Advanced comes or goes with a change (setPages) */
 	void setValue(const ogbox::Option &o, const std::string &next)
+	{
+		const std::vector<int> before = setPages();
+		const int page = setNavSel >= 0 && setNavSel < static_cast<int>(before.size()) ? before[static_cast<size_t>(setNavSel)] : -1;
+		setValueNow(o, next);
+		const std::vector<int> after = setPages();
+		if (after != before) {
+			const auto it = std::find(after.begin(), after.end(), page);
+			setNavSel = it != after.end() ? static_cast<int>(it - after.begin()) : std::min(setNavSel, static_cast<int>(after.size()) - 1);
+		}
+	}
+
+	void setValueNow(const ogbox::Option &o, const std::string &next)
 	{
 		const std::string key = o.key;
 		if (key == "pad_rumble") {   // 0.0.6: a short buzz at the new strength, as PSWin gives
@@ -10355,29 +10401,28 @@ public:
 				"when Insignia is off.", nullptr, rows, acts, ui::Icon::Info);
 			return;
 		}
-		/* 1.0.4: Insignia's own steps (insignia.live/connect, as for xemu) */
-		groupRow("Sign up for Insignia", rows, acts);
+		/* 1.0.4: Insignia's own steps (insignia.live/connect, as for xemu), in one row: its popup has the six */
 		const bool dash = dashboardPresent(hdd);
-		actionRow("ins_1", "1. Start at insignia.live/connect", "on a computer or phone", "Choose Xbox Live, and for "
-			"\"Which console or emulator will you use?\" choose Xemu (OGBox connects as it does).", nullptr, rows, acts,
-			ui::Icon::Info);
-		actionRow("ins_2", "2. Get the Setup Assistant", "default.xbe or Insignia-Setup.iso", "Download the latest from "
-			"github.com/insignia-live/setup-assistant-release/releases: Insignia-Setup.iso, or default.xbe in a folder of its "
-			"own. Put it with your games.", nullptr, rows, acts, ui::Icon::Info);
-		actionRow("ins_3", "3. Register this console", "once", "On the Setup Assistant's page, press Xbox Live to turn it "
-			"on. Start it, register the Xbox, and wait for the message that it was registered. Once is "
-			"enough.", nullptr, rows, acts, ui::Icon::Info);
-		actionRow("ins_4", "4. Test the connection", dash ? "the Xbox dashboard" : "needs the Xbox dashboard",
-			"Exit the Setup Assistant. Turn Xbox dashboard on Insignia on (above), open the Xbox dashboard (below), go to "
-			"its Xbox Network Settings and run the Connection Test. OGBox doesn't include the dashboard: copy xboxdash.xbe "
-			"and its folders from your own Xbox's C: drive (dashboard 5960) to " + hdd + "/Partition2.", nullptr, rows, acts,
-			ui::Icon::Info);
-		actionRow("ins_5", "5. Your subscription", "insignia.live/connect, step 6", "Give your email address in step 6 of "
-			"insignia.live/connect to get your subscription address, then make or recover your account in the Xbox "
-			"dashboard's Xbox Live pages.", nullptr, rows, acts, ui::Icon::Info);
-		actionRow("ins_6", "6. Play", "a game at a time", "On the game's page, press Xbox Live to turn it on (or in the game's "
-			"Settings > Network), start it and sign in from its Xbox Live menu. While it is on, the game's mods, patches, "
-			"cheats and trainers stay off.", nullptr, rows, acts, ui::Icon::Info);
+		actionRow("ins_guide", "Sign up for Insignia", "6 steps", "How to register this console with Insignia and get an "
+			"Xbox Live account, step by step: press X to read them.",
+			[this, hdd, dash]() {
+				openPopup("Sign up for Insignia",
+					"1. Start at insignia.live/connect (on a computer or phone). Choose Xbox Live, and for \"Which console "
+					"or emulator will you use?\" choose Xemu (OGBox connects as it does).\n\n"
+					"2. Get the Setup Assistant: the latest from github.com/insignia-live/setup-assistant-release/releases, "
+					"Insignia-Setup.iso, or default.xbe in a folder of its own. Put it with your games.\n\n"
+					"3. Register this console, once: on the Setup Assistant's page press Xbox Live to turn it on, start it, "
+					"register the Xbox and wait for the message that it was registered.\n\n"
+					"4. Test the connection: exit the Setup Assistant, turn Xbox dashboard on Insignia on, open the Xbox "
+					"dashboard (Open the Xbox dashboard, here) and run the Connection Test in its Xbox Network Settings." +
+					std::string(dash ? "" : " OGBox doesn't include the dashboard: copy xboxdash.xbe and its folders from your "
+						"own Xbox's C: drive (dashboard 5960) to " + hdd + "/Partition2.") + "\n\n"
+					"5. Your subscription: give your email address in step 6 of insignia.live/connect to get your "
+					"subscription address, then make or recover your account in the dashboard's Xbox Live pages.\n\n"
+					"6. Play: on a game's page press Xbox Live to turn it on, start the game and sign in from its Xbox Live "
+					"menu. While it is on, its patches, mods, cheats and trainers stay off.",
+					{ "OK" }, [](int) {});
+			}, rows, acts, ui::Icon::Info);
 		if (dash && library) {
 			actionRow("dash_open", "Open the Xbox dashboard", "start", "Your Xbox dashboard from the hard disk's C: drive, with "
 				"no disc: its Xbox Network Settings test the connection, its Xbox Live pages make or recover an account (with "
@@ -10422,6 +10467,18 @@ public:
 					continue;
 				}
 				if (key.compare(0, 3, "ao_") == 0 && pageValue("ao") != "1") {
+					continue;
+				}
+				/* 1.0.4: each of these only where it does something (its own setting first) */
+				const std::string aa = pageValue("fxaa");
+				if ((key == "ssaa_filter" && aa != "ssaa" && aa != "ssaa_smaa") ||
+					(key == "framegen_quality" && pageValue("framegen") != "flow") ||
+					(key == "vrr" && pageValue("output_refresh") != "120") ||
+					((key == "hdr_white" || key == "hdr_highlights") && pageValue("hdr") != "1") ||
+					(key == "tex_upscale_bc" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
+					(key == "kai_engine" && pageValue("network") != "kai") ||
+					(key == "lan_peers" && pageValue("network") != "lan") ||
+					(key == "save_sync_place" && pageValue("save_sync") != "1")) {
 					continue;
 				}
 				if (!any && !grp.first.empty()) {
@@ -10580,6 +10637,7 @@ public:
 		};
 		switch (page) {
 		case SP_PICTURE: return lab("render_scale") + " \xC2\xB7 " + lab("aspect");
+		case SP_PERF: return lab("speed_limit") + " \xC2\xB7 " + lab("audio_mixing");
 		case SP_XBOX: return lab("language") + " \xC2\xB7 " + lab("av_pack");
 		case SP_CONTROLLER: {
 			int changed = 0;
