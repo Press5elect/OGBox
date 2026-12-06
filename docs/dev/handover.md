@@ -31,7 +31,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
-| GG | `55530041 v2` with its title update installed: one patch for the disc and the update (section "Build GG"); core `wg-tu` `c3b1425fa1` | With the update installed, the 60 FPS patch on and **no** `60fps-update` mod (it is gone): the game at 60 and the cave's water light at the no-patch pace; the log's `patch …: [$u\sc3.xbe] the title update's file: N records applied` line. Then the 120fps mod: the same at 120 |
+| GG (ZIP sha256 starts `94b05ed0aff68797`, identity `c20daeaf76400641`) | `55530041 v2` with its title update installed: one patch for the disc and the update (section "Build GG"); core `wg-tu` `c3b1425fa1` | With the update installed, the 60 FPS patch on and **no** `60fps-update` mod (it is gone): the game at 60 and the cave's water light at the no-patch pace; the log's `patch …: [$u\sc3.xbe] the title update's file: N records applied` line. Then the 120fps mod: the same at 120 |
 | GF (ZIP sha256 starts `6e7915e0e75495a1`, identity `2f3b69ee4d611875`) | Animated textures with no frame rate of their own at 30 frames a second (section "Build GG") | **Answered: works** ("everything is working correctly"), with the 120fps mod and `60fps-update` |
 | GE (ZIP sha256 starts `46449a947545993c`) | `55530041 v2`'s title update: mods' `[$u\<xbe>]` sections; `60fps-update` | Answered with GF: works |
 | GD (ZIP sha256 starts `5017a7720d515f0e`, identity `8df47e1a03f778ff`) | GC + Frame generation rate (`7a51e79`, section "Build GD" below); core `80eabc096d` | At 120 Hz with frame generation on, a game at 30 fps: Settings > Picture > Display > Frame generation rate, Up to 60 fps against Up to 120 fps (changes at once in a game): the FPS overlay's shown rate 60 against 120, the log's `framegen: up to 60 fps` and the 10 s `framegen:` line (about 300 made in 10 s at 60, 900 at 120); which looks better while the camera moves. Plus GC's questions |
@@ -82,8 +82,9 @@ FPS patch's F record and the 120fps mod, rebuilt from the GF ZIP's files.
 Checked: the patches PC test (three patches: F, N+F, F+O; the manifest's update lines for the
 first two only); the core's update code in a harness with ASan and UBSan (find once, twice, none,
 counts, groups, mixed lines); the finds were checked once in both XBEs in the earlier session,
-not again (the files were lost). Not checked: the fixes PC tests (need `build-deps.sh`), anything
-on the console.
+not again (the files were lost); every PC test passes. Built on a new container: LLVM 20.1.8,
+radv-crux2 from Mesa `c0c87054f18` (PS5_Vulkan `7f492b4`'s pin + `ps5/patches/mesa-27`). Not
+checked: anything on the console.
 
 ## Build GD: Frame generation rate (OGBox `7a51e79`, core `80eabc096d`)
 
