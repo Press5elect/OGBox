@@ -570,6 +570,8 @@ native core's work tree (oldest first; author: subject):
   d5e4332ed1 Claude: vk: small linear targets scaled with the frame for 4B4E0034 (its blur at 2x and
              above)
   80eabc096d Claude: trainer: header offsets checked in 64 bits
+  c3b1425fa1 Claude: mods: a title update's XBE: found under its own title ID; the patch database's
+             records applied to it
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -24070,6 +24072,247 @@ index 799b076eaaa99ff690840018e43db13a1e595dea..70d28adfe22f936fec601ac202a46382
  /* debug: the guest RAM pages (PA >> 12) of write-tracking faults, sampled
   * (1 in 64), the busiest since the last call, with their counts; cleared
   * (native/hle/dirty.c) */
+diff --git a/native/core/mods.c b/native/core/mods.c
+index b9ef80ce7df2ba0789d4c79a7ea1d77e06677a29..a02b7dfd2fba6f71a385847ce07eefe4c0c71ef4 100644
+--- a/native/core/mods.c
++++ b/native/core/mods.c
+@@ -151,7 +151,7 @@ static void remember(MemPatch **list, unsigned *count, const char *xbe, uint32_t
+  * Xbox Live update the core boots for the disc's XBE) ----
+  * Its patches go over the file as the kernel reads it (the boot's load,
+  * XeLoadSection), as the disc's go over the disc's. */
+-#define MAX_HOST_PATCHES 64
++#define MAX_HOST_PATCHES 512
+ 
+ typedef struct HostPatch {
+     char host[320];
+@@ -167,12 +167,15 @@ static bool is_update(const char *xbe)
+     return xbe[0] == '$' && (xbe[1] == 'u' || xbe[1] == 'U') && (xbe[2] == '\\' || xbe[2] == '/');
+ }
+ 
+-/* The update's file for the disc's title, on the host; false when no update is installed. */
++/* The update's file for the disc's XBE of that name, on the host; false when no update is
++ * installed. The folder is that XBE's own title ID (the one it boots under: 55530041 v2's game,
++ * sc3.xbe, is 55530038, its menu default.xbe 55530041); default.xbe's when the disc has no such
++ * XBE. */
+ static bool update_host(NcDisc *disc, const char *xbe, char *out, size_t n)
+ {
+     HleXbeInfo x;
+     char path[512];
+-    if (!xbe_info(disc, "default.xbe", &x)) {
++    if (!xbe_info(disc, xbe + 3, &x) && !xbe_info(disc, "default.xbe", &x)) {
+         return false;
+     }
+     snprintf(path, sizeof(path), "\\Device\\Harddisk0\\Partition1\\TDATA\\%08x\\$u\\%s", x.title_id, xbe + 3);
+@@ -247,6 +250,166 @@ static void patch_update(NcDisc *disc, const char *xbe, const char *mod, uint32_
+     }
+ }
+ 
++/* ---- an XBE patch of the patch database for a title update's XBE (OGBox's front end: "ufind" and
++ * "ucount" lines, a patch's records for one XBE in a row) ----
++ * The front end applies a patch to the disc's file; its find records (bytes looked for, replaced by
++ * as many) and count records are the same here on the update's file of that name: each find must be
++ * there exactly once (the update's code is not the disc's: a find that is not, or twice, would
++ * write somewhere else), a count as many times, or the patch is left out of the update whole. The
++ * update's file as the patches before it left it, so patches go on one after another as on the
++ * disc. */
++static struct {
++    char host[320];
++    uint8_t *data;   /* the update's file with the patches applied so far */
++    size_t size;
++} g_uf;
++
++static struct {
++    char xbe[128], patch[128];
++    bool active, ok;
++    char why[160];
++    uint8_t *work;   /* g_uf's bytes with this patch's records so far */
++    unsigned nrec;
++    struct {
++        size_t off, len;
++    } span[64];
++    unsigned nspan;
++} g_ug;
++
++static bool uf_load(NcDisc *disc, const char *xbe)
++{
++    char host[320];
++    if (!update_host(disc, xbe, host, sizeof(host))) {
++        return false;
++    }
++    if (g_uf.data && !strcmp(g_uf.host, host)) {
++        return true;
++    }
++    free(g_uf.data);
++    memset(&g_uf, 0, sizeof(g_uf));
++    const int fd = open(host, O_RDONLY | O_CLOEXEC);
++    const off_t size = fd >= 0 ? lseek(fd, 0, SEEK_END) : -1;
++    if (size > 0 && size <= (64 << 20) && (g_uf.data = malloc((size_t)size)) &&
++        pread(fd, g_uf.data, (size_t)size, 0) == (ssize_t)size) {
++        snprintf(g_uf.host, sizeof(g_uf.host), "%s", host);
++        g_uf.size = (size_t)size;
++    } else {
++        free(g_uf.data);
++        g_uf.data = NULL;
++    }
++    if (fd >= 0) {
++        close(fd);
++    }
++    return g_uf.data != NULL;
++}
++
++static size_t count_of(const uint8_t *d, size_t n, const uint8_t *f, size_t fn, size_t *at)
++{
++    size_t c = 0;
++    for (size_t i = 0; fn && i + fn <= n; i++) {
++        if (d[i] == f[0] && !memcmp(d + i, f, fn)) {
++            if (!c) {
++                *at = i;
++            }
++            c++;
++        }
++    }
++    return c;
++}
++
++/* The group so far: its patch goes over the update's file (the host patches the kernel's reads
++ * get) or is left out, said in the log. */
++static void ugroup_end(void)
++{
++    if (!g_ug.active) {
++        return;
++    }
++    if (g_ug.ok && g_ug.work) {
++        unsigned put = 0;
++        for (unsigned i = 0; i < g_ug.nspan && g_nhp < MAX_HOST_PATCHES; i++) {
++            HostPatch *p = &g_hp[g_nhp];
++            if (!(p->bytes = malloc(g_ug.span[i].len))) {
++                break;
++            }
++            snprintf(p->host, sizeof(p->host), "%s", g_uf.host);
++            p->off = g_ug.span[i].off;
++            p->len = (uint32_t)g_ug.span[i].len;
++            memcpy(p->bytes, g_ug.work + g_ug.span[i].off, g_ug.span[i].len);
++            g_nhp++;
++            put++;
++        }
++        if (put == g_ug.nspan) {
++            memcpy(g_uf.data, g_ug.work, g_uf.size);
++            nc_log("hakuX-native-mods", "patch %s: [%s] the title update's file: %u records applied", g_ug.patch,
++                   g_ug.xbe, g_ug.nrec);
++        } else {
++            g_nhp -= put;
++            for (unsigned i = 0; i < put; i++) {
++                free(g_hp[g_nhp + i].bytes);
++            }
++            nc_log("hakuX-native-mods", "patch %s: [%s] the title update's file: too many changes, left out",
++                   g_ug.patch, g_ug.xbe);
++        }
++    } else if (g_ug.why[0]) {
++        nc_log("hakuX-native-mods", "patch %s: [%s] the title update's file: left out: %s", g_ug.patch, g_ug.xbe,
++               g_ug.why);
++    }
++    free(g_ug.work);
++    memset(&g_ug, 0, sizeof(g_ug));
++}
++
++/* A "ufind" (find, replace) or "ucount" (find, count in hex) record of a patch for [$u\<xbe>]. */
++static void urecord(NcDisc *disc, bool count, const char *xbe, const char *patch, const char *a, const char *b)
++{
++    if (!g_ug.active || strcmp(g_ug.xbe, xbe) || strcmp(g_ug.patch, patch)) {
++        ugroup_end();
++        g_ug.active = true;
++        snprintf(g_ug.xbe, sizeof(g_ug.xbe), "%s", xbe);
++        snprintf(g_ug.patch, sizeof(g_ug.patch), "%s", patch);
++        if (!uf_load(disc, xbe)) {
++            return;   /* no update installed (or not readable): nothing to say, nothing to do */
++        }
++        g_ug.ok = (g_ug.work = malloc(g_uf.size)) != NULL;
++        if (g_ug.ok) {
++            memcpy(g_ug.work, g_uf.data, g_uf.size);
++        }
++    }
++    if (!g_ug.ok) {
++        return;
++    }
++    g_ug.nrec++;
++    const size_t fl = strlen(a) / 2;
++    uint8_t *f = malloc(fl ? fl : 1), *r = count ? NULL : malloc(fl ? fl : 1);
++    const char *end = a;
++    const bool parsed = f && (count || r) && fl && hex_bytes(a, f, (unsigned)fl, &end) == fl && !*end &&
++                        (count || (hex_bytes(b, r, (unsigned)fl, &end) == fl && !*end));
++    size_t at = 0;
++    const size_t have = parsed ? count_of(g_ug.work, g_uf.size, f, fl, &at) : 0;
++    if (!parsed) {
++        g_ug.ok = false;
++        snprintf(g_ug.why, sizeof(g_ug.why), "a record it cannot read");
++    } else if (count) {
++        const unsigned long want = strtoul(b, NULL, 16);
++        if (have != want) {
++            g_ug.ok = false;
++            snprintf(g_ug.why, sizeof(g_ug.why), "bytes it counts are there %zu times, not %lu (%.24s...)", have,
++                     want, a);
++        }
++    } else if (have != 1) {
++        g_ug.ok = false;
++        snprintf(g_ug.why, sizeof(g_ug.why), "bytes it looks for are there %zu times, not once (%.24s...)", have, a);
++    } else if (g_ug.nspan == 64) {
++        g_ug.ok = false;
++        snprintf(g_ug.why, sizeof(g_ug.why), "more than 64 finds");
++    } else {
++        memcpy(g_ug.work + at, r, fl);
++        g_ug.span[g_ug.nspan].off = at;
++        g_ug.span[g_ug.nspan++].len = fl;
++    }
++    free(f);
++    free(r);
++}
++
+ /* "0x0011A2B4: 90 90" or "0x0011A2B4: 74 05 -> EB 05"; a mod that is off
+  * (on false) is only remembered, with the disc's bytes */
+ static void patch(NcDisc *disc, const char *xbe, const char *mod, const char *line, bool on)
+@@ -503,10 +666,12 @@ void nc_mods_install(NcDisc *disc)
+         nc_log("hakuX-native-mods", "no manifest at %s", g_manifest);
+         return;
+     }
+-    char line[1024];
++    char *line = NULL;
++    size_t cap = 0;
+     unsigned files = 0, bad = 0, lines = 0;
+     bool sealed = false, have_cheat = false;
+-    while (fgets(line, sizeof(line), fp)) {
++    /* (OGBox: a line may be long, a patch's find records: read whole) */
++    while (getline(&line, &cap, fp) >= 0) {
+         line[strcspn(line, "\r\n")] = 0;
+         char *s = line;
+         const char *kind = field(&s);
+@@ -529,7 +694,15 @@ void nc_mods_install(NcDisc *disc)
+             nc_disc_overlay_seal(disc);
+             sealed = true;
+         }
+-        if (!strcmp(kind, "patch") || !strcmp(kind, "patchoff")) {
++        if (strcmp(kind, "ufind") && strcmp(kind, "ucount")) {
++            ugroup_end();
++        }
++        if (!strcmp(kind, "ufind") || !strcmp(kind, "ucount")) {
++            const char *xbe = field(&s), *name = field(&s), *a = field(&s);
++            if (is_update(xbe)) {
++                urecord(disc, kind[1] == 'c', xbe, name, a, s);
++            }
++        } else if (!strcmp(kind, "patch") || !strcmp(kind, "patchoff")) {
+             const char *xbe = field(&s), *mod = field(&s);
+             patch(disc, xbe, mod, s, kind[5] != 'o');
+         } else if (!strcmp(kind, "cheat")) {
+@@ -545,6 +718,10 @@ void nc_mods_install(NcDisc *disc)
+             }
+         }
+     }
++    ugroup_end();
++    free(g_uf.data);
++    memset(&g_uf, 0, sizeof(g_uf));
++    free(line);
+     fclose(fp);
+     if (!sealed) {
+         nc_disc_overlay_seal(disc);
 diff --git a/native/core/nc.h b/native/core/nc.h
 index 66a36b17f4f361ee05112af36bd7be0f33c0d7f2..e1b2851e47c7cd12bdae4a833a3638c08f471521 100644
 --- a/native/core/nc.h

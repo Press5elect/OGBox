@@ -136,6 +136,34 @@ int main(int argc, char** argv)
 	CHECK(Read(title + "/mods/4D530039.1/trees/mod.txt") == modA && r.fetched == 1);
 	CHECK(Sync(B, title, record, Get, r));   // a release: main's
 	CHECK(Read(title + "/mods/4D530039.1/old/mod.txt") == "name: Main's\n");
+	// 5c (1.0.8): the record has what was fetched ("<sha256> <path>"); a build installed over a file this
+	//   fetched brings its own copy, kept in a developer build (before, main's replaced it at every start
+	//   from then on); the copy this fetched is still updated; a release takes main's
+	CHECK(Read(record).find(" mods/4D530039.1/old/mod.txt\n") != std::string::npos);
+	{ std::ofstream(title + "/mods/4D530039.1/old/mod.txt") << "name: Test build's\n"; }
+	server[B + "game-fixes.txt"] = "# OGBox game fixes 1\n" + Line("mods/4D530039.1/trees/mod.txt", modA2) +
+		Line("mods/4D530039.1/old/mod.txt", "name: Main's\n") + Line("gamedata/patches.db", db);
+	server[B + "mods/4D530039.1/trees/mod.txt"] = modA2;
+	CHECK(Sync(B, title, record, Get, r, true));
+	CHECK(Read(title + "/mods/4D530039.1/old/mod.txt") == "name: Test build's\n");
+	CHECK(Read(title + "/mods/4D530039.1/trees/mod.txt") == modA2 && r.fetched == 1);
+	CHECK(Sync(B, title, record, Get, r));
+	CHECK(Read(title + "/mods/4D530039.1/old/mod.txt") == "name: Main's\n");
+	//   a record from before 1.0.8 (paths alone): a developer build keeps its files; a release fetches
+	//   and writes the checksums
+	{
+		std::string old;
+		for (const std::string& l : {std::string("mods/4D530039.1/trees/mod.txt"), std::string("mods/4D530039.1/old/mod.txt"),
+				std::string("gamedata/patches.db")})
+			old += l + "\n";
+		std::ofstream(record) << old;
+	}
+	{ std::ofstream(title + "/mods/4D530039.1/old/mod.txt") << "name: Test build's\n"; }
+	CHECK(Sync(B, title, record, Get, r, true));
+	CHECK(Read(title + "/mods/4D530039.1/old/mod.txt") == "name: Test build's\n" && r.fetched == 0);
+	CHECK(Sync(B, title, record, Get, r));
+	CHECK(Read(title + "/mods/4D530039.1/old/mod.txt") == "name: Main's\n");
+	CHECK(Read(record).find(" mods/4D530039.1/old/mod.txt\n") != std::string::npos);
 
 	// 6 (1.0.3): the cheats, at the user's asking: the index's files fetched into the trainers folder
 	//   by their URL-encoded names, each checked; a file already there kept as it is

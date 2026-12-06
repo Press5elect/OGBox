@@ -47,6 +47,19 @@ The disc's `xboot.ini` with its first line that starts with `UseDemandPaging` (a
 any case) replaced by the new line, its line ending kept; the rest of the file as the disc has it.
 Up to four edit lines a mod.
 
+## A title update's XBE
+
+Some games boot an Xbox Live update installed on the hard disk (`E:\TDATA\<title ID>\$u\<name>`,
+the title ID that XBE's own) in place of the disc's XBE of that name. A mod's lines for it go in a
+section `[$u\<name>]` (`[$u\sc3.xbe]`), at the update's addresses (its code is not the disc's);
+without the update installed they change nothing. The release check reads the disc only, so check
+these lines against the update's file by hand.
+
+The patch database's patches (60 FPS, widescreen) reach the update by themselves (1.0.8): the
+core looks for each of a patch's find records in the update's file of the name it changed on the
+disc, and applies the patch there when every one is there exactly once (a patch that writes at
+an offset doesn't). A mod is needed for an update only for what is not such a patch.
+
 ## The release check (OGBox 0.0.2)
 
 A title ID and version can stand for more than one release of a game (a USA and a European
@@ -84,5 +97,6 @@ disc). OGBox checks what it can against the disc before a mod or a cheat can be 
   frame time's floor half a 60 Hz vblank, its movies' ms a vblank halved, held-button repeat, rumble and a HUD
   pulse counted in time instead of frames (Press5elect).
 - `55530041.2/120fps`: Splinter Cell Chaos Theory (v2), 120 fps for a 120 Hz screen: the 60 FPS patch's
-  changes with the main loop's 1/60 s minimum frame made 1/120 and a view's 0.015 s minimum 1/128
-  (Press5elect).
+  changes with the main loop's 1/60 s minimum frame made 1/120 and a view's 0.015 s minimum 1/128,
+  and animated textures without a frame rate of their own held to 30 frames a second; for the
+  disc's `sc3.xbe` and the Xbox Live update's (Press5elect).

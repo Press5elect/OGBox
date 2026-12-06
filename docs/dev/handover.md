@@ -16,7 +16,8 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | Build GD (`7a51e79`): GC + Frame generation rate. Build GC (`cc2dca0`): the audit's fixes, Insignia closed, wording, settings compacted, Crux2's views (merged from `ui-views`, `9027cc1`); all on `4db47fc` (FZ's docs) on `a11c4a9` (ps5.patch from `wg-defrag-ft`, pushed). Nothing since `a11c4a9` pushed |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | Build GG (this commit, local): the patch database's sc3.xbe patches reach the title update's XBE; `60fps-update` removed; GF's texture fix rebuilt from the GF ZIP. On `0cec748` (1.0.7's notes, pushed). GE and GF's local commits were lost with a container; their content is in GG |
+| `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `ps5/patches/hakux/ps5.patch` is made from it now (merged to main after GI was confirmed). `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. Rebuilt from memory after the container loss (GE/GF's `1c6cee9fe0` gone) |
 | `/home/user/hx-wt/pcbis` | `wg-defrag` (local) | `d1dc9ce009` (the defrag blit fix) on `wg-hotblock` (`4b34329ba4`, build FX) on `4dbb4dab98` (FT's core) |
 | `/home/user/hx-wt/defrag` | `wg-sharp` (local) on `wg-defrag-ft` (pushed) | `80eabc096d` (the trainer header checks in 64 bits, build GC) on `d5e4332ed1`: build FZ, on `5307ea8374` (the same fix) on `4dbb4dab98` (FT's core), without the hot-block change FX showed no benefit from: build FY, and what `ps5/patches/hakux/ps5.patch` is made from now (13 commits since `tiers9`) |
 | `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR; `6d1b29a957`: build FS; `4dbb4dab98`: build FT |
@@ -30,6 +31,13 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GI (ZIP sha256 starts `9a0cfcbb5126a469`, identity `bffa4c180e500d9d`) | GH + the game-fixes download keeps a test build's own files (section "Build GI") | GG's question, again: the log must have no `fixes: updated gamedata/patches.db` line, and `the title update's file: 4 records applied` |
+|  | **Answered: works** (log `bffa4c180e500d9d`): `fixes: gamedata/patches.db: the build's own kept`, `the title update's file: 4 records applied` at every start; the owner: it works. Pushed and merged to main |
+| GH (ZIP sha256 starts `e9a0b46e60d956a9`, identity `46829dd0bf3f0a09`) | GG with the 60 FPS patch's two sc3.xbe finds shortened so they are in the update too; replaces GG, which would leave the patch out of the update | GG's question |
+|  | **Answered: the 60 FPS patch didn't work on the update** (log `46829dd0bf3f0a09`): the console's game-fixes download replaced GH's `patches.db` with main's (`fixes: updated gamedata/patches.db`), whose finds hold the moved bytes: `left out: bytes it looks for are there 0 times`. The 120fps mod worked (its file kept) |
+| GG (ZIP sha256 starts `94b05ed0aff68797`, identity `c20daeaf76400641`, not to be tested) | `55530041 v2` with its title update installed: one patch for the disc and the update (section "Build GG"); core `wg-tu` `c3b1425fa1` | With the update installed, the 60 FPS patch on and **no** `60fps-update` mod (it is gone): the game at 60 and the cave's water light at the no-patch pace; the log's `patch …: [$u\sc3.xbe] the title update's file: N records applied` line. Then the 120fps mod: the same at 120 |
+| GF (ZIP sha256 starts `6e7915e0e75495a1`, identity `2f3b69ee4d611875`) | Animated textures with no frame rate of their own at 30 frames a second (section "Build GG") | **Answered: works** ("everything is working correctly"), with the 120fps mod and `60fps-update` |
+| GE (ZIP sha256 starts `46449a947545993c`) | `55530041 v2`'s title update: mods' `[$u\<xbe>]` sections; `60fps-update` | Answered with GF: works |
 | GD (ZIP sha256 starts `5017a7720d515f0e`, identity `8df47e1a03f778ff`) | GC + Frame generation rate (`7a51e79`, section "Build GD" below); core `80eabc096d` | At 120 Hz with frame generation on, a game at 30 fps: Settings > Picture > Display > Frame generation rate, Up to 60 fps against Up to 120 fps (changes at once in a game): the FPS overlay's shown rate 60 against 120, the log's `framegen: up to 60 fps` and the 10 s `framegen:` line (about 300 made in 10 s at 60, 900 at 120); which looks better while the camera moves. Plus GC's questions |
 | GC (ZIP sha256 starts `e5eaa7aaa5e2295b`, identity `d0295d2694d17333`) | The audit, all of it (section "Build GC" below); core `80eabc096d`; replaces GB, which was not tested | Insignia on for a game: no quick menu, OPTIONS held 1.5 s back to the list, Play (no Continue/Load State), log's `Online mode` lines; Insignia off: everything as before. The new views (touch pad cycles them), the Settings pages (Performance and sound; Advanced only with Interface > Show advanced settings), and games as usual |
 | GB (ZIP sha256 starts `4cb316aa7025f3a1`, identity `ced51ebacbd5186c`) | GA + the game page's Xbox Live button (`953bdae`); replaces GA, which was not tested | GA's questions, with Insignia turned on and off from the game page's Xbox Live: Off / On; the buttons on two rows read right |
@@ -60,6 +68,38 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GI: a test build's own game-fix files kept (OGBox, core `c3b1425fa1`)
+
+GH's log: the patch the core was given was main's, not GH's. `ogbox_fixes_fetch.cpp` kept a
+developer build's file only if the console had never fetched it; this console fetched
+`patches.db` under 1.0.7, so every test build's database was replaced by main's at its start.
+Now the record keeps each fetched file's SHA-256, and a developer build replaces a file only if
+it is the copy fetched last (a path-only line from before: kept). PC: the fixes test's new case
+5c fails on the old code and passes; every PC test passes.
+
+## Build GG: one patch for a disc's XBE and its title update (core `c3b1425fa1`)
+
+The owner, after GF worked: `60fps-update` shouldn't be called 60 fps (with the 120fps mod on it
+runs at 120); can it be merged, and will other games' updates need more mods? Now the front end
+(`ogbox_patches.c`) writes, after its `file` lines, a `ufind`/`ucount` line for each F and N record
+of every applied patch that changes an `.xbe` (a patch with any other record, O, is left out). The
+core (`mods.c`) groups them per patch and applies a patch to the update's file of that name only if
+every find is there exactly once (a count exactly as written), all or nothing, logged either way.
+The update's XBE is looked up under its own title ID (sc3.xbe: 55530038, version 402). So the 60
+FPS patch covers the update and `60fps-update` is deleted; a mod by offsets still needs its own
+`[$u\<xbe>]` section (the 120fps mod has one). GF's fix (UTexture's Tick, MaxFrameRate 0 written
+as 35.0: frames at 30 a second at 30, 60 and 120 fps; disc 0x17901F, update 0x179AE6) is in the 60
+FPS patch's F record and the 120fps mod, rebuilt from the GF ZIP's files.
+
+Checked: the patches PC test (three patches: F, N+F, F+O; the manifest's update lines for the
+first two only); the core's update code in a harness with ASan and UBSan (find once, twice, none,
+counts, groups, mixed lines); against the owner's two sc3.xbe files (re-uploaded after GG): two of the
+four finds were **not** in the update (an address and a call offset moved), so GG's patch is
+left out there; they end before those bytes now (build GH), all four once in both, the disc's
+result unchanged, the update's bytes those of the 120fps mod's update lines; every PC test passes. Built on a new container: LLVM 20.1.8,
+radv-crux2 from Mesa `c0c87054f18` (PS5_Vulkan `7f492b4`'s pin + `ps5/patches/mesa-27`). Not
+checked: anything on the console.
 
 ## Build GD: Frame generation rate (OGBox `7a51e79`, core `80eabc096d`)
 

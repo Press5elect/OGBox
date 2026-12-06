@@ -324,13 +324,19 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 		}
 	}
 
+	/* The record: each file this fetched, "<sha256> <path>" (1.0.8; a line of the path alone, from
+	 * before, has no checksum): what was fetched, so a developer build can tell its own file from it */
 	std::string recorded;
-	std::set<std::string> fetchedBefore;
+	std::map<std::string, std::string> fetchedBefore;
 	if (ReadAll(record, recorded, kMostList))
 		for (const std::string& l : Lines(recorded))
-			if (SafePath(l))
-				fetchedBefore.insert(l);
-	std::set<std::string> fetchedNow = fetchedBefore;
+		{
+			const bool withSha = l.size() > 65 && l[64] == ' ' && IsHex64(l.substr(0, 64));
+			const std::string path = withSha ? l.substr(65) : l;
+			if (SafePath(path))
+				fetchedBefore[path] = withSha ? l.substr(0, 64) : std::string();
+		}
+	std::map<std::string, std::string> fetchedNow = fetchedBefore;
 
 	for (const Entry& e : entries)
 	{
@@ -339,7 +345,13 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 		const bool had = ReadAll(place, have, kMostBytes);
 		if (had && have.size() == e.bytes && PS5Update::Sha256Hex(have.data(), have.size()) == e.sha)
 			continue;
-		if (had && keepShipped && !fetchedBefore.count(e.path))
+		/* A developer build keeps a file of its own: one this never fetched, or one that is not the
+		 * copy this fetched last (a build installed over it; 1.0.8: before, a file fetched once was
+		 * replaced by main's for good, so a test build's patch database never ran) */
+		const auto before = fetchedBefore.find(e.path);
+		if (had && keepShipped &&
+			(before == fetchedBefore.end() || before->second.empty() ||
+				before->second != PS5Update::Sha256Hex(have.data(), have.size())))
 		{
 			fixes_log("fixes: %s: the build's own kept (a developer build)", e.path.c_str());
 			continue;
@@ -360,7 +372,7 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 			continue;
 		}
 		report.fetched++;
-		fetchedNow.insert(e.path);
+		fetchedNow[e.path] = e.sha;
 		fixes_log("fixes: %s %s", had ? "updated" : "added", e.path.c_str());
 
 		/* the notice: a mod by its game and name; a patch database by the patches that changed */
@@ -385,7 +397,7 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 	}
 
 	/* a mod file this fetched before and the list no longer has: its fix was withdrawn */
-	for (const std::string& path : fetchedBefore)
+	for (const auto& [path, sha] : fetchedBefore)
 	{
 		if (listed.count(path) || path.compare(0, 5, "mods/") != 0)
 			continue;
@@ -403,8 +415,8 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 	if (fetchedNow != fetchedBefore)
 	{
 		std::string text;
-		for (const std::string& p : fetchedNow)
-			text += p + "\n";
+		for (const auto& [p, sha] : fetchedNow)
+			text += (sha.empty() ? p : sha + " " + p) + "\n";
 		if (!WriteOver(record, text.data(), text.size()))
 			fixes_log("fixes: the record %s cannot be written", record.c_str());
 	}
