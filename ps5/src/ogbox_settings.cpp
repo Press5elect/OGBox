@@ -201,6 +201,14 @@ std::vector<Option> makeOptions()
 		"resolution. Nothing is made for a game that already draws a frame every refresh.",
 		{ { "off", "Off" }, { "own", "Crux2 (own motion search)" }, { "flow", "FSR 3 optical flow" },
 			{ "neural", "MihawkGen (neural network)" }, { "blend", "MihawkGen (blend)" } }, "off", true });
+	/* 1.0.4: frame generation's rate: at 120 Hz, up to 120 frames a second (a game at 30 has three made between
+	 * two of its frames) or up to 60 (one made, each frame shown for two refreshes) */
+	o.push_back({ "framegen_rate", Section::Graphics, "Frame generation rate",
+		"Up to 120 fps: at a Display refresh rate of 120 Hz, a game at 30 fps gets three made frames between two of "
+		"its own, a game at 60 fps one. Up to 60 fps: a game at 30 fps gets one made frame and is shown at 60 fps, "
+		"a game at 60 fps gets none; fewer made frames, so less work and fewer flaws on moving edges. At 60 Hz the "
+		"two are the same.",
+		{ { "120", "Up to 120 fps" }, { "60", "Up to 60 fps" } }, "120", true });
 	o.push_back({ "framegen_quality", Section::Graphics, "Optical flow quality",
 		"For FSR 3 optical flow: the picture the motion is found on (at most 540, 720 or 1080 lines).",
 		{ { "0", "Performance" }, { "1", "Balanced" }, { "2", "Best" } }, "1", true });

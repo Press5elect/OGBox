@@ -1052,6 +1052,8 @@ public:
 	ogbox::FrameGen frameGen;
 	ogbox::FgMethod fgWanted{ ogbox::FgMethod::Off };
 	uint32_t fgQuality{ 1 };
+	uint32_t fgHold{ 1 };          // 1.0.4: refreshes each picture stays (2: up to 60 fps on a 120 Hz screen)
+	bool display120{ false };      // 1.0.4: the display was asked for its 120 Hz mode at the start
 	PS5FrameGen::Pacer fgPacer;
 	bool fgFailed{ false };      // it could not be made (or failed): the frames go straight to the picture
 	bool fgFresh{ false };       // a new game frame was taken this refresh
@@ -2580,6 +2582,8 @@ public:
 		readPictureSettings();
 		fgWanted = ogbox::fgMethodFromSetting(prefs.value("framegen"));
 		fgQuality = static_cast<uint32_t>(std::max(0, std::min(2, prefs.number("framegen_quality"))));
+		display120 = prefs.value("output_refresh") == "120";
+		fgHold = prefs.value("framegen_rate") == "60" ? 2u : 1u;
 		loadPadMap();
 		static std::vector<std::string> fromSettings;
 		fromSettings = prefs.coreArgs();
@@ -4330,6 +4334,11 @@ public:
 	/* 0.0.7: the quick menu changes the method or the quality of a running game's frame generation at once */
 	void refreshFrameGen(const std::string &key)
 	{
+		if (key == "framegen_rate") {
+			fgHold = prefs.value("framegen_rate") == "60" ? 2u : 1u;   // the pacer reads it at the next refresh
+			pshakux_log("framegen: up to %s fps", fgHold > 1 ? "60" : "120");
+			return;
+		}
 		if (key != "framegen" && key != "framegen_quality") {
 			return;
 		}
@@ -4352,11 +4361,16 @@ public:
 		}
 		fgPacer.Vsync(fgFresh);
 		float t = 1.0f;
+		/* 1.0.4: up to 60 fps on a 120 Hz screen (Frame generation rate): each picture stays two refreshes (the
+		 * measured refresh, once there is one, has the last word: a TV that kept 60 Hz holds nothing) */
+		const uint32_t hold = (fgHold > 1 && display120 && (passRefresh <= 0 || passRefresh < 12.5)) ? fgHold : 1u;
 		if (fgPacer.Makes(1)) {
-			t = fgPacer.Time(0, 1);
+			t = hold > 1 ? fgPacer.TimeHeld(hold) : fgPacer.Time(0, 1);
 		}
 		const bool made = t < 1.0f && frameGen.havePair();
-		if (fgFresh || made || fgMade) {
+		/* the same made picture as the refresh before: it stays on the screen, nothing is made again */
+		const bool again = made && fgMade && !fgFresh && t == fgTime;
+		if (!again && (fgFresh || made || fgMade)) {
 			fgShow = true;
 			fgTime = made ? t : 1.0f;
 		}
@@ -10140,7 +10154,7 @@ public:
 		case SP_PICTURE:
 			return { { "", { "render_scale", "aspect", "upscale", "fsr_sharpness", "fxaa", "ssaa_filter", "aniso", "lod_bias", "tex_role", "sharpen", "dither",
 				"deband", "crt", "crop_overscan", "show_fps" } },
-				{ "Display", { "output_refresh", "vrr", "framegen", "framegen_quality" } },   // 1.0.4
+				{ "Display", { "output_refresh", "vrr", "framegen", "framegen_rate", "framegen_quality" } },   // 1.0.4
 				{ "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour" } },
 				{ "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
 				{ "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_bc", "alpha_aa" } },
@@ -10254,7 +10268,7 @@ public:
 	static bool liveKey(const std::string &k)
 	{
 		static const char *const keys[] = { "aspect", "crop_overscan", "fxaa", "upscale", "fsr_sharpness", "show_fps", "framegen",
-			"framegen_quality", "deband", "ssaa_filter", "crt", "pic_brightness", "pic_contrast", "pic_colour" };
+			"framegen_quality", "framegen_rate", "deband", "ssaa_filter", "crt", "pic_brightness", "pic_contrast", "pic_colour" };
 		for (const char *x : keys) {
 			if (k == x) {
 				return true;
@@ -10640,6 +10654,7 @@ public:
 				const std::string aa = pageValue("fxaa");
 				if ((key == "ssaa_filter" && aa != "ssaa" && aa != "ssaa_smaa") ||
 					(key == "framegen_quality" && pageValue("framegen") != "flow") ||
+					(key == "framegen_rate" && (pageValue("framegen") == "off" || pageValue("framegen").empty())) ||
 					(key == "vrr" && pageValue("output_refresh") != "120") ||
 					((key == "hdr_white" || key == "hdr_highlights") && pageValue("hdr") != "1") ||
 					(key == "tex_upscale_bc" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
