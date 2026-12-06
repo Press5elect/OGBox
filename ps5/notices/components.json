@@ -105,7 +105,7 @@
     "eboot.bin"
    ],
    "source": {
-    "url": "RTE's repository (Press5elect): not published yet; a release with RTE in it needs RTE's source published first",
+    "url": "https://github.com/Press5elect/RTE",
     "revision": "@rte"
    }
   },
