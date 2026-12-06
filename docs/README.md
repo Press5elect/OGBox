@@ -8,7 +8,7 @@ else is indexed here.
 | Document | What it holds |
 | --- | --- |
 | [`../README.md`](../README.md) | What OGBox is, getting started, the controller, settings, mods and patches, saves, building it, credits and the licence |
-| [`insignia.md`](insignia.md) | Xbox Live through Insignia: Online mode, registering the console, the account, signing in |
+| [`insignia.md`](insignia.md) | Xbox Live through Insignia: per game, no cheating online, signing up |
 | [`texture-packs.md`](texture-packs.md) | Dumping a game's textures and replacing them with HD ones |
 | [`releases/README.md`](releases/README.md) | Every release's notes, and the [changelog](releases/CHANGELOG.md) |
 | [`../ps5/mods/README.md`](../ps5/mods/README.md) | Writing mods, game fixes and cheats |

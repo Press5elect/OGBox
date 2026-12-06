@@ -1246,6 +1246,7 @@ public:
 	std::string ledText;
 	// ---- 0.1.53: the in-game quick menu, the game page, the hard disk manager ----
 	std::string runKey;                       // the running game's title ID and version
+	bool runOnline{ false };                  // 1.0.4: this run on Xbox Live through Insignia (Settings::online)
 	int pictureBuffer{ -1 };                  // the staging buffer the shown picture came in
 	struct Quick {
 		bool open{ false };
@@ -1313,6 +1314,8 @@ public:
 		int stateSel{ 0 };
 		double since{ 0.0 };
 		int readTries{ 0 };                   // 0.0.3: its details read again after a failed read
+		bool insignia{ false };               // 1.0.4: the game on Xbox Live (Insignia): no Game Patches
+		std::string insigniaKey{ "-" };       // the key that was read for (read again when it changes)
 	} gp;
 	struct Hdd {
 		std::vector<ogbox::HddTitle> titles;
@@ -2482,6 +2485,17 @@ public:
 		}
 		prefs.load(key);
 		runKey = key;   // 0.1.53: the quick menu's states and settings
+		runOnline = prefs.online();
+		/* 1.0.4: with Insignia, only a state saved with Insignia on loads: one saved without it can hold the
+		 * game patched, modded or cheated (insigniaState) */
+		for (std::string &option : boot.options) {
+			if (runOnline && option.rfind("loadstate=", 0) == 0 && !insigniaState(option.substr(10))) {
+				pshakux_log("ogbox: Xbox Live (Insignia): the state %s was saved without Insignia: the game starts afresh",
+					option.c_str() + 10);
+				option.clear();
+				showToast("Xbox Live (Insignia) is on: the state wasn't loaded, as it was saved without Insignia.");
+			}
+		}
 		/* 0.0.1: the GPU's threads on cores of their own (on by default), before the core starts them */
 		pshakux_priority_gpu_pin(prefs.on("gpu_cores") ? 1 : 0);
 		themeCode = prefs.global("theme") == "code";   // 0.1.52: the in-game panels too
@@ -2540,7 +2554,7 @@ public:
 		static std::vector<std::string> fromTrainer;
 		fromTrainer.clear();
 		if (!key.empty() && prefs.online()) {
-			pshakux_log("ogbox: Online mode: no trainer, patches, mods or cheats; the Xbox's speed");   // FQ
+			pshakux_log("ogbox: Xbox Live (Insignia): no trainer, patches, mods or cheats; the Xbox's speed");   // FQ, 1.0.4
 		} else if (!key.empty()) {
 			char rel[384] = "", bits[128] = "", path[1024] = "";
 			if (ogbox_trainers_chosen(key.c_str(), rel, sizeof(rel), bits, sizeof(bits))) {
@@ -5301,6 +5315,52 @@ public:
 		endUiScreen();
 	}
 
+	/* 1.0.4: Xbox Live through Insignia for a game: the run's (it started so), or its settings' now. With it
+	 * the game's Patches and Mods screen stays shut: the core leaves every patch, mod, cheat and trainer
+	 * out (the game fixes kept), and the choices made there stay as they were for when it is off. */
+	bool insigniaOn(const std::string &key)
+	{
+		if (key.empty()) {
+			return false;
+		}
+		if (!library && key == runKey && runOnline) {
+			return true;
+		}
+		if (prefs.game() == key) {
+			return prefs.online();
+		}
+		ogbox::Settings s;
+		s.load(key);
+		return s.online();
+	}
+
+	void insigniaRefusal()
+	{
+		pshakux_log("ogbox: Xbox Live (Insignia) is on: the game's patches and mods not opened");
+		openPopup("Xbox Live (Insignia) is on", "Patches, mods, cheats and trainers are off while this game plays on Xbox "
+			"Live through Insignia: nobody plays online with an advantage. To use them, turn Xbox Live: Insignia off in "
+			"the game's Settings > Network. They come back as you left them.", { "OK" }, [](int) {});
+	}
+
+	/* 1.0.4: a state saved with Insignia on (a file beside it says so): only these load with Insignia */
+	static std::string insigniaMark(const std::string &state) { return state + ".insignia"; }
+	static bool insigniaState(const std::string &state)
+	{
+		struct stat st {};
+		return stat(insigniaMark(state).c_str(), &st) == 0;
+	}
+	static void markInsigniaState(const std::string &state, bool online)
+	{
+		if (!online) {
+			std::remove(insigniaMark(state).c_str());
+			return;
+		}
+		if (FILE *f = std::fopen(insigniaMark(state).c_str(), "w")) {
+			std::fputs("saved with Xbox Live (Insignia) on: no patch, mod, cheat or trainer\n", f);
+			std::fclose(f);
+		}
+	}
+
 	void openMods(const std::string &key, const std::string &title, const std::string &image = std::string())
 	{
 		modsKey = key;
@@ -6837,7 +6897,8 @@ public:
 		auto result = qm.result;
 		auto why = qm.why;
 		const std::string path = qm.applyPath, tmp = path + ".part";
-		std::thread([result, why, tmp, path]() {
+		const bool online = runOnline;
+		std::thread([result, why, tmp, path, online]() {
 			char err[256] = "";
 			bool ok = pshx_core_save_state(tmp.c_str(), err, sizeof(err));
 			if (ok && std::rename(tmp.c_str(), path.c_str()) != 0) {
@@ -6847,6 +6908,8 @@ public:
 			if (!ok) {
 				std::remove(tmp.c_str());
 				*why = err;
+			} else {
+				markInsigniaState(path, online);   // 1.0.4
 			}
 			result->store(ok ? 1 : 2);
 		}).detach();
@@ -6927,7 +6990,8 @@ public:
 		const std::string path = st.path, thumbPath = st.thumb;
 		const std::vector<uint8_t> thumb = qm.thumb;
 		const uint32_t tw = qm.thumbW, th = qm.thumbH;
-		std::thread([result, why, tmp, path, thumbPath, thumb, tw, th]() {
+		const bool online = runOnline;
+		std::thread([result, why, tmp, path, thumbPath, thumb, tw, th, online]() {
 			char err[256] = "";
 			bool ok = pshx_core_save_state(tmp.c_str(), err, sizeof(err));
 			if (ok && std::rename(tmp.c_str(), path.c_str()) != 0) {
@@ -6935,6 +6999,7 @@ public:
 				ok = false;
 			}
 			if (ok) {
+				markInsigniaState(path, online);   // 1.0.4: with Insignia on or not
 				/* the picture of this state, or none (a state before's picture must not stay beside it) */
 				if (thumb.empty() || !writeBmp(thumbPath, thumb.data(), tw, th, tw * 4)) {
 					std::remove(thumbPath.c_str());
@@ -6950,6 +7015,12 @@ public:
 	/* The title started again with the state (hakuX loads a state as the game boots). */
 	void quickLoad(const std::string &statePath, bool applying = false)
 	{
+		if (!applying && insigniaOn(runKey) && !insigniaState(statePath)) {
+			qm.busy.clear();
+			openPopup("Xbox Live (Insignia) is on", "This state was saved without Insignia, and could hold the game patched, "
+				"modded or cheated: with Insignia on, only states saved with it on load.", { "OK" }, [](int) {});
+			return;
+		}
 		leaveAfterWrites(applying ? "applying the settings" : "loading the state", [this, statePath]() { quickLoadNow(statePath); },
 			applying ? "Applying Settings" : "");
 	}
@@ -7807,7 +7878,9 @@ public:
 			}
 			break;
 		case QR_MODS:
-			if (!runKey.empty()) {
+			if (!runKey.empty() && insigniaOn(runKey)) {
+				insigniaRefusal();   // 1.0.4
+			} else if (!runKey.empty()) {
 				openMods(runKey, ogbox::shortName(baseName(boot.image)));   // (not the disc: the game reads it)
 				qm.sub = Quick::Sub::Mods;
 			}
@@ -8019,6 +8092,7 @@ public:
 			gp.open = true;
 			gp.since = now_seconds();
 			gp.savesKnown.clear();   // (saves brought in or deleted there: "Saves" or "Import Saves" looked at again)
+			gp.insigniaKey = "-";    // 1.0.4: (its settings may have changed Insignia)
 			refreshDetailCounts();   // (and its own settings and patches on: Crux2 37502c4's "looks up again")
 		}
 	}
@@ -9715,14 +9789,17 @@ public:
 	std::vector<int> setPages() const
 	{
 		if (forGame) {
-			return { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_GAME_RESET };
+			return { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_GAME_RESET };   // 1.0.4: Insignia
 		}
 		/* 0.0.6: the data folder and the Xbox hard disk's place under About, its saves under XBOX */
 		return { SP_PICTURE, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES, SP_ABOUT };
 	}
 
-	static const char *setPageName(int page)
+	const char *setPageName(int page) const
 	{
+		if (forGame && page == SP_NETWORK) {
+			return "Network";   // 1.0.4: a game's: Xbox Live through Insignia
+		}
 		switch (page) {
 		case SP_PICTURE: return "Picture and Sound";
 		case SP_CONTROLLER: return "Controller";
@@ -9786,7 +9863,7 @@ public:
 			return g;
 		}
 		case SP_NETWORK:
-			return { { "Online play", { "network", "online_mode", "insignia_dns", "kai_engine", "lan_peers" } } };
+			return { { "Online play", { "insignia", "network", "dash_insignia", "insignia_dns", "kai_engine", "lan_peers" } } };
 		case SP_LIST:
 			return { { "Places", { "list_games", "list_internal", "list_usb", "list_ext", "list_network" } },
 				{ "How it looks", { "home_layout", "list_covers", "list_names", "list_sort", "list_sizes" } } };
@@ -10144,34 +10221,46 @@ public:
 		};
 	}
 
-	/* FQ: Settings > Network and shares: Online mode's warning, the Xbox dashboard (Xbox Live's account
-	 * pages) and the steps to sign up for Insignia. OGBox includes no Xbox file: the dashboard is the
-	 * player's own, copied from their Xbox to the hard disk's C: drive. */
+	/* FQ: Settings > Network and shares: the Xbox dashboard (Xbox Live's account pages) and the steps to
+	 * sign up for Insignia. OGBox includes no Xbox file: the dashboard is the player's own, copied from
+	 * their Xbox to the hard disk's C: drive. 1.0.4: Insignia is a game's choice (Online mode gone): a
+	 * game's page says what it turns off. */
 	void insigniaRows(const std::string &hdd, std::vector<ui::SetRow> &rows, std::vector<RowAct> &acts)
 	{
 		if (forGame) {
+			actionRow("ins_game", "With Insignia on", "no mods or cheats", "Insignia bans players whose games run with "
+				"frame-rate patches, mods, cheats, trainers or a faster speed, and OGBox keeps them all off for a game on "
+				"Insignia: the game's Patches and Mods don't open. Your choices there stay as they were and come back "
+				"when Insignia is off.", nullptr, rows, acts, ui::Icon::Info);
 			return;
 		}
-		const bool insignia = prefs.global("network") == "insignia";
-		if (insignia && !prefs.online()) {
-			actionRow("online_warn", "Online mode is off", "risk of a ban", "With Insignia, turn Online mode on (or set it to "
-				"With Insignia): Insignia bans players whose games run with frame-rate patches, mods, cheats, trainers or a "
-				"faster speed.", nullptr, rows, acts, ui::Icon::Info);
-		}
+		/* 1.0.4: Insignia's own steps (insignia.live/connect, as for xemu) */
 		groupRow("Sign up for Insignia", rows, acts);
 		const bool dash = dashboardPresent(hdd);
-		actionRow("ins_1", "1. Register the console", "once", "Get the Insignia Setup Assistant disc image from insignia.live "
-			"(its Connect guide), put it with your games and start it like a game, with the connection set to Xbox Live: "
-			"Insignia. It registers this console with Insignia. Once is enough.", nullptr, rows, acts, ui::Icon::Info);
-		actionRow("ins_2", "2. Create or recover your account", dash ? "the Xbox dashboard" : "needs the Xbox dashboard",
-			"In the Xbox dashboard's Xbox Live pages: make a new account, or recover one you made before. OGBox doesn't "
-			"include the dashboard: copy xboxdash.xbe and its folders from your own Xbox's C: drive (dashboard 5960) to " +
-			hdd + "/Partition2.", nullptr, rows, acts, ui::Icon::Info);
-		actionRow("ins_3", "3. Sign in from a game", "", "Start a game that plays on Xbox Live, open its Xbox Live menu and sign "
-			"in with your account. Keep Online mode on while you play.", nullptr, rows, acts, ui::Icon::Info);
+		actionRow("ins_1", "1. Start at insignia.live/connect", "on a computer or phone", "Choose Xbox Live, and for "
+			"\"Which console or emulator will you use?\" choose Xemu (OGBox connects as it does).", nullptr, rows, acts,
+			ui::Icon::Info);
+		actionRow("ins_2", "2. Get the Setup Assistant", "default.xbe or Insignia-Setup.iso", "Download the latest from "
+			"github.com/insignia-live/setup-assistant-release/releases: Insignia-Setup.iso, or default.xbe in a folder of its "
+			"own. Put it with your games.", nullptr, rows, acts, ui::Icon::Info);
+		actionRow("ins_3", "3. Register this console", "once", "On the Setup Assistant's page: Settings > Network, turn Xbox "
+			"Live: Insignia on. Start it, register the Xbox, and wait for the message that it was registered. Once is "
+			"enough.", nullptr, rows, acts, ui::Icon::Info);
+		actionRow("ins_4", "4. Test the connection", dash ? "the Xbox dashboard" : "needs the Xbox dashboard",
+			"Exit the Setup Assistant. Turn Xbox dashboard on Insignia on (above), open the Xbox dashboard (below), go to "
+			"its Xbox Network Settings and run the Connection Test. OGBox doesn't include the dashboard: copy xboxdash.xbe "
+			"and its folders from your own Xbox's C: drive (dashboard 5960) to " + hdd + "/Partition2.", nullptr, rows, acts,
+			ui::Icon::Info);
+		actionRow("ins_5", "5. Your subscription", "insignia.live/connect, step 6", "Give your email address in step 6 of "
+			"insignia.live/connect to get your subscription address, then make or recover your account in the Xbox "
+			"dashboard's Xbox Live pages.", nullptr, rows, acts, ui::Icon::Info);
+		actionRow("ins_6", "6. Play", "a game at a time", "Turn Xbox Live: Insignia on in the game's settings (its page's "
+			"Settings > Network), start it and sign in from its Xbox Live menu. While it is on, the game's mods, patches, "
+			"cheats and trainers stay off.", nullptr, rows, acts, ui::Icon::Info);
 		if (dash && library) {
 			actionRow("dash_open", "Open the Xbox dashboard", "start", "Your Xbox dashboard from the hard disk's C: drive, with "
-				"no disc: its Xbox Live pages make or recover an account.",
+				"no disc: its Xbox Network Settings test the connection, its Xbox Live pages make or recover an account (with "
+				"Xbox dashboard on Insignia on).",
 				[this]() {
 					if (!startPath.empty()) {
 						return;
@@ -10195,7 +10284,8 @@ public:
 			bool any = false;
 			for (const std::string &key : grp.second) {
 				const ogbox::Option *o = ogbox::option(key);
-				if (!o || (forGame && !o->perGame) || (key == "rain" && prefs.global("theme") != "code")) {
+				if (!o || (forGame && !o->perGame) || (key == "rain" && prefs.global("theme") != "code") ||
+					(key == "insignia" && !forGame)) {   // 1.0.4: Insignia, a game's choice only
 					continue;
 				}
 				/* the page's value of a key, as optionRow reads it */
@@ -10234,7 +10324,9 @@ public:
 			break;
 		case SP_NETWORK:
 			insigniaRows(hdd, rows, acts);   // FQ
-			shareRows(rows, acts);
+			if (!forGame) {
+				shareRows(rows, acts);
+			}
 			break;
 		case SP_LIST:
 			if (!haveDash) {
@@ -10381,6 +10473,12 @@ public:
 		}
 		case SP_ADVANCED: *warn = true; return "experimental";
 		case SP_NETWORK: {
+			if (forGame) {   // 1.0.4: the game's Insignia
+				const std::string own = prefs.override_("insignia");
+				const bool on = (own.empty() ? prefs.global("insignia") : own) == "1";
+				*dot = on ? ui::P().ok : 0;
+				return on ? "Xbox Live: Insignia" : "Insignia off";
+			}
 			const std::string net = prefs.global("network");
 			*dot = net.empty() || net == "0" || net == "off" ? 0 : ui::P().ok;
 			const size_t n = shares.shares.size();
@@ -11221,6 +11319,7 @@ public:
 						const int was = gp.pill >= 0 && gp.pill < static_cast<int>(before.size()) ? before[static_cast<size_t>(gp.pill)] : GA_PLAY;
 						const bool ok = std::remove(st.path.c_str()) == 0;
 						std::remove(st.thumb.c_str());
+						std::remove((st.path + ".insignia").c_str());   // 1.0.4
 						pshakux_log("library: the state %s %s", st.path.c_str(), ok ? "deleted" : "could not be deleted");
 						showToast(ok ? name + " deleted" : "The state could not be deleted");
 						const int left = static_cast<int>(usedStateSlots(gp.info.key).size());
@@ -11236,6 +11335,11 @@ public:
 					});
 			} else if ((p & PAD_CROSS) && n && startPath.empty()) {
 				const ogbox::StateSlot st = ogbox::stateSlot(gp.info.key, slots[static_cast<size_t>(std::min(gp.stateSel, n - 1))]);
+				if (insigniaOn(gp.info.key) && !insigniaState(st.path)) {   // 1.0.4
+					openPopup("Xbox Live (Insignia) is on", "This state was saved without Insignia, and could hold the game "
+						"patched, modded or cheated: with Insignia on, only states saved with it on load.", { "OK" }, [](int) {});
+					return;
+				}
 				startState = st.path;
 				startPath = gp.path;
 				startDelay = 2;
@@ -11288,6 +11392,10 @@ public:
 			openSettings(gp.info.key, title);
 			break;
 		case GA_MODS:
+			if (insigniaOn(gp.info.key)) {
+				insigniaRefusal();   // 1.0.4
+				break;
+			}
 			gp.open = false;
 			gp.returnTo = true;
 			openMods(gp.info.key, title, gp.path);
@@ -11303,6 +11411,10 @@ public:
 	void drawGamePageNew()
 	{
 		gamePageInfo();
+		if (gp.insigniaKey != gp.info.key) {   // 1.0.4: once per key, not each frame
+			gp.insigniaKey = gp.info.key;
+			gp.insignia = insigniaOn(gp.insigniaKey);
+		}
 		const ImVec2 S(static_cast<float>(width), static_cast<float>(height));
 		ui::GameView v;
 		const std::string base = baseName(gp.path);
@@ -11371,6 +11483,10 @@ public:
 				v.actions.push_back({ "Settings", own ? std::to_string(own) + " of its own" : "Default", ui::Icon::Gear });
 				break;
 			case GA_MODS:
+				if (gp.insignia) {   // 1.0.4
+					v.actions.push_back({ "Game Patches", "Off: Xbox Live (Insignia) is on", ui::Icon::Puzzle });
+					break;
+				}
 				v.actions.push_back({ "Game Patches", extras ? std::to_string(extras) + " patches, mods, cheats and trainers for it" +
 					(onCount ? ", " + std::to_string(onCount) + " on" : std::string()) : std::string("None known for it"), ui::Icon::Puzzle });
 				break;

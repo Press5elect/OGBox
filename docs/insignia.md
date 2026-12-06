@@ -1,43 +1,61 @@
 # Xbox Live through Insignia
 
-[Insignia](https://insignia.live) runs replacement Xbox Live servers. OGBox connects to them with
-Settings > Network and shares > Connection: **Xbox Live: Insignia** (the Xbox's traffic then goes out
-through the PS5's connection, and its names are looked up with Insignia's DNS server,
-`46.101.64.175`, unless you set another under DNS server).
+[Insignia](https://insignia.live) runs replacement Xbox Live servers. OGBox connects a game to them
+when that game's settings say so: on the game's page, **Settings > Network > Xbox Live: Insignia**.
+It is off for every game until you turn it on for one. The Xbox's traffic then goes out through the
+PS5's connection, and its names are looked up with Insignia's DNS server, `46.101.64.175`, unless
+you set another under Settings > Network and shares > DNS server. The app's Connection (off, LAN,
+XLink Kai) is for system link only; a game with Insignia on uses Insignia whatever it says.
 
-**Untested on the console.** This is the first build with Insignia turned on; it has not been
-run against Insignia's servers on a PS5 yet.
+The Xbox dashboard, started with no disc, has a switch of its own: Settings > Network and shares >
+**Xbox dashboard on Insignia**.
 
-## Online mode: keep it on
+**Untested on the console.** It has not been run against Insignia's servers on a PS5 yet.
 
-Insignia bans players whose games run patched or faster than on an Xbox. **Online mode** (same
-page) makes a game run as on the Xbox: no frame-rate patches, mods, cheats or trainers, and the
-speed limit and uncapped frame rate held at the Xbox's. Game fixes stay on: they only make a game
-run as it does on the Xbox. Its default, *With Insignia*, turns it on whenever the connection is
-Insignia; *Always* and *Off* are the other choices. With Insignia and Online mode off, the page
-warns you.
+## No cheating online
+
+Insignia bans players whose games run patched or faster than on an Xbox, and nobody plays online
+with an advantage from OGBox. While a game has Insignia on:
+
+- its **Game Patches** screen doesn't open, from the game's page or from the quick menu: OGBox says
+  Xbox Live (Insignia) is on, and that turning it off in the game's Settings > Network brings
+  patches and mods back;
+- every XBE patch, mod, cheat and trainer is left out at the start (the core's `online` word), the
+  speed limit and the uncapped frame rate held at the Xbox's. The game fixes that can't be turned
+  off stay: they only make a game run as it does on the Xbox;
+- only save states saved with Insignia on load (a `<state>.insignia` file beside each says so). A
+  state saved without Insignia can hold the game patched or cheated: the quick menu and the game's
+  page refuse it, and a run started with one starts the game afresh.
+
+Your choices on the Game Patches screen are not changed: with Insignia off again, the patches, mods,
+cheats and trainer you had on are on again.
 
 Picture settings (resolution, anti-aliasing, upscaling, frame generation) change only how OGBox
 shows the picture, not the game, and are not affected.
 
-## Signing up: three steps
+## Signing up
 
-OGBox includes no Xbox file. You need, from **your own** Xbox:
+Settings > Network and shares > Sign up for Insignia shows these steps.
 
-- nothing for steps 1 and 3;
-- for step 2, the Xbox dashboard: copy `xboxdash.xbe` and its folders from your Xbox's C: drive
-  (dashboard 5960) into the emulated hard disk's C: drive, `hdd/Partition2` in OGBox's data
-  folder (Settings > Network and shares shows the full path).
+1. **insignia.live/connect** (on a computer or phone): choose *Xbox Live*, and for *Which console or
+   emulator will you use?* choose *Xemu*.
+2. **Get the Setup Assistant**: the latest from
+   [setup-assistant-release](https://github.com/insignia-live/setup-assistant-release/releases),
+   `Insignia-Setup.iso` or `default.xbe` (in a folder of its own). Put it with your games.
+3. **Register the console, once**: on the Setup Assistant's page, Settings > Network, turn Xbox
+   Live: Insignia on; start it, register the Xbox, and wait for the message that it was registered.
+4. **Test the connection**: exit the Setup Assistant, turn **Xbox dashboard on Insignia** on, open
+   the Xbox dashboard (Settings > Network and shares > Open the Xbox dashboard, or its card on Home),
+   go to its Xbox Network Settings and run the Connection Test.
+5. **Your subscription**: give your email address in step 6 of insignia.live/connect to get your
+   subscription address, then make or recover your account in the dashboard's Xbox Live pages.
+6. **Play**: turn Xbox Live: Insignia on in a game's settings, start it and sign in from its Xbox
+   Live menu.
 
-1. **Register the console, once.** Get the Insignia Setup Assistant disc image from insignia.live
-   (its Connect guide), put it with your games and start it like a game, with the connection set
-   to Insignia. It registers this console with Insignia.
-2. **Create or recover your account.** Settings > Network and shares > **Open the Xbox dashboard**
-   (it shows once the dashboard is on the hard disk; the dashboard's card on Home starts it too).
-   In its Xbox Live pages, make a new account, or recover one you made before.
-3. **Sign in from a game.** Start a game that plays on Xbox Live, open its Xbox Live menu and sign
-   in. Keep Online mode on while you play.
+OGBox includes no Xbox file. Steps 4 and 5 need the Xbox dashboard from **your own** Xbox: copy
+`xboxdash.xbe` and its folders from your Xbox's C: drive (dashboard 5960) into the emulated hard
+disk's C: drive, `hdd/Partition2` in OGBox's data folder (Settings > Network and shares shows the
+full path).
 
 Unlike xemu, which emulates the Xbox's hardware and needs its boot ROM, BIOS and a hard disk image,
-OGBox emulates the Xbox's kernel itself and needs none of them: only the dashboard above, and only
-for the account pages.
+OGBox emulates the Xbox's kernel itself and needs none of them: only the dashboard above.

@@ -83,8 +83,11 @@ public:
 
 	/* hakuX's core's arguments for this run (native/core/options.h). */
 	std::vector<std::string> coreArgs() const;
+	/* 1.0.4: "speed_limit" as a percentage, 0 Unlimited (100 with Insignia) */
 	unsigned speedLimit() const;
-	bool online() const;   // FQ: Online mode on (online_mode, network)   // 1.0.4: "speed_limit" as a percentage, 0 Unlimited
+	/* 1.0.4: Xbox Live through Insignia for this run: the game's "insignia", or with no game (the Xbox
+	 * dashboard) "dash_insignia": no patch, mod, cheat or trainer, the Xbox's speed */
+	bool online() const;
 
 private:
 	std::string gameKey;

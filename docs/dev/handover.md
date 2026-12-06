@@ -16,7 +16,7 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | `0852aab` (Insignia, Online mode) on `171f860` (#32) on `8134eb1` (FN), unpushed |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | Insignia per game (below), on `4db47fc` (FZ's docs, unpushed) on `a11c4a9` (ps5.patch from `wg-defrag-ft`, pushed) |
 | `/home/user/hx-wt/pcbis` | `wg-defrag` (local) | `d1dc9ce009` (the defrag blit fix) on `wg-hotblock` (`4b34329ba4`, build FX) on `4dbb4dab98` (FT's core) |
 | `/home/user/hx-wt/defrag` | `wg-sharp` (local) on `wg-defrag-ft` (pushed) | `d5e4332ed1`: build FZ, on `5307ea8374` (the same fix) on `4dbb4dab98` (FT's core), without the hot-block change FX showed no benefit from: build FY, and what `ps5/patches/hakux/ps5.patch` is made from now (13 commits since `tiers9`) |
 | `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR; `6d1b29a957`: build FS; `4dbb4dab98`: build FT |
@@ -31,6 +31,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 | Tag | What | Question |
 | --- | --- | --- |
 | FZ (ZIP sha256 starts `04998535678da580`, identity `a8c13b0ce1e0aa6a`) | `4B4E0034`'s blur at 2x and above without `NC_HLE_HALFSCALE=0`: FY's core + `d5e4332ed1` (hakux-native `wg-sharp`, local): its small linear targets (the 320 x 240 and 160 x 120 depth-of-field chain) scaled with the frame by default for that title only, the configuration FY ran right with the switch. Other titles unchanged (`5553001D`'s glow still at 1x). PC: compiles; no PC test renders `surf_scale` | 4B4E0034 at 6x with **no** `NC_HLE_HALFSCALE` line in boot.txt: is the picture sharp, and do spikes and lawn stay right? The log should say `small linear targets scaled for title 4b4e0034` |
+|  | **Answered: fine** (log `67ba908c`, identity `a8c13b0ce1e0aa6a` in all 13 runs): `small linear targets scaled for title 4b4e0034` at 6x with no switch; the owner tested 4B4E0034, 4D530039, 55530041, 5553001D, 4D530064 and 4D530004 and noticed no issue. `report gate: off for title` for both 4D530004 and 4D530064 (FT's question answered with it). `wg-sharp`'s `d5e4332ed1` is the change to keep: push it and fold it into ps5.patch when the owner says so |
 | FY (ZIP sha256 starts `58b47454ee244e68`, identity `58fa1fb2a942f8e7`) | `4B4E0034`'s spikes (and maybe its white lawn): FT's core (`4dbb4dab98`) + `5307ea8374` (hakux-native `wg-defrag-ft`, local): a blit reaching past its source target's image goes through memory. The title's heap moves a 203,520-byte vertex buffer as 160 x 318 at pitch 640 from where a 160 x 120 target was; the core copied the target's 120 rows image to image and wrote no memory (open-work.md's row). Not in it: FX's hot-block change (no benefit shown). PC: `tests/cohalias defrag` fails before in every GPU timing at 16 KiB and 4 KiB pages, passes after; the whole cohalias suite on this core: 252 runs, 0 failed | 4B4E0034 at 2x, `NC_HLE_HALFSCALE=0` kept, attacking at the spots that broke for longer than it took before: do the spikes stay away, and does the lawn stay right? |
 |  | **Answered: fixed** (log `d17876f2`, identity `58fa1fb2a942f8e7` confirmed, `NC_HLE_HALFSCALE=0`, 2x then 6x, ~130 s at 59.9-60 fps): the owner reports it fixed. No 160 x 318 object in the log (every broken run had one). `wg-defrag-ft`'s `5307ea8374` is the change to keep: push it to hakux-native and fold it into ps5.patch when the owner says so |
 | FN | Frame generation still guard (PSGopher's) | Do still screens stop shimmering with frame generation on? |
@@ -55,6 +56,28 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Insignia per game (OGBox, not in a test build yet)
+
+The owner's word (after FZ): Insignia off by default and chosen per game; with it on, no patches,
+mods, cheats or trainers, not even from the quick menu, the Game Patches screen refusing with a
+message; with it off, everything back as it was; no Online mode setting. Done in the front end:
+
+- `insignia` (per game, Settings > Network of a game, off) and `dash_insignia` (the dashboard, no
+  game); the app's Connection lost its Insignia choice, `online_mode` gone. `Settings::online()`
+  is the game's `insignia` (the dashboard's switch with no game); a settings.txt with
+  `network=insignia` or `online_mode` is cleaned at load (logged).
+- Game Patches refused (popup) from the game's page and the quick menu while the game's settings
+  or the run have Insignia; the game page's row says so. Nothing in the patch, mod or trainer
+  files is changed: the core's `online` word leaves them out at the start, as FQ's Online mode did.
+- Save states: one saved with Insignia on gets `<state>.insignia` beside it; with Insignia only
+  those load (quick menu and game page refuse others; a run started with one starts afresh).
+- The sign-up steps on Settings > Network and shares are the owner's (insignia.live/connect,
+  Xemu, the Setup Assistant from GitHub, register, the dashboard's Connection Test, step 6's email).
+
+Checked on the PC: the build compiles; every PC test passes; a scratch test of the settings
+(scratchpad `instest/`) gives `online net=nat dns=...` for the game with it on only, the
+dashboard with its switch, the old settings cleaned. Not checked: the menus on the console.
 
 ## FS's log (scratchpad `fs1/`): answered
 

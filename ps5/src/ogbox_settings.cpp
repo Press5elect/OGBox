@@ -436,18 +436,26 @@ std::vector<Option> makeOptions()
 		"hdtv", true });
 	// ---- Network
 	o.push_back({ "network", Section::Network, "Connection",
-		"System link: play with the consoles on your network, or over the Internet through XLink Kai. Xbox Live: "
-		"Insignia's replacement servers (insignia.live). Insignia needs your console registered once and an Xbox Live "
-		"account: see Sign up for Insignia below.",
+		"System link: play with the consoles on your network, or over the Internet through XLink Kai. Xbox Live through "
+		"Insignia is set for each game: a game's Settings > Network.",
 		{ { "off", "Off (no cable)" }, { "lan", "LAN: consoles on this network" },
-			{ "kai", "XLink Kai: over the Internet" }, { "insignia", "Xbox Live: Insignia" } },
+			{ "kai", "XLink Kai: over the Internet" } },
 		"off", false });
-	/* FQ: Online mode (xbased #278/#400's): Insignia bans players whose games run patched or faster */
-	o.push_back({ "online_mode", Section::Network, "Online mode",
-		"Games run as on the Xbox: no frame-rate patches, mods, cheats or trainers, and the speed limit and uncapped "
-		"frame rate held at the Xbox's. Insignia bans players who use them. Game fixes stay on: they only make a game "
-		"run as it does on the Xbox. With Insignia (the default): on whenever the connection is Insignia.",
-		{ { "insignia", "With Insignia" }, { "1", "Always" }, { "0", "Off" } }, "insignia", false });
+	/* 1.0.4: Xbox Live through Insignia, a game's choice (off unless chosen for it): with it on the game runs
+	 * as on the Xbox (Settings::online: no patch, mod, cheat or trainer, the Xbox's speed; the menus keep
+	 * the Mods screen shut). Insignia bans players whose games run patched or faster, and nobody plays
+	 * online with an advantage from OGBox. The choices made for the game stay as they were. */
+	o.push_back({ "insignia", Section::Network, "Xbox Live: Insignia",
+		"This game plays on Xbox Live through Insignia's replacement servers (insignia.live), whatever the Connection. "
+		"While it is on, the game runs as on the Xbox: its mods, patches, cheats and trainers are off and can't be opened, "
+		"the speed stays at the Xbox's, and only save states made with Insignia on load. Game fixes stay on. Turned off, "
+		"the mods, patches and cheats come back as you had them. Insignia needs your console registered once and an Xbox "
+		"Live account: see Sign up for Insignia in Settings > Network and shares.",
+		kOnOff, "0", true });
+	o.push_back({ "dash_insignia", Section::Network, "Xbox dashboard on Insignia",
+		"The Xbox dashboard (started with no disc) connects to Insignia: its Xbox Live pages make or recover an account. "
+		"Games connect to Insignia only with Xbox Live: Insignia on in their own settings.",
+		kOnOff, "0", false });
 	{
 		Option peers{ "lan_peers", Section::Network, "Other consoles",
 			"Consoles the network's broadcasts don't reach, by address: lan_peers=10.147.17.5, 10.147.17.9:3075 in /data/ogbox/settings.txt.",
@@ -804,6 +812,16 @@ void Settings::load(const std::string &key)
 	flush();   // 0.0.7: what was changed, kept before reading again
 	gameKey = key;
 	readFile(kSettingsFile, globalValues);
+	/* 1.0.4: Insignia a game's choice: the app's Connection "insignia" (FQ's) and Online mode taken out */
+	const auto net = globalValues.find("network");
+	if (net != globalValues.end() && net->second == "insignia") {
+		globalValues.erase(net);
+		dirtyGlobal = true;
+		pshakux_log("settings: Connection Xbox Live: Insignia is set for each game now: the app's back to Off");
+	}
+	if (globalValues.erase("online_mode")) {
+		dirtyGlobal = true;
+	}
 	gameValues.clear();
 	if (!gameKey.empty()) {
 		readFile(gameSettingsPath(gameKey), gameValues);
@@ -950,18 +968,18 @@ std::string Settings::step(const Option &o, const std::string &v, int by)
 	return o.choices[static_cast<size_t>(at)].value;
 }
 
-/* 1.0.4: the speed limit: a percentage, 0 Unlimited; a value not among the choices: 100% */
-/* FQ: Online mode: "1" always, "insignia" (the default) with the connection Insignia's */
+/* 1.0.4: Xbox Live through Insignia: a game's "insignia" (Settings > Network of the game); with no game
+ * (the Xbox dashboard), "dash_insignia". FQ's Online mode ("online_mode") is gone: Insignia is the mode. */
 bool Settings::online() const
 {
-	const std::string v = global("online_mode");
-	return v == "1" || ((v.empty() || v == "insignia") && global("network") == "insignia");
+	return gameKey.empty() ? global("dash_insignia") == "1" : value("insignia") == "1";
 }
 
+/* 1.0.4: the speed limit: a percentage, 0 Unlimited; a value not among the choices: 100% */
 unsigned Settings::speedLimit() const
 {
 	if (online()) {
-		return 100u;   // FQ: Online mode: the Xbox's speed
+		return 100u;   // FQ: with Insignia, the Xbox's speed
 	}
 	const std::string v = value("speed_limit");
 	return v == "150" ? 150u : v == "200" ? 200u : v == "300" ? 300u : v == "0" ? 0u : 100u;
@@ -970,7 +988,7 @@ unsigned Settings::speedLimit() const
 std::vector<std::string> Settings::coreArgs() const
 {
 	std::vector<std::string> a;
-	if (online()) {   // FQ: Online mode: the core leaves the rest out (hakux_core.c)
+	if (online()) {   // FQ: with Insignia, the core leaves the rest out (hakux_core.c)
 		a.push_back("online");
 	} else if (on("uncapped")) {
 		a.push_back("uncap");
@@ -1136,7 +1154,11 @@ std::vector<std::string> Settings::coreArgs() const
 	}
 	// the network (NativeCoreActivity.kt's)
 	const std::string net = value("network");
-	if (net == "lan") {
+	if (online()) {   // FQ: Insignia (0.0.6 greyed it out): NAT, Insignia's DNS; 1.0.4: a game's choice
+		const std::string dns = trim(value("insignia_dns"));
+		a.push_back("net=nat");
+		a.push_back("dns=" + (dns.empty() ? std::string("46.101.64.175") : dns));
+	} else if (net == "lan") {
 		a.push_back("net=lan");
 		std::string peers = value("lan_peers");
 		peers.erase(std::remove(peers.begin(), peers.end(), ' '), peers.end());
@@ -1149,10 +1171,6 @@ std::vector<std::string> Settings::coreArgs() const
 			a.push_back("net=kai");
 			a.push_back("kai=" + kai);
 		}
-	} else if (net == "insignia") {   // FQ: Insignia (0.0.6 greyed it out): NAT, Insignia's DNS
-		const std::string dns = trim(value("insignia_dns"));
-		a.push_back("net=nat");
-		a.push_back("dns=" + (dns.empty() ? std::string("46.101.64.175") : dns));
 	}
 	return a;
 }
