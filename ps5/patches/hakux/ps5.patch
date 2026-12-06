@@ -567,6 +567,9 @@ native core's work tree (oldest first; author: subject):
   4dbb4dab98 Claude: Revert "report gate: a page given back beside its reports is shut again at the
              frame's end"
   5307ea8374 Claude: pb: a blit past its source's image goes through memory (4B4E0034 v2)
+  d5e4332ed1 Claude: vk: small linear targets scaled with the frame for 4B4E0034 (its blur at 2x and
+             above)
+  80eabc096d Claude: trainer: header offsets checked in 64 bits
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -19668,7 +19671,7 @@ index bcf0df7712bff80247f291d39fdd6b10006fd3b7..4d2fb0bb7ec239c8c94d8e2960f72df5
       * 2026-10-31): Morrowind lost the device 0.2 s into its loading screen,
       * every time, the kernel log "JS: Job Hard-Stopped (took more than 10
 diff --git a/hw/xbox/hle/vk/surf.c b/hw/xbox/hle/vk/surf.c
-index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a32cc34f6 100644
+index a3979f2677b25f46ca9a26b4ed0051367dd5c579..72410c8b22ab47c7bcdcf24a9514025495b90fab 100644
 --- a/hw/xbox/hle/vk/surf.c
 +++ b/hw/xbox/hle/vk/surf.c
 @@ -15,18 +15,21 @@
@@ -19700,7 +19703,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
      }
  }
  
-@@ -74,12 +77,40 @@ static bool owner_kind(const HleSurfDesc *d)
+@@ -74,12 +77,53 @@ static bool owner_kind(const HleSurfDesc *d)
   * positions (texel corners, half-texel offsets). */
  #define SURF_UNSCALED_MAX 128
  
@@ -19733,20 +19736,33 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
 +     * came out sharper and shifted, and added back over the scene it drew a
 +     * bright outline round what stands against a lit background (5553001D's
 +     * glow: 640 -> 320 x 240 -> 160 x 120 -> ... -> 16 x 7, a halo round the
-+     * characters at 6x). NC_HLE_HALFSCALE=0: scaled as before (A/B). */
++     * characters at 6x). NC_HLE_HALFSCALE=0: scaled as before; =1: at 1x
++     * whatever the title (A/B).
++     * OGBox: scaled for 4B4E0034. Its 320 x 240 and 160 x 120 depth-of-field
++     * chain at 1x went back over a frame at the resolution scale, and the whole
++     * picture came out blurry at 2x and above (the owner's runs; 1x looked
++     * right). Scaled (NC_HLE_HALFSCALE=0, test build FY at 2x and 6x), the
++     * picture was sharp and right. */
 +    static int s_half = -1;
 +    if (s_half < 0) {
 +        const char *e = getenv("NC_HLE_HALFSCALE");
-+        s_half = !e || strcmp(e, "0") != 0;
++        s_half = e && e[0] ? strcmp(e, "0") != 0 : 2;   /* 2: by the title */
 +    }
-+    if (s_half && d->pitch && !d->role && !d->parent && d->w <= 360 && d->h <= 288) {
++    const bool half = s_half == 2 ? g_hle.title.xbe.title_id != 0x4B4E0034u : s_half != 0;
++    static bool s_told;
++    if (!half && s_half == 2 && !s_told) {
++        s_told = true;
++        hle_log("hakuX-hle-surf", "small linear targets scaled for title %08x (NC_HLE_HALFSCALE=1: at 1x)",
++                g_hle.title.xbe.title_id);
++    }
++    if (half && d->pitch && !d->role && !d->parent && d->w <= 360 && d->h <= 288) {
 +        return 1;
 +    }
 +    return g_hle_rscale;
  }
  
  static uint32_t sub_bit(const HleVkSurf *o, uint32_t level, uint32_t face)
-@@ -155,6 +186,46 @@ static VkFormat surf_format(uint32_t xfmt, VkImageAspectFlags *aspect, uint32_t
+@@ -155,6 +199,46 @@ static VkFormat surf_format(uint32_t xfmt, VkImageAspectFlags *aspect, uint32_t
      }
  }
  
@@ -19793,7 +19809,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
  static void destroy_now(HleVkSurf *s)
  {
      unhint(s);
-@@ -217,26 +288,23 @@ HleVkSurf *hle_surf_get(uint32_t id)
+@@ -217,26 +301,23 @@ HleVkSurf *hle_surf_get(uint32_t id)
      if (!id) {
          return NULL;
      }
@@ -19831,7 +19847,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
      return NULL;
  }
  
-@@ -270,8 +338,9 @@ HleVkSurf *hle_surf_define(const HleSurfDesc *d)
+@@ -270,8 +351,9 @@ HleVkSurf *hle_surf_define(const HleSurfDesc *d)
              s->id = d->id;
              g_surf_gen++;                       /* remembered misses may now hit */
              s->d = *d;
@@ -19843,7 +19859,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
              s->w = d->w * s->scale;
              s->h = d->h * s->scale;
              s->layout = VK_IMAGE_LAYOUT_UNDEFINED;
-@@ -369,6 +438,7 @@ static bool ensure_view(HleVkSurf *s)
+@@ -369,6 +451,7 @@ static bool ensure_view(HleVkSurf *s)
      s->w = MAX(o->w >> s->d.level, 1u);
      s->h = MAX(o->h >> s->d.level, 1u);
      s->fmt = o->fmt;
@@ -19851,7 +19867,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
      s->aspect = o->aspect;
      s->texel_bytes = o->texel_bytes;
      s->layout = VK_IMAGE_LAYOUT_GENERAL;
-@@ -449,6 +519,16 @@ void hle_surf_destroy_after(uint32_t id, uint64_t value)
+@@ -449,6 +532,16 @@ void hle_surf_destroy_after(uint32_t id, uint64_t value)
      }
  }
  
@@ -19868,7 +19884,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
  void hle_surf_stamp_parked(uint64_t value)
  {
      for (unsigned i = 0; i < HLE_MAX_VK_SURF; i++) {
-@@ -461,6 +541,11 @@ void hle_surf_stamp_parked(uint64_t value)
+@@ -461,6 +554,11 @@ void hle_surf_stamp_parked(uint64_t value)
              g_vretire[i].after = value;
          }
      }
@@ -19880,7 +19896,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
  }
  
  void hle_surf_reap(uint64_t completed)
-@@ -479,28 +564,74 @@ void hle_surf_reap(uint64_t completed)
+@@ -479,28 +577,74 @@ void hle_surf_reap(uint64_t completed)
              g_vretire[i].v = VK_NULL_HANDLE;
          }
      }
@@ -19962,7 +19978,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
      }
      VkImageCreateInfo ici = {
          .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
-@@ -529,6 +660,7 @@ static VkImage down_image(VkFormat fmt, uint32_t w, uint32_t h)
+@@ -529,6 +673,7 @@ static VkImage down_image(VkFormat fmt, uint32_t w, uint32_t h)
      g_down[i].fmt = fmt;
      g_down[i].w = w;
      g_down[i].h = h;
@@ -19970,7 +19986,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
      return img;
  }
  
-@@ -537,7 +669,14 @@ VkImage hle_surf_scratch(VkFormat fmt, uint32_t w, uint32_t h)
+@@ -537,7 +682,14 @@ VkImage hle_surf_scratch(VkFormat fmt, uint32_t w, uint32_t h)
      VkFormatProperties fp;
      vkGetPhysicalDeviceFormatProperties(g_hvk.phys, fmt, &fp);
      VkFormatFeatureFlags need = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
@@ -19986,7 +20002,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
  }
  
  VkImage hle_surf_down(VkCommandBuffer cb, HleVkSurf *o, VkImageLayout layout,
-@@ -546,12 +685,26 @@ VkImage hle_surf_down(VkCommandBuffer cb, HleVkSurf *o, VkImageLayout layout,
+@@ -546,12 +698,26 @@ VkImage hle_surf_down(VkCommandBuffer cb, HleVkSurf *o, VkImageLayout layout,
      VkFormatProperties fp;
      vkGetPhysicalDeviceFormatProperties(g_hvk.phys, o->fmt, &fp);
      VkFormatFeatureFlags need = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
@@ -20015,7 +20031,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
      hle_img_barrier(cb, d, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
      VkImageBlit2 r = {
-@@ -585,6 +738,13 @@ void hle_surf_destroy_all(void)
+@@ -585,6 +751,13 @@ void hle_surf_destroy_all(void)
          }
      }
      memset(g_down, 0, sizeof(g_down));
@@ -20029,7 +20045,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
      for (unsigned i = 0; i < HLE_MAX_VK_SURF; i++) {
          if (g_surf[i].alive) {
              destroy_now(&g_surf[i]);
-@@ -671,6 +831,19 @@ static void general_use(VkCommandBuffer cb, HleVkSurf *s, VkImageLayout to)
+@@ -671,6 +844,19 @@ static void general_use(VkCommandBuffer cb, HleVkSurf *s, VkImageLayout to)
      }
  }
  
@@ -20049,7 +20065,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
  void hle_surf_written(HleVkSurf *s)
  {
      static uint64_t s_gen;
-@@ -687,6 +860,12 @@ void hle_surf_transition(VkCommandBuffer cb, HleVkSurf *s, VkImageLayout to)
+@@ -687,6 +873,12 @@ void hle_surf_transition(VkCommandBuffer cb, HleVkSurf *s, VkImageLayout to)
      if (s->layout != to) {
          hle_img_barrier(cb, s->img, s->aspect, s->layout, to);
          s->layout = to;
@@ -20062,7 +20078,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
      }
  }
  
-@@ -703,8 +882,16 @@ bool hle_surf_read_pending(HleVkSurf *s, uint32_t rt_id)
+@@ -703,8 +895,16 @@ bool hle_surf_read_pending(HleVkSurf *s, uint32_t rt_id)
      return d != 0;
  }
  
@@ -20079,7 +20095,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
      switch (s->d.xfmt) {
      case HLE_XFMT_X8R8G8B8: case HLE_XFMT_LIN_X8R8G8B8:
      case HLE_XFMT_X1R5G5B5: case HLE_XFMT_LIN_X1R5G5B5:
-@@ -744,6 +931,7 @@ void hle_surf_sample_views(HleVkSurf *s, VkImageView *view, VkImageView *cube)
+@@ -744,6 +944,7 @@ void hle_surf_sample_views(HleVkSurf *s, VkImageView *view, VkImageView *cube)
              vci.components.a = VK_COMPONENT_SWIZZLE_ONE;
          }
          T.vkCreateImageView(g_hvk.dev, &vci, NULL, &s->sview);
@@ -20087,7 +20103,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
          if (s->nfaces == 6) {
              vci.viewType = VK_IMAGE_VIEW_TYPE_CUBE;
              vci.subresourceRange.layerCount = 6;
-@@ -770,7 +958,7 @@ VkImageView hle_surf_order_view(HleVkSurf *s, uint32_t ord)
+@@ -770,7 +971,7 @@ VkImageView hle_surf_order_view(HleVkSurf *s, uint32_t ord)
      static const VkComponentSwizzle k_chan[4] = {   /* byte -> the image's channel */
          VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_R,
          VK_COMPONENT_SWIZZLE_A };
@@ -20096,7 +20112,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..12ef2e00e13d0a201b870f875270119a
          !(s->aspect & VK_IMAGE_ASPECT_COLOR_BIT)) {
          return VK_NULL_HANDLE;
      }
-@@ -797,6 +985,7 @@ VkImageView hle_surf_order_view(HleVkSurf *s, uint32_t ord)
+@@ -797,6 +998,7 @@ VkImageView hle_surf_order_view(HleVkSurf *s, uint32_t ord)
          return VK_NULL_HANDLE;
      }
      s->oview_ord = ord;
@@ -24857,7 +24873,7 @@ index 0000000000000000000000000000000000000000..f8be8a3aea80827df2b5b3dc9b4a395b
 +#endif
 diff --git a/native/core/trainer.c b/native/core/trainer.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7674b2f9bd25c8dfc6d38decd05eaa0f96a3330
+index 0000000000000000000000000000000000000000..fcf0f71839ce57eecb4517a0b41bd939930b3103
 --- /dev/null
 +++ b/native/core/trainer.c
 @@ -0,0 +1,742 @@
@@ -25033,7 +25049,7 @@ index 0000000000000000000000000000000000000000..f7674b2f9bd25c8dfc6d38decd05eaa0
 +    }
 +    const uint32_t sel = rd32(d + 0x0A), txt = rd32(d + 0x0E), ids = rd32(d + 0x12);
 +    const uint32_t e16 = rd32(d + 0x16), e1a = rd32(d + 0x1A);
-+    if (txt > n || sel >= n || ids + 12 > n) {
++    if (txt > n || sel >= n || (uint64_t)ids + 12 > n) {   /* (64-bit: ids near 4 GB wrapped past the check) */
 +        say(why, why_size, "a broken trainer (its header's offsets are past its end)");
 +        return false;
 +    }
@@ -25043,7 +25059,7 @@ index 0000000000000000000000000000000000000000..f7674b2f9bd25c8dfc6d38decd05eaa0
 +        info->toys = true;
 +        info->entry = e1a;
 +        info->section_off = e16;
-+        if (e16 + 6 * 4 > n) {
++        if ((uint64_t)e16 + 6 * 4 > n) {
 +            say(why, why_size, "a broken trainer (its toys section is past its end)");
 +            return false;
 +        }
