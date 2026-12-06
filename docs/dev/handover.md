@@ -30,6 +30,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GA (ZIP sha256 starts `440f7fe9548fa24e`, identity `857d8782718a1fee`) | FZ's core (`wg-sharp`) + Insignia per game (`c8ea564`, section below) | A game: Settings > Network > Xbox Live: Insignia on; its Game Patches (page and quick menu) refused with the message; a game with a 60 fps patch on runs without it (log `ogbox: Xbox Live (Insignia)`, `mods: Online mode` lines); Insignia off: the patch back. A state saved without Insignia refused with it on |
 | FZ (ZIP sha256 starts `04998535678da580`, identity `a8c13b0ce1e0aa6a`) | `4B4E0034`'s blur at 2x and above without `NC_HLE_HALFSCALE=0`: FY's core + `d5e4332ed1` (hakux-native `wg-sharp`, local): its small linear targets (the 320 x 240 and 160 x 120 depth-of-field chain) scaled with the frame by default for that title only, the configuration FY ran right with the switch. Other titles unchanged (`5553001D`'s glow still at 1x). PC: compiles; no PC test renders `surf_scale` | 4B4E0034 at 6x with **no** `NC_HLE_HALFSCALE` line in boot.txt: is the picture sharp, and do spikes and lawn stay right? The log should say `small linear targets scaled for title 4b4e0034` |
 |  | **Answered: fine** (log `67ba908c`, identity `a8c13b0ce1e0aa6a` in all 13 runs): `small linear targets scaled for title 4b4e0034` at 6x with no switch; the owner tested 4B4E0034, 4D530039, 55530041, 5553001D, 4D530064 and 4D530004 and noticed no issue. `report gate: off for title` for both 4D530004 and 4D530064 (FT's question answered with it). `wg-sharp`'s `d5e4332ed1` is the change to keep: push it and fold it into ps5.patch when the owner says so |
 | FY (ZIP sha256 starts `58b47454ee244e68`, identity `58fa1fb2a942f8e7`) | `4B4E0034`'s spikes (and maybe its white lawn): FT's core (`4dbb4dab98`) + `5307ea8374` (hakux-native `wg-defrag-ft`, local): a blit reaching past its source target's image goes through memory. The title's heap moves a 203,520-byte vertex buffer as 160 x 318 at pitch 640 from where a 160 x 120 target was; the core copied the target's 120 rows image to image and wrote no memory (open-work.md's row). Not in it: FX's hot-block change (no benefit shown). PC: `tests/cohalias defrag` fails before in every GPU timing at 16 KiB and 4 KiB pages, passes after; the whole cohalias suite on this core: 252 runs, 0 failed | 4B4E0034 at 2x, `NC_HLE_HALFSCALE=0` kept, attacking at the spots that broke for longer than it took before: do the spikes stay away, and does the lawn stay right? |
@@ -57,7 +58,7 @@ FQ's questions, one per area:
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
 
-## Insignia per game (OGBox, not in a test build yet)
+## Insignia per game (OGBox, build GA)
 
 The owner's word (after FZ): Insignia off by default and chosen per game; with it on, no patches,
 mods, cheats or trainers, not even from the quick menu, the Game Patches screen refusing with a
