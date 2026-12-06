@@ -21,6 +21,12 @@ size; a console fetches the files that differ from its title folder from
 `raw.githubusercontent.com/Press5elect/OGBox/main/ps5/<path>`, checks each against the list,
 and tells the player which games got fixes. A mod file it fetched that the list no longer has is
 removed (a withdrawn fix); files it didn't fetch are never removed.
+A developer build (a test build) keeps a file of its own: one the console never fetched, or one
+that isn't the copy it fetched last, by the SHA-256 the record (`fixes-fetched.txt`'s
+`<sha256> <path>` lines, 1.0.8) keeps; a record line of the path alone, from before, counts as
+not knowing, so the build's file is kept. Before 1.0.8 a file fetched once was replaced by main's
+at every start of every later test build (build GH's patch database: the log's `fixes: updated
+gamedata/patches.db`); look for that line when a test build's patch seems not to be there.
 
 - After any change under `ps5/mods/` or `ps5/gamedata/`, run `ps5/tools/game-fixes-index.py`
   and commit `ps5/game-fixes.txt` with it (the PC tests fail when it isn't current).

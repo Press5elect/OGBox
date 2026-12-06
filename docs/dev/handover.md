@@ -31,7 +31,9 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GI | GH + the game-fixes download keeps a test build's own files (section "Build GI") | GG's question, again: the log must have no `fixes: updated gamedata/patches.db` line, and `the title update's file: 4 records applied` |
 | GH (ZIP sha256 starts `e9a0b46e60d956a9`, identity `46829dd0bf3f0a09`) | GG with the 60 FPS patch's two sc3.xbe finds shortened so they are in the update too; replaces GG, which would leave the patch out of the update | GG's question |
+|  | **Answered: the 60 FPS patch didn't work on the update** (log `46829dd0bf3f0a09`): the console's game-fixes download replaced GH's `patches.db` with main's (`fixes: updated gamedata/patches.db`), whose finds hold the moved bytes: `left out: bytes it looks for are there 0 times`. The 120fps mod worked (its file kept) |
 | GG (ZIP sha256 starts `94b05ed0aff68797`, identity `c20daeaf76400641`, not to be tested) | `55530041 v2` with its title update installed: one patch for the disc and the update (section "Build GG"); core `wg-tu` `c3b1425fa1` | With the update installed, the 60 FPS patch on and **no** `60fps-update` mod (it is gone): the game at 60 and the cave's water light at the no-patch pace; the log's `patch …: [$u\sc3.xbe] the title update's file: N records applied` line. Then the 120fps mod: the same at 120 |
 | GF (ZIP sha256 starts `6e7915e0e75495a1`, identity `2f3b69ee4d611875`) | Animated textures with no frame rate of their own at 30 frames a second (section "Build GG") | **Answered: works** ("everything is working correctly"), with the 120fps mod and `60fps-update` |
 | GE (ZIP sha256 starts `46449a947545993c`) | `55530041 v2`'s title update: mods' `[$u\<xbe>]` sections; `60fps-update` | Answered with GF: works |
@@ -65,6 +67,15 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GI: a test build's own game-fix files kept (OGBox, core `c3b1425fa1`)
+
+GH's log: the patch the core was given was main's, not GH's. `ogbox_fixes_fetch.cpp` kept a
+developer build's file only if the console had never fetched it; this console fetched
+`patches.db` under 1.0.7, so every test build's database was replaced by main's at its start.
+Now the record keeps each fetched file's SHA-256, and a developer build replaces a file only if
+it is the copy fetched last (a path-only line from before: kept). PC: the fixes test's new case
+5c fails on the old code and passes; every PC test passes.
 
 ## Build GG: one patch for a disc's XBE and its title update (core `c3b1425fa1`)
 
