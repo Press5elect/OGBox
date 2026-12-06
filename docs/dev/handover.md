@@ -31,7 +31,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
-| GH | GG with the 60 FPS patch's two sc3.xbe finds shortened so they are in the update too; replaces GG, which would leave the patch out of the update | GG's question |
+| GH (ZIP sha256 starts `e9a0b46e60d956a9`, identity `46829dd0bf3f0a09`) | GG with the 60 FPS patch's two sc3.xbe finds shortened so they are in the update too; replaces GG, which would leave the patch out of the update | GG's question |
 | GG (ZIP sha256 starts `94b05ed0aff68797`, identity `c20daeaf76400641`, not to be tested) | `55530041 v2` with its title update installed: one patch for the disc and the update (section "Build GG"); core `wg-tu` `c3b1425fa1` | With the update installed, the 60 FPS patch on and **no** `60fps-update` mod (it is gone): the game at 60 and the cave's water light at the no-patch pace; the log's `patch …: [$u\sc3.xbe] the title update's file: N records applied` line. Then the 120fps mod: the same at 120 |
 | GF (ZIP sha256 starts `6e7915e0e75495a1`, identity `2f3b69ee4d611875`) | Animated textures with no frame rate of their own at 30 frames a second (section "Build GG") | **Answered: works** ("everything is working correctly"), with the 120fps mod and `60fps-update` |
 | GE (ZIP sha256 starts `46449a947545993c`) | `55530041 v2`'s title update: mods' `[$u\<xbe>]` sections; `60fps-update` | Answered with GF: works |
