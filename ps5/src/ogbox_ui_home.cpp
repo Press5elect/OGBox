@@ -10,7 +10,8 @@
  * folders, the Xbox dashboard, the actions. Below it the chosen game, large: its name, a few chips,
  * a line on where it was left, its buttons. At the foot, the shelf: every game's cover in a row, the
  * chosen one first and larger, the row sliding under it. UP goes to the strip, DOWN back to the
- * games. The list layout puts the games in a column instead, the chosen one beside it.
+ * games. The list layout puts the games in a column instead, the chosen one beside it. The other
+ * views are in ogbox_ui_views.cpp; the head, the strip and the foot here are theirs too.
  *
  * The game page: its cover and facts at the left; its name, chips and description at the right,
  * what to do with it as a row of buttons, and its save states under them.
@@ -282,8 +283,12 @@ void drawHomeList(ImDrawList *dl, ImVec2 S, const HomeView &v);
 
 void drawHome(ImDrawList *dl, ImVec2 S, const HomeView &v)
 {
-	if (v.list) {
+	if (v.list || v.layout == HomeLayout::List) {
 		drawHomeList(dl, S, v);
+		return;
+	}
+	if (v.layout != HomeLayout::Covers) {
+		detail::drawHomeView(dl, S, v);   // Crux2's views (ogbox_ui_views.cpp)
 		return;
 	}
 	const Palette &p = P();
@@ -533,6 +538,33 @@ void drawHomeList(ImDrawList *dl, ImVec2 S, const HomeView &v)
 }
 
 } // namespace
+
+// ---- what the other views take from here (ogbox_ui_internal.h) ---------------------------------
+
+void detail::homeHead(ImDrawList *dl, ImVec2 S, const HomeView &v)
+{
+	drawHomeHead(dl, S, v);
+}
+
+void detail::homeFoot(ImDrawList *dl, ImVec2 S, const HomeView &v)
+{
+	drawHomeFoot(dl, S, v);
+}
+
+float detail::homeStrip(ImDrawList *dl, ImVec2 S, const HomeView &v, float y)
+{
+	return drawStrip(dl, S, v, y);
+}
+
+float detail::homeHero(ImDrawList *dl, const HomeView &v, float x, float y, float w, float a, float maxTitle, int titleLines, bool focused)
+{
+	return drawHero(dl, v, x, y, w, a, maxTitle, titleLines, focused);
+}
+
+void detail::homeEmpty(ImDrawList *dl, const HomeView &v, ImVec2 at, float w)
+{
+	drawEmpty(dl, v, at, w);
+}
 
 // ---- the game page -----------------------------------------------------------------------------
 

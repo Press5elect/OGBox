@@ -9326,7 +9326,46 @@ public:
 		std::string folder, first, last;
 		std::vector<int> games, cards;
 		std::vector<ui::HomeGame> list;
+		std::vector<int> recent;   // the Shelves view's "Recently played": indexes of games, the newest first
 	} hc;
+	int homeShelf{ -1 };   // the Shelves view: 0 Recently played, 1 All games (-1: a new list, not chosen yet)
+	int homeRecentAt{ 0 };   // ... where its Recently played shelf was left
+
+	/* Settings > Game list > View. */
+	ui::HomeLayout homeLayout()
+	{
+		return ui::homeLayoutOf(prefs.global("home_layout"));
+	}
+
+	/* The Shelves view's shelf after the list or the choice changed. A new list starts on Recently
+	 * played when it has one (as Crux2's does), on its newest game unless another than the list's
+	 * first was already chosen; a game chosen that isn't on that shelf (a letter jumped to, the game
+	 * come back to from the strip) is on All games. */
+	void homeShelfCheck()
+	{
+		if (hc.recent.empty()) {
+			homeShelf = 1;
+			return;
+		}
+		const int g = homeGameAt(selected);
+		if (g < 0) {
+			return;   // (the strip has the controller)
+		}
+		const bool in = std::find(hc.recent.begin(), hc.recent.end(), g) != hc.recent.end();
+		if (homeShelf < 0) {
+			if (in) {
+				homeShelf = 0;
+			} else if (g == 0) {
+				homeShelf = 0;
+				selected = hc.games[static_cast<size_t>(hc.recent.front())];
+				lastGame = selected;
+			} else {
+				homeShelf = 1;
+			}
+		} else if (homeShelf == 0 && !in) {
+			homeShelf = 1;
+		}
+	}
 
 	void homeCacheCheck()
 	{
@@ -9356,6 +9395,10 @@ public:
 		hc.games.clear();
 		hc.cards.clear();
 		hc.list.clear();
+		hc.recent.clear();
+		homeShelf = -1;
+		homeRecentAt = 0;
+		std::vector<std::pair<double, int>> played;
 		for (size_t i = 0; i < entries.size(); i++) {
 			const LibraryEntry &e = entries[i];
 			if (e.kind != LibraryEntry::Image) {
@@ -9369,10 +9412,22 @@ public:
 			if (const ogbox::DiscRecord *rec = ogbox::GameDb::get().byFileName(e.name)) {
 				g.genre = rec->region;
 				g.sub = rec->region;
+				g.languages = rec->languages;
 			}
 			g.size = e.note;
 			g.tint = ui::tintFor(g.title);
+			if (const double at = ogbox::playedAt(e.path); at > 0.0) {
+				played.emplace_back(at, static_cast<int>(hc.list.size()));
+			}
 			hc.list.push_back(std::move(g));
+		}
+		/* the Shelves view's Recently played: this list's games that were played, the newest first,
+		 * 24 at most (made here, with the list, not each frame) */
+		std::sort(played.begin(), played.end(), [](const std::pair<double, int> &a, const std::pair<double, int> &b) {
+			return a.first != b.first ? a.first > b.first : a.second < b.second;
+		});
+		for (size_t i = 0; i < played.size() && i < 24; i++) {
+			hc.recent.push_back(played[i].second);
 		}
 		/* 0.0.3: every game's cover of the folder asked for now, in the list's order, not only those in
 		 * sight (the home asked for a cover as it came on screen or was chosen) */
@@ -9434,6 +9489,16 @@ public:
 	/* What the buttons do on the home, in either layout (not the directions). */
 	void homeActions(uint32_t p)
 	{
+		/* The touch pad's click goes through the views (Crux2's: the menus had no use for it; in a
+		 * game it is Back or the quick menu's, never here). Not with OPTIONS held: the two together
+		 * close OGBox. */
+		if ((p & PAD_TOUCH_PAD) && !(menuPad.held & PAD_OPTIONS)) {
+			const int next = (static_cast<int>(homeLayout()) + 1) % static_cast<int>(ui::HomeLayout::Count);
+			prefs.setGlobal("home_layout", ui::homeLayoutKey(static_cast<ui::HomeLayout>(next)));
+			prefs.flush();
+			showToast(std::string("View: ") + ui::homeLayoutName(static_cast<ui::HomeLayout>(next)));
+			return;
+		}
 		const LibraryEntry *e = selectedEntry();
 		const bool onGame = e && e->kind == LibraryEntry::Image;
 		if (p & PAD_CROSS) {
@@ -9467,7 +9532,19 @@ public:
 			switchTab((p & PAD_R1) ? 1 : -1);
 			return;
 		}
-		if ((p & (VPAD_L2 | VPAD_R2)) && onGame) {
+		if ((p & (VPAD_L2 | VPAD_R2)) && onGame && homeLayout() == ui::HomeLayout::Shelves && homeShelf == 0 && !hc.recent.empty()) {
+			/* the Shelves view's Recently played isn't in the names' order: six at a time (Crux2's) */
+			const int n = static_cast<int>(hc.recent.size());
+			const auto it = std::find(hc.recent.begin(), hc.recent.end(), homeGameAt(selected));
+			const int at = it == hc.recent.end() ? 0 : static_cast<int>(it - hc.recent.begin());
+			const int to = std::max(0, std::min(n - 1, at + ((p & VPAD_R2) ? 6 : -6)));
+			if (to == at) {
+				ui::listEdge();
+			}
+			selected = hc.games[static_cast<size_t>(hc.recent[static_cast<size_t>(to)])];
+			lastGame = selected;
+			homeRecentAt = to;
+		} else if ((p & (VPAD_L2 | VPAD_R2)) && onGame) {
 			jumpByLetter((p & VPAD_R2) ? 1 : -1);
 			if (selected >= 0 && selected < static_cast<int>(entries.size()) && entries[static_cast<size_t>(selected)].kind == LibraryEntry::Image) {
 				lastGame = selected;
@@ -9477,14 +9554,24 @@ public:
 
 	/* The home's directions. The games: LEFT / RIGHT along the shelf (the list: UP / DOWN one, LEFT /
 	 * RIGHT ten); UP from them (the list: from its first) to the strip over them, its folders and
-	 * actions, where LEFT / RIGHT move and DOWN goes back to the game last chosen. */
+	 * actions, where LEFT / RIGHT move and DOWN goes back to the game last chosen. The other views
+	 * (Crux2's): one row of all the games (Flow, Showcase, Discs) as the shelf; one column (Table,
+	 * Wheel) as the list; rows (Grid, Wall, Bookcase) LEFT / RIGHT in the row and UP / DOWN by a row
+	 * (ui::homeColumns, as they are drawn), UP from the first row to the strip; Shelves LEFT / RIGHT
+	 * along the shelf, UP / DOWN between Recently played and All games, UP from the upper one to the
+	 * strip. */
 	void homeInput(uint32_t p)
 	{
 		if (!startPath.empty()) {
 			return;
 		}
 		homeCacheCheck();
-		const bool list = prefs.global("home_layout") == "list";
+		const ui::HomeLayout layout = homeLayout();
+		if (layout == ui::HomeLayout::Shelves) {
+			homeShelfCheck();
+		}
+		const bool list = layout == ui::HomeLayout::List || layout == ui::HomeLayout::Table || layout == ui::HomeLayout::Wheel;
+		const int columns = ui::homeColumns(layout, static_cast<float>(width));
 		const std::vector<int> &games = hc.games, &cards = hc.cards;
 		const LibraryEntry *e = selectedEntry();
 		const bool onGame = e && e->kind == LibraryEntry::Image;
@@ -9494,7 +9581,72 @@ public:
 				(entries[static_cast<size_t>(entry)].kind == LibraryEntry::Image ? lastGame : lastCard) = entry;
 			}
 		};
-		if (onGame) {
+		const auto toStrip = [&]() {
+			lastGame = selected;
+			choose(std::find(cards.begin(), cards.end(), lastCard) != cards.end() ? lastCard : cards.front());
+		};
+		if (onGame && layout == ui::HomeLayout::Shelves) {
+			const int n = static_cast<int>(games.size());
+			const int g = static_cast<int>(std::find(games.begin(), games.end(), selected) - games.begin());
+			const bool recent = homeShelf == 0 && !hc.recent.empty();
+			const int m = recent ? static_cast<int>(hc.recent.size()) : n;
+			int at = g;
+			if (recent) {
+				at = static_cast<int>(std::find(hc.recent.begin(), hc.recent.end(), g) - hc.recent.begin());
+				at = at >= m ? 0 : at;
+				homeRecentAt = at;
+			}
+			const int to = std::max(0, std::min(m - 1, at + ((p & PAD_RIGHT) ? 1 : 0) - ((p & PAD_LEFT) ? 1 : 0)));
+			if (((p & PAD_RIGHT) && at >= m - 1) || ((p & PAD_LEFT) && at == 0) || ((p & PAD_DOWN) && !recent) ||
+				((p & PAD_UP) && (recent || hc.recent.empty()) && cards.empty())) {
+				ui::listEdge();
+			}
+			if ((p & PAD_UP) && !recent && !hc.recent.empty()) {
+				// to Recently played, where it was left
+				homeShelf = 0;
+				homeRecentAt = std::max(0, std::min(static_cast<int>(hc.recent.size()) - 1, homeRecentAt));
+				choose(games[static_cast<size_t>(hc.recent[static_cast<size_t>(homeRecentAt)])]);
+			} else if ((p & PAD_UP) && !cards.empty()) {
+				toStrip();
+			} else if ((p & PAD_DOWN) && recent) {
+				homeShelf = 1;   // the same game, on All games
+			} else if (to != at) {
+				if (recent) {
+					homeRecentAt = to;
+				}
+				choose(games[static_cast<size_t>(recent ? hc.recent[static_cast<size_t>(to)] : to)]);
+			}
+		} else if (onGame && columns > 1) {
+			// rows of covers (Grid, Wall) or of books (Bookcase)
+			const int n = static_cast<int>(games.size());
+			const int at = static_cast<int>(std::find(games.begin(), games.end(), selected) - games.begin());
+			int to = at;
+			if ((p & PAD_LEFT) && at % columns > 0) {
+				to--;
+			} else if ((p & PAD_RIGHT) && at % columns < columns - 1 && at < n - 1) {
+				to++;
+			} else if (p & (PAD_LEFT | PAD_RIGHT)) {
+				ui::listEdge();
+			}
+			if ((p & PAD_DOWN) && to + columns < n) {
+				to += columns;
+			} else if ((p & PAD_DOWN) && to / columns < (n - 1) / columns) {
+				to = n - 1;   // (the last row is shorter: to its last game)
+			} else if (p & PAD_DOWN) {
+				ui::listEdge();
+			}
+			if ((p & PAD_UP) && to - columns >= 0) {
+				to -= columns;
+			} else if ((p & PAD_UP) && !cards.empty()) {
+				toStrip();
+				to = at;
+			} else if (p & PAD_UP) {
+				ui::listEdge();
+			}
+			if (to != at && selected == games[static_cast<size_t>(at)]) {
+				choose(games[static_cast<size_t>(to)]);
+			}
+		} else if (onGame) {
 			const int n = static_cast<int>(games.size());
 			const int at = static_cast<int>(std::find(games.begin(), games.end(), selected) - games.begin());
 			int to = at;
@@ -9577,7 +9729,8 @@ public:
 		homeSettle();
 		const ImVec2 S(static_cast<float>(width), static_cast<float>(height));
 		ui::HomeView v;
-		v.list = prefs.global("home_layout") == "list";
+		v.layout = homeLayout();
+		v.list = v.layout == ui::HomeLayout::List;
 		v.logo = uiLogo();
 		for (const int t : tabsShown()) {
 			v.tabs.push_back(tabName(t));   // 0.0.6: Internal (was "Games"), USB, Network
@@ -9609,6 +9762,16 @@ public:
 			}
 		}
 		homeCacheCheck();
+		if (v.layout == ui::HomeLayout::Shelves) {
+			homeShelfCheck();
+			v.recent = hc.recent;   // (24 at most)
+			v.shelf = homeShelf == 0 ? 0 : 1;
+		} else if (v.layout == ui::HomeLayout::Table) {
+			v.played = [this](size_t k) -> std::string {   // (asked for the rows in sight only)
+				const double at = ogbox::playedAt(entries[static_cast<size_t>(hc.games[k])].path);
+				return at > 0.0 ? ogbox::dateText(static_cast<int64_t>(at)) : std::string();
+			};
+		}
 		const std::vector<int> &games = hc.games, &cards = hc.cards;
 		v.gameSel = homeGameAt(selected);
 		if (v.gameSel < 0 && !games.empty()) {
@@ -9762,6 +9925,7 @@ public:
 			}
 			v.footer.push_back({ "T", "Game Details" });
 			v.footer.push_back({ "L2 R2", "A to Z" });
+			v.footer.push_back({ "TP", "View" });
 		} else {
 			v.footer = { { "LR", "Choose" }, { "X", "Open" } };
 			if (!games.empty()) {

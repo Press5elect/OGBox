@@ -27,6 +27,17 @@ void jumpLetter(ImDrawList *dl, ImVec2 c, char letter, float a);
 /* The largest size from max down to min (in steps) at which s fits w in lines at most. */
 float fitSize(F f, const std::string &s, float w, float max, float min, int lines, float lineGap = 1.05f);
 
+/* The home's parts every view has (ogbox_ui_home.cpp): the head; the foot; the strip of places and
+ * folders at y (its height); the chosen game's name, chips, words and buttons (the height they
+ * took); the words when there is no game. */
+void homeHead(ImDrawList *dl, ImVec2 screen, const HomeView &v);
+void homeFoot(ImDrawList *dl, ImVec2 screen, const HomeView &v);
+float homeStrip(ImDrawList *dl, ImVec2 screen, const HomeView &v, float y);
+float homeHero(ImDrawList *dl, const HomeView &v, float x, float y, float w, float a, float maxTitle, int titleLines, bool focused);
+void homeEmpty(ImDrawList *dl, const HomeView &v, ImVec2 at, float w);
+/* The views after Covers and List (ogbox_ui_views.cpp). */
+void drawHomeView(ImDrawList *dl, ImVec2 screen, const HomeView &v);
+
 } // namespace detail
 } // namespace ui
 
