@@ -16,6 +16,8 @@
  *
  *   ogbox_ui.cpp           the tokens, type, motion and the pieces every screen is made of
  *   ogbox_ui_home.cpp      the game list (covers or a list) and the game page
+ *   ogbox_ui_views.cpp     the game list's other views (shelves, grid, flow, bookcase, table,
+ *                          showcase, wheel, wall, discs)
  *   ogbox_ui_settings.cpp  the settings, a form over a screen, the on-screen keyboard
  *   ogbox_ui_screens.cpp   the list screens (mods, data folder, hard disk), the quick menu, the
  *                          notice, the boot screen, the in-game status, popups and toasts
@@ -283,7 +285,19 @@ struct HomeGame {
 	std::string genre;            // a word over the placeholder ("" none)
 	std::string sub, size;        // the list's second line: its region, its size
 	ImU32 tint{ 0 };              // its colour (the placeholder's; the light's)
+	std::string languages;        // the table's column ("" not known)
 };
+/* How the games are shown (Settings > Game list > View; the touch pad goes through them). Covers and
+ * List are OGBox's first two; the others are Crux2's library views. */
+enum class HomeLayout { Covers, List, Shelves, Grid, Flow, Bookcase, Table, Showcase, Wheel, Wall, Discs, Count };
+/* The setting's value for a view ("covers", "list", "shelves", ...) and its name ("Covers", ...). */
+const char *homeLayoutKey(HomeLayout l);
+const char *homeLayoutName(HomeLayout l);
+/* The view a setting's value names (Covers for one not known). */
+HomeLayout homeLayoutOf(const std::string &key);
+/* How many games a row of the view holds on a screen screenW wide (1: one row or one column of them
+ * all). The drawing and the controller's directions both ask here. */
+int homeColumns(HomeLayout l, float screenW);
 /* The places, folders, the dashboard and the actions: a strip of pills over the games. */
 struct HomeCard {
 	std::string title, sub;
@@ -326,6 +340,11 @@ struct HomeView {
 	std::vector<Hint> footer;
 	std::string version;
 	std::string busy;             // "Starting Hollow Harbor..." over everything
+	// the other views (ogbox_ui_views.cpp)
+	HomeLayout layout{ HomeLayout::Covers };   // (list above is the List view, as before)
+	std::vector<int> recent;      // Shelves: the games played, the newest first (indexes of games)
+	int shelf{ 1 };               // Shelves: which has the controller: 0 Recently played, 1 All games
+	std::function<std::string(size_t)> played;   // Table: when a game was last played ("" never; only rows in sight are asked)
 };
 void drawHome(ImDrawList *dl, ImVec2 screen, const HomeView &v);
 

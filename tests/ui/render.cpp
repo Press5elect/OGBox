@@ -823,6 +823,63 @@ int main(int argc, char **argv)
 		} },
 	};
 	{
+		/* The other views (ogbox_ui_views.cpp), each from a folder of 140 games: the made-up ones over
+		 * again with a number, every seventh without a cover; the 23rd chosen, three played. */
+		static std::vector<ui::HomeGame> many;
+		static std::vector<int> manyCover;
+		for (int i = 0; i < 140; i++) {
+			ui::HomeGame g = games[static_cast<size_t>(i % 10)];
+			if (i >= 10) {
+				g.title += " " + std::to_string(i / 10 + 1);
+				g.id += std::to_string(i);
+			}
+			g.sub = i % 3 == 0 ? "Europe" : i % 3 == 1 ? "USA" : "Japan";
+			g.size = i % 4 == 0 ? "6.9 GB" : "4.2 GB";
+			g.languages = i % 3 == 0 ? "En, Fr, De, Es, It" : i % 3 == 1 ? "En" : "";
+			const int cv = i % 7 == 3 ? 1 : i % 10;   // (1 and 4 have none)
+			manyCover.push_back(cv);
+			if (!covers[static_cast<size_t>(cv)]) {
+				g.tint = ui::tintFor(g.title);
+			}
+			many.push_back(g);
+		}
+		const auto viewFrame = [&](ui::HomeLayout layout, int sel, bool strip) {
+			return [&, layout, sel, strip](ImDrawList *dl, ImVec2 S) {
+				ui::HomeView v = home;
+				v.layout = layout;
+				v.games = many;
+				v.cover = [&](size_t i) { return covers[static_cast<size_t>(manyCover[i])]; };
+				v.gameSel = sel;
+				v.title = many[static_cast<size_t>(sel)].title;
+				v.chips = { { "Europe", 0 }, { "4.2 GB", 0 }, { "2 mods on", 1 }, { "4D530039 v1", 0 } };
+				v.meta = "Left off 2 hours ago. In /data/ogbox/games.";
+				v.recent = { 22, 5, 61 };
+				v.shelf = strip ? 1 : 0;
+				v.played = [](size_t i) { return i % 5 == 2 ? std::string("3 days ago") : i % 5 == 0 ? std::string("12 Nov 2026") : std::string(); };
+				v.footer = { { "X", "Continue" }, { "S", "From the start" }, { "T", "Game Details" }, { "L2 R2", "A to Z" }, { "TP", "View" },
+					{ "OPT", "Settings" }, { "O", "Back" } };
+				if (strip) {
+					v.focusRow = 1;
+					v.cardSel = 1;
+				}
+				const size_t cv = static_cast<size_t>(manyCover[static_cast<size_t>(sel)]);
+				ui::backdrop(dl, S, { many[static_cast<size_t>(sel)].tint, blurs[cv], many[static_cast<size_t>(sel)].id });
+				ui::drawHome(dl, S, v);
+			};
+		};
+		for (int l = static_cast<int>(ui::HomeLayout::Shelves); l < static_cast<int>(ui::HomeLayout::Count); l++) {
+			const ui::HomeLayout layout = static_cast<ui::HomeLayout>(l);
+			frames.push_back({ std::string("home-") + ui::homeLayoutKey(layout), viewFrame(layout, 22, false) });
+		}
+		// the strip with the controller; a game without a cover chosen; the list's last game
+		frames.push_back({ "home-grid-strip", viewFrame(ui::HomeLayout::Grid, 22, true) });
+		frames.push_back({ "home-shelves-all", viewFrame(ui::HomeLayout::Shelves, 31, true) });
+		frames.push_back({ "home-wall-end", viewFrame(ui::HomeLayout::Wall, 139, false) });
+		frames.push_back({ "home-flow-nocover", viewFrame(ui::HomeLayout::Flow, 24, false) });
+		frames.push_back({ "home-discs-nocover", viewFrame(ui::HomeLayout::Discs, 24, false) });
+		frames.push_back({ "home-bookcase-end", viewFrame(ui::HomeLayout::Bookcase, 139, false) });
+	}
+	{
 		/* 1.0.4: the loading screen in both themes; then the screens again at Larger text with High
 		 * contrast (and Reduce motion: their motion at its end), at 2160 lines and at 1080 */
 		const auto loadFrame = [&](const ui::LoadingView &lv) {
@@ -848,7 +905,8 @@ int main(int argc, char **argv)
 		big.text = 1.3f;
 		big.contrast = true;
 		big.still = true;
-		const std::vector<std::string> again = { "home", "home-list", "game", "game-states", "settings", "network", "controller",
+		const std::vector<std::string> again = { "home", "home-list", "home-shelves", "home-grid", "home-flow", "home-bookcase",
+			"home-table", "home-showcase", "home-wheel", "home-wall", "home-discs", "game", "game-states", "settings", "network", "controller",
 			"keyboard", "mods", "storage", "storage-moving", "hdd", "quick", "quick-edit", "notice", "hud", "popup", "loading",
 			"loading-long", "loading-failed", "loading-code", "interface" };
 		const size_t n = frames.size();

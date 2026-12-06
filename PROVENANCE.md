@@ -264,6 +264,11 @@ Among it:
   PSGopher's changes to its optical flow (Press5elect, PSGopher `d122736`, its "PSGopher" hunks under
   PSGopher's attribution term): the still guard in the composite, and the descriptor sets asked again
   from a larger pool with the failure's Vulkan results said;
+- Crux2's library views (Press5elect, GPL-3.0-or-later, under Crux2's own attribution term; Crux2
+  `f0efa95`, `ps5/frontend/bigpicture/bp_library.cpp`, itself from PSFlyCast's `shell/ps5/bigpicture.cpp`,
+  GPL-2.0-or-later): the game list's Shelves, Grid, Flow, Bookcase, Table, Showcase, Wheel, Wall and
+  Discs views and their directions (`ps5/src/ogbox_ui_views.cpp`, `homeInput` in
+  `ps5/src/ogbox_main.cpp`), drawn with OGBox's own menu pieces;
 - MihawkGen (Mihawk, GPL-3.0-or-later);
 - the AMD FidelityFX SDK and FSR 1 (AMD, MIT), NVIDIA Image Scaling (NVIDIA, MIT), and SMAA (its
   authors, MIT);

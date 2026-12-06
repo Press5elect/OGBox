@@ -510,9 +510,17 @@ std::vector<Option> makeOptions()
 			"libretro's thumbnails by its Redump name, else MobCat's scans of the boxes by the disc's serial, else "
 			"the picture in the disc's own default.xbe. A game's page shows its description from Wikipedia.",
 			kOnOff, "1");
-		place("home_layout", "View", "The games as a row of covers with the chosen one's details beside them, or as a "
-			"list with the chosen one's cover and details at the right (for big folders).",
-			{ { "covers", "Covers" }, { "list", "List" } }, "covers");
+		place("home_layout", "View", "How the games are shown. Covers: a row of covers with the chosen one's details over "
+			"them. List: a list with the chosen one's cover and details at the right (for big folders). Shelves: the games "
+			"played last and all of them in rows. Grid and Wall: every cover in rows. Flow: the covers in a row, the "
+			"others turned aside. Bookcase: the games as books. Table: a row for each game with its region, languages, "
+			"when it was played and its size. Showcase: the chosen one large over a strip of covers. Wheel: the names "
+			"on a wheel. Discs: the games' discs, the chosen one turning. The touch pad's click on the game list goes "
+			"through them.",
+			{ { "covers", "Covers" }, { "list", "List" }, { "shelves", "Shelves" }, { "grid", "Grid" }, { "flow", "Flow" },
+				{ "bookcase", "Bookcase" }, { "table", "Table" }, { "showcase", "Showcase" }, { "wheel", "Wheel" },
+				{ "wall", "Wall" }, { "discs", "Discs" } },
+			"covers");
 		place("list_layout", "View", "The folder's discs as a list, or as a grid of their covers.",
 			{ { "list", "List" }, { "grid", "Grid of covers" } }, "list");
 		place("list_names", "Names", "The discs' names as their files have them, or without the extension and the "
