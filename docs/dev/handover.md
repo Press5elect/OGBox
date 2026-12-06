@@ -17,13 +17,22 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 | Tree | Branch | State |
 | --- | --- | --- |
 | `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | `0852aab` (Insignia, Online mode) on `171f860` (#32) on `8134eb1` (FN), unpushed |
-| `/home/user/hx-wt/pcbis` | `wg-hotblock` (local) | `4b34329ba4` on `4dbb4dab98` (FT's core): build FX |
+| `/home/user/hx-wt/pcbis` | `wg-defrag` (local) | `d1dc9ce009` (the defrag blit fix) on `wg-hotblock` (`4b34329ba4`, build FX) on `4dbb4dab98` (FT's core) |
+| `/home/user/hx-wt/defrag` | `wg-defrag-ft` (local) | `5307ea8374` (the same fix) on `4dbb4dab98` (FT's core), without the hot-block change FX showed no benefit from: the core for the next `4B4E0034` build |
 | `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR; `6d1b29a957`: build FS; `4dbb4dab98`: build FT |
 | `/home/user/ogbox-wt/nexus` | `ui-nexus` | `48d3e67` Nexus Core theme (build FO), local only |
 
 `fq-work` = `fp-work` + reverts of `0021f1326d` (diagnostic) and `c3305bd19c` (report submits:
 no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `1c547ce0cf`
 (constant generation only on a change) and `10442e6384` (`cpu_used` expiry), the xbased ports.
+
+## Found, not built yet (the owner asked for no build)
+
+`4B4E0034`'s spikes: the heap's defragmenting blits (160 x 318 at pitch 640) went image to image
+from a 160 x 120 target's 120 rows and wrote no memory (open-work.md's row). Fix on
+`wg-defrag-ft`, PC-tested (`tests/cohalias defrag`). The next test build's question, when the
+owner asks for one: 4B4E0034 at 2x, attacking at the spots that broke: do the spikes stay away,
+and does the lawn stay right?
 
 ## Test builds waiting on the owner
 
