@@ -849,6 +849,65 @@ static void test_user(void)
     puts("patches: the player's own patches: joined, listed, checked, applied as they should be");
 }
 
+/* 1.0.8: the patches applied list their find and count records for the title update's XBE of the
+ * same name (the core applies them there), after the files; one that changes an XBE by an offset
+ * lists none */
+static void test_update(void)
+{
+    char base[] = "/tmp/ogbox-patches-XXXXXX";
+    assert(mkdtemp(base));
+    char gamedata[600];
+    subdir(g_title, sizeof(g_title), base, "title");
+    subdir(gamedata, sizeof(gamedata), g_title, "gamedata");
+    ogbox_patches_set_user_dir("", "");
+    write_text(gamedata, "patches.db",
+               "P\t4F475802\t*\tpu1\t60 FPS\tFinds\tOGBox\t\tOGBox\t\nT\tdefault.xbe\nF\tF00DFACE\t0BADC0DE\n"
+               "P\t4F475802\t*\tpu2\tMisc\tCounted\tOGBox\t\tOGBox\t\nT\tdefault.xbe\nN\t1122334455\t1\n"
+               "F\t1122334455\t1122339955\n"
+               "P\t4F475802\t*\tpu3\tMisc\tOffset\tOGBox\t\tOGBox\t\nT\tdefault.xbe\nF\t6677\t6688\nO\t10\tAA\n");
+    write_text(g_title, "mods.txt", "4F475802.1 patch pu1\n4F475802.1 patch pu2\n4F475802.1 patch pu3\n");
+    g_xbe.size = g_xbe.cap = 0x1000;
+    g_xbe.data = malloc(g_xbe.size);
+    for (size_t i = 0; i < g_xbe.size; i++) {
+        g_xbe.data[i] = (uint8_t)(i * 7 + 3);
+    }
+    memcpy(g_xbe.data + 0x100, "\xF0\x0D\xFA\xCE", 4);
+    memcpy(g_xbe.data + 0x200, "\x11\x22\x33\x44\x55", 5);
+    memcpy(g_xbe.data + 0x300, "\x66\x77", 2);
+    g_logn = 0;
+    g_log[0] = 0;
+    size_t got = 0;
+    uint8_t *out = prepare(base, "4F475802.1", &got);
+    assert(out && got == 0x1000 && !memcmp(out + 0x100, "\x0B\xAD\xC0\xDE", 4) && out[0x203] == 0x99 &&
+           out[0x10] == 0xAA);
+    free(out);
+    assert(logged("patches: 3 of 3 applied") && logged("2 of them for a title update's XBE too"));
+    char mpath[700], text[4096];
+    snprintf(mpath, sizeof(mpath), "%s/manifest.txt", base);
+    FILE *m = fopen(mpath, "r");
+    assert(m);
+    const size_t n = fread(text, 1, sizeof(text) - 1, m);
+    fclose(m);
+    text[n] = 0;
+    const char *want = "ufind\t$u\\default.xbe\tpu1\tF00DFACE\t0BADC0DE\n"
+                       "ucount\t$u\\default.xbe\tpu2\t1122334455\t1\n"
+                       "ufind\t$u\\default.xbe\tpu2\t1122334455\t1122339955\n";
+    const char *at = strstr(text, want);
+    if (!at || strncmp(text, "file\t", 5) || strstr(text, "pu3") || at[strlen(want)]) {
+        fprintf(stderr, "patches: the manifest:\n%s", text);
+        assert(false);
+    }
+    /* none on: no lines */
+    write_text(g_title, "mods.txt", "# none\n");
+    assert(!prepare(base, "4F475802.1", &got));
+    free(g_xbe.data);
+    g_xbe.data = NULL;
+    char rm[700];
+    snprintf(rm, sizeof(rm), "rm -rf '%s'", base);
+    assert(system(rm) == 0);
+    puts("patches: a title update's XBE: the find and count records listed, none for an offset's patch");
+}
+
 int main(int argc, char **argv)
 {
     test_ips();
@@ -856,6 +915,7 @@ int main(int argc, char **argv)
     test_bps_hostile();
     test_records();
     test_user();
+    test_update();
     if (argc > 1) {
         test_shipped(argv[1]);
     }

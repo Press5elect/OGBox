@@ -16,6 +16,7 @@
 #include "native/core/xdvdfs.h"
 
 #include <ctype.h>
+#include <stdarg.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1903,6 +1904,91 @@ bool ogbox_online(void)
     return g_online;
 }
 
+/* 1.0.8: a patch's records for the title update's XBEs of the names it changes on the disc
+ * (Xbox Live updates the console boots in place of the disc's XBE: E:\\TDATA\\<title ID>\\$u):
+ * its F records as "ufind" lines, its N records as "ucount", one patch's for one XBE in a row; the
+ * core applies them when the update is installed, each find there exactly once. None for a patch
+ * that changes an XBE by anything but F records (an offset or a file is the disc's own), nor for
+ * a file that is not an XBE. Returns 1 when it wrote any. */
+typedef struct UpdBuf {
+    char *s;
+    size_t len, cap;
+    bool bad;
+} UpdBuf;
+
+static void upd_printf(UpdBuf *u, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if (n < 0 || u->bad) {
+        u->bad = true;
+        return;
+    }
+    if (u->len + (size_t)n + 1 > u->cap) {
+        size_t cap = u->cap ? u->cap : 4096;
+        while (cap < u->len + (size_t)n + 1) {
+            cap *= 2;
+        }
+        char *s = realloc(u->s, cap);
+        if (!s) {
+            u->bad = true;
+            return;
+        }
+        u->s = s;
+        u->cap = cap;
+    }
+    va_start(ap, fmt);
+    vsnprintf(u->s + u->len, (size_t)n + 1, fmt, ap);
+    va_end(ap);
+    u->len += (size_t)n;
+}
+
+static unsigned update_records(UpdBuf *out, const Entry *e)
+{
+    if (strpbrk(e->p.id, "\t\r\n")) {
+        return 0;
+    }
+    const char *tname = "default.xbe";
+    for (size_t k = 0; k < e->nlines; k++) {   /* any XBE changed otherwise: none */
+        const char *l = e->lines[k];
+        if (l[0] == 'T' && l[1] == '\t') {
+            tname = l + 2;
+            continue;
+        }
+        const size_t tl = strlen(tname);
+        if (tl > 4 && !strcasecmp(tname + tl - 4, ".xbe") && l[0] != 'C' && l[0] != 'F' && l[0] != 'N') {
+            return 0;
+        }
+    }
+    unsigned wrote = 0;
+    tname = "default.xbe";
+    for (size_t k = 0; k < e->nlines; k++) {
+        const char *l = e->lines[k];
+        if (l[0] == 'T' && l[1] == '\t') {
+            tname = l + 2;
+            continue;
+        }
+        const size_t tl = strlen(tname);
+        if (tl <= 4 || strcasecmp(tname + tl - 4, ".xbe") || strpbrk(tname, "\t\r\n") ||
+            (l[0] != 'F' && l[0] != 'N') || l[1] != '\t') {
+            continue;
+        }
+        /* "F\t<find>\t<replace>" / "N\t<find>\t<count>": the two fields, as they are */
+        const char *a = l + 2, *t = strchr(a, '\t');
+        if (!t) {
+            continue;
+        }
+        const char *b = t + 1, *t2 = strchr(b, '\t');
+        const int na = (int)(t - a), nb = t2 ? (int)(t2 - b) : (int)strlen(b);
+        upd_printf(out, "%s\t$u\\%s\t%s\t%.*s\t%.*s\n", l[0] == 'F' ? "ufind" : "ucount", tname, e->p.id, na, a, nb,
+                b);
+        wrote = 1;
+    }
+    return wrote;
+}
+
 int ogbox_patches_prepare(const NcDisc *disc, const char *key, const char *work_dir, FILE *manifest)
 {
     /* 1.0.4: default.xbe's CRC-32 and size, if the release check didn't read them (the player's BPS
@@ -1961,6 +2047,11 @@ int ogbox_patches_prepare(const NcDisc *disc, const char *key, const char *work_
     unsigned ntargets = 0;
     memset(targets, 0, sizeof(targets));
     unsigned applied = 0;
+    /* 1.0.8: the find and count records of the patches applied, for the title update's XBE of the
+     * same name (the core applies them to it when one is installed: hakux-native mods.c "ufind");
+     * written after the files (a line of another kind ends the core's file lines) */
+    UpdBuf upd = {0};
+    unsigned upd_patches = 0;
     for (unsigned i = 0; i < g_ndb; i++) {
         Entry *e = &g_db[i];
         if (!e->p.on) {
@@ -2049,6 +2140,7 @@ int ogbox_patches_prepare(const NcDisc *disc, const char *key, const char *work_
             applied++;
             pshakux_log("patches:   %s (%s, %s by %s): applied%s%s", e->p.name, e->p.id, e->p.category, e->p.author,
                         e->how ? "; yours, for this game: " : "", e->how ? e->how : "");
+            upd_patches += update_records(&upd, e);
         } else {
             /* the targets as they were before this patch */
             for (unsigned u = nundo; u-- > 0;) {
@@ -2084,6 +2176,11 @@ int ogbox_patches_prepare(const NcDisc *disc, const char *key, const char *work_
         }
         free(t->buf.data);
     }
+    if (upd.len && !upd.bad) {
+        fwrite(upd.s, 1, upd.len, manifest);
+        pshakux_log("patches: %u of them for a title update's XBE too, if one is installed", upd_patches);
+    }
+    free(upd.s);
     pshakux_log("patches: %u of %u applied", applied, on);
     db_reset();
     return files;

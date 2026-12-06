@@ -118,6 +118,11 @@ OGBox when the patch is regenerated.
   to the picture's 120 Hz pickups, the rest carried), and one that counts fixed ticks by the clock
   gets frames of 0 and 2 ticks (4541009E, 45410049). At 30 a game's own floor (a 33 ms minimum
   step) can hide it. Model the frame times on the PC before the console round.
+- **A game's time can be right while one effect counts frames.** Unreal Engine 2 games: an
+  animated texture (a chain of frames) whose MaxFrameRate is 0 goes to its next frame at every
+  tick of the engine (UTexture's Tick), so at 60 it runs twice as fast while everything else keeps
+  its speed (55530041's cave water light). Look for that branch in any UE2 game given a higher
+  frame rate: material panners and oscillators read the level's clock and are fine.
 - **Sub-agents make confident mistakes.** Check an agent's patch against the code yourself: where
   its new code goes (is that function really unreachable?), what each skipped path leaves in the
   registers, and that the lines reproduce the patched file.

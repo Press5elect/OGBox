@@ -16,6 +16,11 @@ refresh: 120
 # (1/128, the constant at 0x482294). The engine's max tick rate is 0 (0x168E04), the menu's
 # loop (default.xbe 0x81138) takes the frame's real time without a minimum, and the physics
 # steps at a fixed 1/60 from the time that has added up (0x18147F): the speed stays.
+# An animated texture (a chain of frames, such as the caves' water light on the walls) with no
+# frame rate of its own (MaxFrameRate 0) goes to its next frame at every engine tick (UTexture's
+# Tick, 0x17901F): 30 frames a second on the Xbox, 4 times as fast at 120. Such a texture is now
+# given a rate of 35 (the rest of the Tick: next frame once 1/35 s has added up), so it goes on at
+# every tick at 30 frames a second, at every 2nd at 60 and every 4th at 120: 30 a second.
 [default.xbe]
 0x001B52D5: 02 00 00 80 -> 01 00 00 80
 0x001B1F5A: 02 00 00 80 -> 01 00 00 80
@@ -26,3 +31,17 @@ refresh: 120
 0x00014919: 74 0C -> 90 90
 0x0047F384: 23 87 88 3C -> 23 87 08 3C
 0x001DD2B4: F3 0F 10 05 74 AF 4C 00 -> F3 0F 10 05 94 22 48 00
+0x00179042: 8B 06 8B CE FF 90 08 01 00 00 E9 DD 00 00 00 -> C7 86 B0 00 00 00 00 00 0C 42 90 90 90 90 90
+# The Xbox Live title update's sc3.xbe (55530038 version 402, E:\TDATA\55530038\$u), which the
+# console boots for the disc's when it is installed (a new mission): the same five changes at its
+# addresses (found by the 60 FPS patch's byte patterns, each once in the file; the frame-time
+# minimum the one constant 0.016666 the main loop reads, 0x19E03; the view's movss 0x34 into its
+# function, as on the disc; 1/128 the one such constant in .rdata), and the animated textures'
+# rate (UTexture's Tick at 0x179AE6, the same code)
+[$u\sc3.xbe]
+0x002682DF: 02 00 00 80 -> 01 00 00 80
+0x00264FD8: 02 00 00 80 -> 01 00 00 80
+0x000148AC: 74 0C -> 90 90
+0x00480184: 23 87 88 3C -> 23 87 08 3C
+0x001DDEE7: F3 0F 10 05 FC BD 4C 00 -> F3 0F 10 05 E4 30 48 00
+0x00179B09: 8B 06 8B CE FF 90 08 01 00 00 E9 DD 00 00 00 -> C7 86 B0 00 00 00 00 00 0C 42 90 90 90 90 90
