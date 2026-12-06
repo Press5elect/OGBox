@@ -633,6 +633,12 @@ struct Copier {
 			copied += static_cast<uint64_t>(n);
 		}
 		close(in);
+		/* 1.0.4: on the drive before its source is deleted, as the helper's copies are (a drive pulled
+		 * after a move had the only copy still in the console's memory) */
+		if (ok && fsync(out) != 0 && errno != EINVAL && errno != ENOSYS && errno != EOPNOTSUPP) {
+			error = to + ": " + std::strerror(errno);
+			ok = false;
+		}
 		if (close(out) != 0 && ok) {
 			error = to + ": " + std::strerror(errno);
 			ok = false;

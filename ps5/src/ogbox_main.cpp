@@ -356,10 +356,26 @@ bool isDiscImage(const std::string &name)
 		/* 0.0.3: CCI (Cerbios's compressed images); an image split in parts shows as its first,
 		 * game.1.iso (its .2, .3 ... are read with it). 0.0.8: CSO (Stellar's, the original
 		 * console's; ciso.py writes game.1.cso and, past 4 GiB, game.2.cso) */
-		return !(dot >= 2 && name[dot - 2] == '.' && name[dot - 1] >= '2' && name[dot - 1] <= '9');
+		/* 1.0.4: whether a .2 to .9 is a later part is the folder's to say (laterPartOf: its .1 is
+		 * there): a single image named "Name.2.iso" was never listed */
+		return true;
 	}
 	/* 0.0.8: an XBE: the folder it is in booted as the disc (an extracted game, homebrew) */
 	return !strcasecmp(ext, "xbe");   // 0.1.59: CHD (chdman createdvd)
+}
+
+/* 1.0.4: for "game.2.iso" (.2 to .9 before a disc image's extension), its first part's name,
+ * "game.1.iso": with that file in the same folder this one is read with it and not listed. */
+std::string laterPartOf(const std::string &name)
+{
+	const size_t dot = name.rfind('.');
+	if (dot == std::string::npos || dot < 2 || name[dot - 2] != '.' || name[dot - 1] < '2' || name[dot - 1] > '9' ||
+		!strcasecmp(name.c_str() + dot + 1, "xbe") || !isDiscImage(name)) {
+		return std::string();
+	}
+	std::string first = name;
+	first[dot - 1] = '1';
+	return first;
 }
 
 std::string sizeText(int64_t bytes)
@@ -578,6 +594,19 @@ bool listFolder(const std::string &folder, std::vector<LibraryEntry> &out, std::
 	const auto byName = [](const LibraryEntry &a, const LibraryEntry &b) {
 		return strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
 	};
+	/* 1.0.4: an image's later parts left out, where its first part is here */
+	{
+		std::vector<std::string> names;   // (as they are before any is moved)
+		for (const LibraryEntry &e : images) {
+			names.push_back(e.name);
+		}
+		images.erase(std::remove_if(images.begin(), images.end(), [&names](const LibraryEntry &e) {
+			const std::string first = laterPartOf(e.name);
+			return !first.empty() && std::any_of(names.begin(), names.end(), [&first](const std::string &o) {
+				return !strcasecmp(o.c_str(), first.c_str());
+			});
+		}), images.end());
+	}
 	std::sort(folders.begin(), folders.end(), byName);
 	std::sort(images.begin(), images.end(), byName);
 	out = std::move(folders);
@@ -1293,6 +1322,7 @@ public:
 		double since{ 0.0 }, lastLog{ 0.0 };
 		uint64_t cacheFirst{ 0 };    // the cache drives' bytes held when it began (the bar's start)
 		bool cacheLeft{ false };     // CIRCLE: the cache drives' unwritten bytes left (the game copies them again)
+		double syncAlone{ -1.0 };    // 1.0.4: since when only the save sync is left (30 s: the exit goes on)
 	} leave;
 	// a small list of choices over a screen (a confirmation, a place, an action)
 	struct Popup {
@@ -1658,10 +1688,10 @@ public:
 			}
 		}
 		CoverTex &t = it->second;
+		t.used = framesDrawn;   // 1.0.4: a failed one too (it was always the first let go, then read again)
 		if (t.failed || t.set == VK_NULL_HANDLE) {
 			return nullptr;
 		}
-		t.used = framesDrawn;
 		*w = static_cast<float>(t.w);
 		*h = static_cast<float>(t.h);
 		return reinterpret_cast<ImTextureID>(t.set);
@@ -1673,8 +1703,14 @@ public:
 		coverUploads = 0;
 		for (size_t i = 0; i < coverRetired.size();) {
 			if (framesDrawn >= coverRetired[i].first) {
-				ui.freeTexture(coverRetired[i].second.set);
-				coverRetired[i].second.tex.destroy();
+				/* 1.0.4: one that never became a texture (a picture that couldn't be read, kept as "failed")
+				 * has no device: destroy() read it through null when the cache let it go */
+				if (coverRetired[i].second.set != VK_NULL_HANDLE) {
+					ui.freeTexture(coverRetired[i].second.set);
+				}
+				if (coverRetired[i].second.tex.device) {
+					coverRetired[i].second.tex.destroy();
+				}
 				coverRetired.erase(coverRetired.begin() + static_cast<long>(i));
 			} else {
 				i++;
@@ -1756,7 +1792,18 @@ public:
 				if (!ps5vfs_is_virtual(game.c_str()) && stat(game.c_str(), &st) != 0) {
 					continue;   // (gone, or its drive not plugged in)
 				}
-				entries.push_back({ LibraryEntry::Image, baseName(game), game, 0, std::string() });
+				/* 1.0.4: an extracted game by its folder's name, as its folder lists it (every one was
+				 * "default.xbe": one name for the covers and the row) */
+				std::string shown = baseName(game);
+				if (!strcasecmp(shown.c_str(), "default.xbe")) {
+					const size_t cut = game.find_last_of('/');
+					const std::string parent = cut == std::string::npos ? std::string() : baseName(game.substr(0, cut));
+					if (!parent.empty()) {
+						shown = parent;
+					}
+				}
+				entries.push_back({ LibraryEntry::Image, shown, game, 0,
+					shown == baseName(game) ? std::string() : std::string("Extracted game (a folder)") });
 				if (entries.size() > 40) {
 					break;
 				}
@@ -2130,8 +2177,22 @@ public:
 		}
 		PshxWrites w;
 		pshx_core_writes(&w);
-		const bool syncing = ogbox::saveSyncRunning();
+		bool syncing = ogbox::saveSyncRunning();
 		const double now = now_seconds();
+		/* 1.0.4: a save sync whose place stopped answering held the exit for good (a game's start gives
+		 * it 30 s): with only the sync left for 30 s, the exit goes on; the copy it was making is marked
+		 * in its list and made again at the next sync */
+		if (syncing && !w.writes && !w.closes) {
+			if (leave.syncAlone < 0.0) {
+				leave.syncAlone = now;
+			} else if (now - leave.syncAlone >= 30.0) {
+				pshakux_log("ogbox: %s: the save sync still copying after 30 s (its place may not be answering): left",
+					leave.what.c_str());
+				syncing = false;
+			}
+		} else {
+			leave.syncAlone = -1.0;
+		}
 		const bool saves = w.writes || w.closes || syncing;
 		if (!saves && (!w.cache_bytes || leave.cacheLeft)) {
 			pshakux_log("ogbox: %s: the disk's writes done after %.1f s%s", leave.what.c_str(), now - leave.since,

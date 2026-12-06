@@ -306,6 +306,30 @@ void testCutOffCopyMadeAgain()
 	expect(fs.kept.find("\tS\n") == std::string::npos, "the next sync: the mark taken away");
 }
 
+/* 1.0.4: a send that failed before it wrote anything leaves its mark; a newer save another console
+ * put there meanwhile is not lost when the send is made again: it is put away first */
+void testCutOffCopyKeepsWhatItGoesOver()
+{
+	Files fs;
+	Records records;
+	fs.put(H + "/AAAA0001/save.dat", "v1");
+	run(fs, records);
+	fs.put(H + "/AAAA0001/save.dat", "v2 here");
+	fs.writesThereLeft = 0;   // the place drops: nothing written
+	Result r = run(fs, records);
+	expect(r.failed == 1 && fs.get(T + "/AAAA0001/save.dat") == "v1", "a send that wrote nothing: there as it was");
+	Records reread = parseRecords(fs.kept);
+	fs.writesThereLeft = -1;
+	fs.put(T + "/AAAA0001/save.dat", "v3 from another console");
+	r = run(fs, reread);
+	expect(r.sent == 1 && fs.get(T + "/AAAA0001/save.dat") == "v2 here", "made again: sent");
+	bool away = false;
+	for (const auto &[path, data] : fs.files) {
+		away = away || (path.rfind("there/OGBox/Saves/.older", 0) == 0 && data.first == "v3 from another console");
+	}
+	expect(away, "made again: what it went over is in the older saves");
+}
+
 /* 1.0.3: a listing that fails is no "not there": nothing is copied over the save it didn't list */
 void testFailedSaveListingThere()
 {
@@ -524,6 +548,7 @@ int main()
 	testThereDoesNotAnswer();
 	testStopsWhenAGameStarts();
 	testCutOffCopyMadeAgain();
+	testCutOffCopyKeepsWhatItGoesOver();
 	testFailedSaveListingThere();
 	testFailedSubfolderListingHere();
 	testFailedTitleListingHere();

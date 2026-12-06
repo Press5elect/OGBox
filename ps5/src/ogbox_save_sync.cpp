@@ -408,6 +408,19 @@ Result sync(const Io &io, const Folders &folders, Records *records, time_t now)
 		/* a copy cut off at the last sync: made again, from the side it was made from */
 		if (rec && rec->pending && (rec->pending == 'S' ? h.exists : t.exists)) {
 			const bool toThere = rec->pending == 'S';
+			/* 1.0.4: what the copy goes over put away first when it isn't the same already: the mark stays
+			 * after a copy that wrote nothing too (the place dropped at the first read), and that side
+			 * may have a newer save by now (played on here, or sent by another console) */
+			const bool overExists = toThere ? t.exists : h.exists;
+			if (overExists && !sameContent(io, hereP, thereP, dir)) {
+				const std::string away = join(join(toThere ? folders.olderThere : folders.olderHere, it.titleId), awayName(name, dir, now));
+				io.makeFolder(parentOf(away));
+				if (!copyItem(io, toThere ? thereP : hereP, away, dir, false)) {
+					result.failed++;
+					result.lines.push_back(label + ": cut off at the last sync, and what it would go over could not be put away: left as it is");
+					continue;
+				}
+			}
 			count(copy(toThere, true), toThere, "again: cut off at the last sync");
 			continue;
 		}

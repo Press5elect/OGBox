@@ -14,6 +14,7 @@
 #include "platform/ps5_bootlog.h"
 #include "platform/vfs/ps5_vfs.h"
 
+#include <random>
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -467,9 +468,20 @@ bool hddExportSave(const HddTitle &title, const HddSave &save, const std::string
 		std::string ignored;
 		copyFile(meta, dir + "/TitleMeta.xbx", ignored);
 	}
-	const std::string to = dir + "/" + save.folder;
+	/* 1.0.4: copied beside its place first, as an import is (1.0.3): the drive filling half-way took the
+	 * backup made before and left half a save in its place */
+	const std::string to = dir + "/" + save.folder, fresh = to + ".new";
+	removeTree(fresh);
+	if (!copyTree(save.path, fresh, why)) {
+		removeTree(fresh);
+		return false;
+	}
 	removeTree(to);
-	return copyTree(save.path, to, why);
+	if (std::rename(fresh.c_str(), to.c_str()) != 0) {
+		why = to + ": " + std::strerror(errno);
+		return false;
+	}
+	return true;
 }
 
 bool hddImportSave(const SaveCopy &copy, const std::string &hddRoot, bool overwrite, std::string &why)
@@ -907,6 +919,47 @@ bool startSaveSync(const std::string &hddRoot, const SyncPlace &place, std::func
 		std::string text;
 		syncRead(list, &text);
 		savesync::Records records = savesync::parseRecords(text);
+		/* 1.0.4: the place known by a mark of its own, not by its path: another USB drive in the same
+		 * port, or shares mounted in another order, had this list taken for theirs, and their saves
+		 * brought over the console's. A place that isn't the list's: synced as one never synced
+		 * (the same files remembered, different ones: the newer kept, the other put away). */
+		{
+			const std::string markThere = place.path + "/OGBox/Saves/.place", markHere = list + ".place";
+			std::string there, here;
+			syncRead(markThere, &there);
+			syncRead(markHere, &here);
+			const auto word = [](std::string v) {
+				while (!v.empty() && (v.back() == '\n' || v.back() == '\r' || v.back() == ' ')) {
+					v.pop_back();
+				}
+				return v;
+			};
+			there = word(there);
+			here = word(here);
+			if (!here.empty() && there != here) {
+				pshakux_log("save sync: %s is not the place this list was made with (%s, not %s): synced as a new place",
+					place.name.c_str(), there.empty() ? "no mark" : there.c_str(), here.c_str());
+				records.clear();
+			}
+			if (there.empty()) {
+				char id[40];
+				std::random_device rd;
+				std::snprintf(id, sizeof(id), "%08lx%08x", static_cast<unsigned long>(std::time(nullptr)), static_cast<unsigned>(rd()));
+				there = id;
+				syncMakeFolder(place.path + "/OGBox");
+				syncMakeFolder(place.path + "/OGBox/Saves");
+				if (!syncWrite(markThere, there + "\n")) {
+					there.clear();   // (it can't be marked: its path alone, as before)
+				}
+			}
+			if (there != here) {
+				if (there.empty()) {
+					syncRemove(markHere);
+				} else {
+					syncWrite(markHere, there + "\n");
+				}
+			}
+		}
 		const savesync::Io io = syncIo(list);
 		pshakux_log("save sync: %s with %s", folders.here.c_str(), folders.there.c_str());
 		const savesync::Result r = savesync::sync(io, folders, &records, std::time(nullptr));
