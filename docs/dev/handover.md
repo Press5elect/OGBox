@@ -31,7 +31,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
-| GI | GH + the game-fixes download keeps a test build's own files (section "Build GI") | GG's question, again: the log must have no `fixes: updated gamedata/patches.db` line, and `the title update's file: 4 records applied` |
+| GI (ZIP sha256 starts `9a0cfcbb5126a469`, identity `bffa4c180e500d9d`) | GH + the game-fixes download keeps a test build's own files (section "Build GI") | GG's question, again: the log must have no `fixes: updated gamedata/patches.db` line, and `the title update's file: 4 records applied` |
 | GH (ZIP sha256 starts `e9a0b46e60d956a9`, identity `46829dd0bf3f0a09`) | GG with the 60 FPS patch's two sc3.xbe finds shortened so they are in the update too; replaces GG, which would leave the patch out of the update | GG's question |
 |  | **Answered: the 60 FPS patch didn't work on the update** (log `46829dd0bf3f0a09`): the console's game-fixes download replaced GH's `patches.db` with main's (`fixes: updated gamedata/patches.db`), whose finds hold the moved bytes: `left out: bytes it looks for are there 0 times`. The 120fps mod worked (its file kept) |
 | GG (ZIP sha256 starts `94b05ed0aff68797`, identity `c20daeaf76400641`, not to be tested) | `55530041 v2` with its title update installed: one patch for the disc and the update (section "Build GG"); core `wg-tu` `c3b1425fa1` | With the update installed, the 60 FPS patch on and **no** `60fps-update` mod (it is gone): the game at 60 and the cave's water light at the no-patch pace; the log's `patch …: [$u\sc3.xbe] the title update's file: N records applied` line. Then the 120fps mod: the same at 120 |
