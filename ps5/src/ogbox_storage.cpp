@@ -470,6 +470,9 @@ struct Copier {
 	std::mutex *mutex{ nullptr };
 	std::string error;
 	uint64_t copied{ 0 };          // the bytes of the parts copied (what the old copy's deletion goes through)
+	std::set<std::string> stayed;  // 1.0.4: files not at the new place, left in the old (removeTree)
+	unsigned notCopied = 0;
+	std::string notCopiedFirst;
 	std::set<std::string> kept;    // 1.0.3: what isn't a file or a folder (a link made by hand): not copied, left where it was
 	uint64_t left{ 0 };            // what of the old copy could not be deleted
 	std::string leftFirst;
@@ -691,13 +694,24 @@ struct Copier {
 
 	/* 1.0.3: the old copy deleted, file by file, with its progress (it stood at the last file copied
 	 * till it was done); what wasn't copied stays, and what can't be deleted is counted */
-	void removeTree(const std::string &path, const std::string &shown)
+	/* 1.0.4: copy, the new place's: a file is deleted only when it is there, as large (one written into the
+	 * old folder after its part was copied, a save sync's or a cover's, was deleted with the rest) */
+	void removeTree(const std::string &path, const std::string &shown, const std::string &copy)
 	{
 		struct stat st;
 		if (kept.count(path) || lstat(path.c_str(), &st) != 0) {
 			return;
 		}
 		if (!S_ISDIR(st.st_mode)) {
+			struct stat there;
+			if (S_ISREG(st.st_mode) && (lstat(copy.c_str(), &there) != 0 || !S_ISREG(there.st_mode) || there.st_size != st.st_size)) {
+				stayed.insert(path);
+				notCopied++;
+				if (notCopiedFirst.empty()) {
+					notCopiedFirst = path;
+				}
+				return;
+			}
 			if (unlink(path.c_str()) == 0) {
 				say(shown, static_cast<uint64_t>(S_ISREG(st.st_mode) ? st.st_size : 0));
 			} else {
@@ -710,7 +724,7 @@ struct Copier {
 				if (!std::strcmp(e->d_name, ".") || !std::strcmp(e->d_name, "..")) {
 					continue;
 				}
-				removeTree(path + "/" + e->d_name, shown + "/" + e->d_name);
+				removeTree(path + "/" + e->d_name, shown + "/" + e->d_name, copy + "/" + e->d_name);
 			}
 			closedir(dir);
 		}
@@ -721,8 +735,13 @@ struct Copier {
 
 	bool keptBelow(const std::string &dir) const
 	{
-		const auto it = kept.lower_bound(dir + "/");
-		return it != kept.end() && it->compare(0, dir.size() + 1, dir + "/") == 0;
+		for (const std::set<std::string> *set : { &kept, &stayed }) {
+			const auto it = set->lower_bound(dir + "/");
+			if (it != set->end() && it->compare(0, dir.size() + 1, dir + "/") == 0) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	void noteLeft(const std::string &path)
@@ -931,7 +950,12 @@ bool StorageMove::run(const std::string &from, const std::string &to, std::strin
 			/* the new folder had one already (OGBox's data from before): the moved one wins, the
 			 * old one kept beside it */
 			const std::string aside = dst + ".old-" + std::to_string(static_cast<long long>(time(nullptr)));
-			rename(dst.c_str(), aside.c_str());
+			if (rename(dst.c_str(), aside.c_str()) != 0) {
+				/* 1.0.4: not copied into it then (the two were mixed, the old one's files among the moved) */
+				why = dst + " is there already and can't be put aside (" + std::strerror(errno) + ")";
+				ok = false;
+				break;
+			}
 		}
 		if (!resuming && rename(src.c_str(), dst.c_str()) == 0) {
 			const uint64_t b = treeBytes(dst);
@@ -991,13 +1015,20 @@ bool StorageMove::run(const std::string &from, const std::string &to, std::strin
 		}
 		pshakux_log("storage: deleting the old copy in %s (%llu MB)", from.c_str(), static_cast<unsigned long long>(c.copied >> 20));
 		for (const auto &p : copied) {
-			c.removeTree(p.first, p.second);
+			c.removeTree(p.first, p.second, to + "/" + p.second);
 		}
 	}
 	if (c.left) {
 		note = "Not all of the old copy in " + from + " could be deleted (" + c.leftFirst + "); you can delete it yourself.";
 		pshakux_log("storage: %llu things of the old copy could not be deleted, the first %s", static_cast<unsigned long long>(c.left),
 			c.leftFirst.c_str());
+	}
+	if (c.notCopied) {
+		note += std::string(note.empty() ? "" : " ") + std::to_string(c.notCopied) + (c.notCopied == 1 ? " file" : " files") +
+			" written in " + from + " after the copy stayed there (" + c.notCopiedFirst + "): copy " +
+			(c.notCopied == 1 ? "it" : "them") + " over if you need " + (c.notCopied == 1 ? "it." : "them.");
+		pshakux_log("storage: %u files not at the new place (written after the copy) kept in the old one, the first %s",
+			c.notCopied, c.notCopiedFirst.c_str());
 	}
 	if (!c.kept.empty()) {
 		note += std::string(note.empty() ? "" : " ") + std::to_string(c.kept.size()) +

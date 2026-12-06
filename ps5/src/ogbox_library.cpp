@@ -234,7 +234,11 @@ bool writeFile(const std::string &path, const std::string &data)
 	if (!f) {
 		return false;
 	}
-	const bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
+	bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
+	ok = std::fflush(f) == 0 && ok;
+	if (ok && fsync(fileno(f)) != 0 && errno != EINVAL && errno != ENOSYS && errno != EOPNOTSUPP) {
+		ok = false;   // 1.0.4: on the disk before it replaces the old (a power cut left played.txt empty)
+	}
 	if (std::fclose(f) != 0 || !ok) {
 		std::remove(tmp.c_str());
 		return false;

@@ -723,9 +723,23 @@ static bool has_word(const char *s, const char *w)
 
 bool ogbox_patches_need_128(const char *key)
 {
-    static OgboxPatch list[64];
-    const int n = ogbox_patches_catalog(key, list, 64);
-    for (int i = 0; i < n; i++) {
+    /* 1.0.4: all of them (only the first 64 were read: a game with more, a patch on past them unseen) */
+    int cap = 128, n = 0;
+    OgboxPatch *list = NULL;
+    for (;;) {
+        OgboxPatch *grown = realloc(list, (size_t)cap * sizeof(OgboxPatch));
+        if (!grown) {
+            break;
+        }
+        list = grown;
+        n = ogbox_patches_catalog(key, list, cap);
+        if (n < cap || cap >= 8192) {
+            break;
+        }
+        cap *= 2;
+    }
+    bool result = false;
+    for (int i = 0; i < n && list; i++) {
         const OgboxPatch *p = &list[i];
         if (!p->on) {
             continue;
@@ -743,10 +757,12 @@ bool ogbox_patches_need_128(const char *key)
         if (needs) {
             pshakux_log("patches: %s: %s (%s) needs the 128 MB RAM upgrade, its notes say: the game gets 128 MB "
                         "(Settings > Console > Memory: Auto)", key, p->name, p->id);
-            return true;
+            result = true;
+            break;
         }
     }
-    return false;
+    free(list);
+    return result;
 }
 
 static char g_crc_key[32];

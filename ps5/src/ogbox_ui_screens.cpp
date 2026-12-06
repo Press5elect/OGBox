@@ -413,7 +413,10 @@ void drawPopup(ImDrawList *dl, ImVec2 S, const PopupView &v, float appear)
 	dl->AddRectFilled(ImVec2(0, 0), S, IM_COL32(0, 0, 0, static_cast<int>(150 * a)));
 	const float w = px(720.0f);
 	const float tw = w - px(80.0f);
-	const float rh = px(60.0f);
+	/* 1.0.4: the rows of many choices made smaller to stay on the screen, the title and choices fitted to
+	 * the panel (a long one ran past its edge) */
+	const float rowsMax = std::max(px(36.0f) * static_cast<float>(v.items.size()), S.y - px(420.0f));
+	const float rh = std::min(px(60.0f), rowsMax / static_cast<float>(std::max<size_t>(1, v.items.size())));
 	const float textMax = std::max(px(120.0f), S.y - px(340.0f) - rh * static_cast<float>(v.items.size()));
 	const float textH = v.text.empty() ? 0.0f
 		: scrollParagraph(nullptr, F::Body, px(18.5f), ImVec2(0, 0), 0, v.text, tw, textMax, "popup." + v.title) + px(24.0f);
@@ -421,7 +424,7 @@ void drawPopup(ImDrawList *dl, ImVec2 S, const PopupView &v, float appear)
 	const ImVec2 p0((S.x - w) * 0.5f, (S.y - h) * 0.5f + px(24.0f) * (1.0f - a)), p1(p0.x + w, p0.y + h);
 	shadow(dl, p0, p1, px(grid::rLarge), px(50.0f), 0.7f * a);
 	panel(dl, p0, p1, px(grid::rLarge), alpha(p.surface, a), alpha(p.border, a));
-	text(dl, F::Title, px(28.0f), ImVec2(p0.x + px(40.0f), p0.y + px(36.0f)), alpha(p.text, a), v.title.c_str());
+	textFit(dl, F::Title, px(28.0f), ImVec2(p0.x + px(40.0f), p0.y + px(36.0f)), alpha(p.text, a), v.title, tw);
 	float y = p0.y + px(96.0f);
 	if (!v.text.empty()) {
 		scrollParagraph(dl, F::Body, px(18.5f), ImVec2(p0.x + px(40.0f), y), alpha(p.textDim, a), v.text, tw, textMax, "popup." + v.title);
@@ -436,9 +439,9 @@ void drawPopup(ImDrawList *dl, ImVec2 S, const PopupView &v, float appear)
 	focusBox(dl, ImVec2(p0.x + px(24.0f), hy), ImVec2(p1.x - px(24.0f), hy + rh - px(6.0f)), px(grid::rMid), a);
 	for (size_t i = 0; i < v.items.size(); i++) {
 		const float iy = y + static_cast<float>(i) * rh;
-		const float fs = px(20.0f);
-		text(dl, F::Heading, fs, ImVec2(p0.x + px(46.0f), iy + (rh - px(6.0f) - measure(F::Heading, fs, "Ag").y) * 0.5f),
-			alpha(static_cast<int>(i) == v.sel ? p.text : p.textDim, a), v.items[i].c_str());
+		const float fs = std::min(px(20.0f), rh * 0.36f);
+		textFit(dl, F::Heading, fs, ImVec2(p0.x + px(46.0f), iy + (rh - px(6.0f) - measure(F::Heading, fs, "Ag").y) * 0.5f),
+			alpha(static_cast<int>(i) == v.sel ? p.text : p.textDim, a), v.items[i], w - px(92.0f));
 	}
 	float hx = p0.x + px(40.0f);
 	for (const Hint &hn : std::vector<Hint>{ { "X", "choose" }, { "O", "back" } }) {

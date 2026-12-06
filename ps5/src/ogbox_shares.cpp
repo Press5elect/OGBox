@@ -145,7 +145,18 @@ bool readShares(const std::string &file, ShareFile &out, std::string *error)
 		if (key == "user") {
 			out.user = value.empty() ? "guest" : value;
 		} else if (key == "password") {
-			out.password = value;
+			/* 1.0.4: as written ("password = " and the rest of the line): spaces at its ends are its own
+			 * (trimmed, a password ending in one never worked) */
+			std::string raw = line;
+			while (!raw.empty() && (raw.back() == '\n' || raw.back() == '\r')) {
+				raw.pop_back();
+			}
+			const size_t at = raw.find('=');
+			raw = at == std::string::npos ? std::string() : raw.substr(at + 1);
+			if (!raw.empty() && raw[0] == ' ') {
+				raw.erase(0, 1);
+			}
+			out.password = raw;
 		} else if (key == "uid") {
 			out.uid = value;
 		} else if (key == "gid") {

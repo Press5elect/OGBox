@@ -26,6 +26,14 @@ int main()
 	assert(readShares(f, back));
 	assert(back.shares.size() == 4 && back.shares[3].password == "x:y z" && back.shares[3].name == "Syn ology");
 	assert(back.shares[1].path == "/volume1/xbox?version=4" && back.user == "kuba");
+	{   // 1.0.4: the global password's own spaces kept
+		ShareFile sp = back;
+		sp.password = " pa ss ";
+		assert(writeShares(f, sp));
+		ShareFile spBack;
+		assert(readShares(f, spBack) && spBack.password == " pa ss ");
+		assert(writeShares(f, back));
+	}
 	assert(shareMountName("Syn ology", { "/smb/Syn_ology" }) == "Syn_ology-2");
 	Share m = back.shares[3];
 	assert(mountShare(m, back, {}));

@@ -147,6 +147,14 @@ log's `storage: copied ...` line; then a game from it.
 - hakuX can't stop a game and start another in one run: starting a game relaunches the title.
 - Installing a build doesn't remove files the new build no longer has (old mod folders stay).
   A build that needs one gone must say so; an installer step that prunes `mods/` would fix it.
+- Save sync: when a save changed on both sides since the last sync, the newer file wins by its
+  modification time. A copy that doesn't keep times (some SMB and FAT copies) can make the wrong one
+  look newer. Nothing is lost: the other is put away in an older folder beside it (`ogbox_save_sync.cpp`).
+- Insignia: only the game fixes this build ships count as fixes online (their checksums are built in,
+  `ps5/src/core/ogbox_gamefix_list.h`). A fix fetched from main after the build is off online until
+  the next build carries it.
+- The data folder's move deletes from the old folder only what is at the new place with the same size;
+  a file written there during the move stays, and the move says so (1.0.4).
 
 ## Ideas not taken up
 

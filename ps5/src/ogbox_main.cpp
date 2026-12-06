@@ -227,7 +227,13 @@ bool readBootConfig(BootConfig &config)
 			 * boot.txt of two env lines lost the first as "the image") */
 			const bool keyword = line.rfind("env ", 0) == 0 || line.rfind("prop ", 0) == 0 ||
 			                     line.rfind("hdd=", 0) == 0 || line == "autoboot";
-			if (!haveImage && !keyword) {
+			/* 1.0.4: a line of options first (its first word "name=value", and no such file or folder): a
+			 * boot.txt of options alone lost that line as "the image" */
+			const std::string firstWord = line.substr(0, line.find_first_of(" \t"));
+			struct stat lineSt {};
+			const bool options = firstWord.find('=') != std::string::npos && line != "none" &&
+			                     stat(resolvePath(line).c_str(), &lineSt) != 0;
+			if (!haveImage && !keyword && !options) {
 				config.bootTxtImage = resolvePath(line);
 				haveImage = true;
 				continue;
@@ -1955,9 +1961,7 @@ public:
 			openSettings(std::string(), std::string());
 			break;
 		case LibraryEntry::Dashboard:
-			startPath = "none";
-			startDelay = 2;
-			pshakux_log("library: starting the Xbox dashboard");
+			startGame("none", std::string(), 2);   // 1.0.4: with a game's checks (the data folder there)
 			break;
 		case LibraryEntry::Hdd:
 			openHdd(0);
@@ -2011,7 +2015,9 @@ public:
 			startPath = path;
 			startDelay = 2;   // a frame or two to say so before the relaunch
 			gp.open = false;
-			if (state.empty()) {
+			if (path == "none") {
+				pshakux_log("library: starting the Xbox dashboard");
+			} else if (state.empty()) {
 				pshakux_log("library: starting %s", path.c_str());
 			} else {
 				pshakux_log("library: starting %s where it was left (%s)", path.c_str(), state.c_str());
@@ -4643,6 +4649,9 @@ public:
 		lightBars(false);
 		if (leave.active) {
 			leaveInput(menuPad.pressed);   // 0.0.9: an exit waiting for the disk has the controller
+			for (int player = 0; player < PAD_PLAYERS; player++) {
+				pad_player_vibrate(player, 0.0f, 0.0f);   // 1.0.4: the game's last rumble went on through the wait
+			}
 			return;
 		}
 		if (shareWait.active) {
@@ -4995,7 +5004,10 @@ public:
 
 	void chooseTrainer(const std::string &rel)
 	{
-		ogbox_trainers_choose(modsKey.c_str(), rel.c_str());
+		if (!ogbox_trainers_choose(modsKey.c_str(), rel.c_str())) {   // 1.0.4: shown chosen only when written
+			showToast("Not changed: the game's trainer choice can't be written");
+			return;
+		}
 		tv.chosen = rel;
 		tv.bits.clear();
 		loadTrainerOptions();
@@ -5082,7 +5094,9 @@ public:
 				add(f, { [this, k]() {
 					const OgboxUserPatchFile u = userFiles[k];
 					std::lock_guard<std::mutex> disc(g_discInfoMutex);
-					if (ogbox_patches_attach(modsKey.c_str(), u.rel, !u.attached) && u.attached) {
+					if (!ogbox_patches_attach(modsKey.c_str(), u.rel, !u.attached)) {
+						showToast("Not changed: the list of attached patches can't be written");   // 1.0.4
+					} else if (u.attached) {
 						ogbox_mods_choose_kind(modsKey.c_str(), "patch", ("user:" + std::string(u.rel)).c_str(), false);
 					}
 					loadModList();
@@ -5164,9 +5178,13 @@ public:
 			if (!m.gamefix && !(other && !m.on)) {
 				press = [this, i]() {
 					OgboxModEntry &e = modList[i];
-					e.on = !e.on;
 					std::lock_guard<std::mutex> disc(g_discInfoMutex);
-					ogbox_mods_choose_kind(modsKey.c_str(), e.cheat ? "cheat" : e.patch ? "patch" : "mod", e.id, e.on);
+					/* 1.0.4: shown as changed only when written (it showed on while the file kept it off) */
+					if (ogbox_mods_choose_kind(modsKey.c_str(), e.cheat ? "cheat" : e.patch ? "patch" : "mod", e.id, !e.on)) {
+						e.on = !e.on;
+					} else {
+						showToast("Not changed: the game's choices (mods.txt) can't be written");
+					}
 					detailsPath.clear();   // the details again, with the change
 				};
 			}
@@ -5240,7 +5258,10 @@ public:
 						tv.bits.resize(tv.options.size(), '0');
 					}
 					tv.bits[k] = tv.bits[k] == '1' ? '0' : '1';
-					ogbox_trainers_set_options(modsKey.c_str(), tv.bits.c_str());
+					if (!ogbox_trainers_set_options(modsKey.c_str(), tv.bits.c_str())) {   // 1.0.4
+						tv.bits[k] = tv.bits[k] == '1' ? '0' : '1';
+						showToast("Not changed: the trainer's choices can't be written");
+					}
 					detailsPath.clear();
 				}, help });
 			}
@@ -7245,7 +7266,7 @@ public:
 		openPopup("Go back to OGBox " + st.previous_label + "?", "OGBox puts back the version it was before the last "
 			"update, " + st.previous_label + " (kept in its folder, " + size + "), and then closes: start it again from the "
 			"home screen. Your settings, the Xbox hard disk, states and games stay. The newer version is offered again; "
-			"choose Skip this version to stay on this one.", { "Go back", "Cancel" }, [this](int choice) {
+			"choose Skip this version to stay on this one.", { "Put back " + st.previous_label, "Keep this version" }, [this](int choice) {
 				if (choice == 0) {
 					rollbackWanted = true;
 					updateSeen = PS5Update::State::Idle;   // (its answer is answered, whatever came before)
@@ -8259,6 +8280,13 @@ public:
 			}
 			return;
 		}
+		if (hddJob) {   // 1.0.4: not beside a copy or deletion of the hard disk screen's (hddRun)
+			pshakux_log("save sync: not started (the hard disk screen's \"%s\" is under way)", hddJobWhat.c_str());
+			if (!quiet) {
+				showToast("Saves are being copied or deleted: sync them once that is done.");
+			}
+			return;
+		}
 		const ogbox::SyncPlace place = syncPlace();
 		auto news = syncNews;
 		const bool started = ogbox::startSaveSync(boot.hdd, place, [news, quiet](const ogbox::SyncOutcome &o) {
@@ -8453,6 +8481,13 @@ public:
 	void hddRun(const std::string &what, int total, std::function<void(HddJob &)> work)
 	{
 		if (hddJob) {
+			return;
+		}
+		if (ogbox::saveSyncRunning()) {
+			/* 1.0.4: the sync copies the same saves both ways: a copy or deletion beside it could be undone
+			 * by it, or copy half a save */
+			pshakux_log("hard disk: %s: not started, the save sync is under way", what.c_str());
+			showToast("The saves are being synced: try again when that is done.");
 			return;
 		}
 		auto job = std::make_shared<HddJob>();
@@ -10350,9 +10385,8 @@ public:
 						return;
 					}
 					leaveSettings();   // the settings written first: the dashboard runs with this connection
-					startPath = "none";
-					startDelay = 2;
-					pshakux_log("settings: starting the Xbox dashboard (Network and shares)");
+					pshakux_log("settings: the Xbox dashboard asked for (Network and shares)");
+					startGame("none", std::string(), 2);   // 1.0.4: with a game's checks
 				}, rows, acts, ui::Icon::Dash);
 		} else if (!dash) {
 			actionRow("dash_open", "Open the Xbox dashboard", "not on the hard disk", "OGBox doesn't include the Xbox dashboard. "
