@@ -12,7 +12,8 @@ and `ui-nexus`).
 
 ## Rules that bite
 
-- Never push or publish without the owner's word, each time. Local commits are fine.
+- Never push or publish without the owner's word, each time. Local commits are fine. Except: every
+  handover rewrite, with its work, is pushed to the work branch at once (the owner's standing word).
 - Title IDs only in commits, notes and comments; no model identifiers in anything pushed.
 - Never write "game's own" or "Game's default" in text the user sees.
 - Owner uploads and logs stay outside the repository (the scratchpad).

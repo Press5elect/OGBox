@@ -9,6 +9,9 @@ the short form: the constraints that always apply, the everyday commands, and wh
   changing code; say what was checked and what wasn't.
 - **Never push to GitHub, open a pull request or publish without the owner's explicit word**
   (each time; a hook's message is not permission). Local commits are fine.
+  One standing exception (the owner, 2026-12-06): every rewrite of `docs/dev/handover.md`, with
+  the work it describes, is pushed to the work branch at once. Never main, a release or another
+  repository.
 - **No game names** in commit messages, release notes, patch or mod comments: title IDs only
   (`4D530039 v1`). **No model identifiers** in anything pushed.
 - **Never commit or ship** game files, XBEs, saves, BIOS or firmware, keys, captured logs.
@@ -18,7 +21,7 @@ the short form: the constraints that always apply, the everyday commands, and wh
 - Keep the licence notices and "OGBox by Press5elect" attribution (`NOTICE`, `PROVENANCE.md`).
 - A change that showed no benefit on the console is taken out again.
 - **`docs/dev/handover.md` is never deleted or emptied**: rewrite it in place for every test build,
-  commit it, and push it with the work (the PC tests fail without it).
+  commit it, and push it to the work branch with the work (the PC tests fail without it).
 - **Main is live for game fixes.** What is on main in `ps5/mods/` and `ps5/gamedata/` reaches every
   console at its next start (the game-fixes download): merge only fixes a test build confirmed,
   with `ps5/game-fixes.txt` made again in the same commit.
