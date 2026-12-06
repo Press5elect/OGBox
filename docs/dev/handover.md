@@ -16,9 +16,9 @@ each open task has found so far. Settled facts go into `open-work.md` or `workfl
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | Insignia per game (below), on `4db47fc` (FZ's docs, unpushed) on `a11c4a9` (ps5.patch from `wg-defrag-ft`, pushed) |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` | Build GC (`cc2dca0`): the audit's fixes, Insignia closed, wording, settings compacted, Crux2's views (merged from `ui-views`, `9027cc1`); all on `4db47fc` (FZ's docs) on `a11c4a9` (ps5.patch from `wg-defrag-ft`, pushed). Nothing since `a11c4a9` pushed |
 | `/home/user/hx-wt/pcbis` | `wg-defrag` (local) | `d1dc9ce009` (the defrag blit fix) on `wg-hotblock` (`4b34329ba4`, build FX) on `4dbb4dab98` (FT's core) |
-| `/home/user/hx-wt/defrag` | `wg-sharp` (local) on `wg-defrag-ft` (pushed) | `d5e4332ed1`: build FZ, on `5307ea8374` (the same fix) on `4dbb4dab98` (FT's core), without the hot-block change FX showed no benefit from: build FY, and what `ps5/patches/hakux/ps5.patch` is made from now (13 commits since `tiers9`) |
+| `/home/user/hx-wt/defrag` | `wg-sharp` (local) on `wg-defrag-ft` (pushed) | `80eabc096d` (the trainer header checks in 64 bits, build GC) on `d5e4332ed1`: build FZ, on `5307ea8374` (the same fix) on `4dbb4dab98` (FT's core), without the hot-block change FX showed no benefit from: build FY, and what `ps5/patches/hakux/ps5.patch` is made from now (13 commits since `tiers9`) |
 | `/home/user/hx-wt/nv-field` | `fq-work` (local), from `fp-work` on `tiers9` (`85239fc3d9`, pushed) | `b8eac0e231`: build FQ; `cbbc05fcf0`: build FR; `6d1b29a957`: build FS; `4dbb4dab98`: build FT |
 | `/home/user/ogbox-wt/nexus` | `ui-nexus` | `48d3e67` Nexus Core theme (build FO), local only |
 
@@ -59,31 +59,41 @@ FQ's questions, one per area:
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
 
-## Insignia per game (OGBox, build GA)
+## Build GC: the audit, all of it (OGBox `40bb99b`..`cc2dca0`, core `80eabc096d`)
 
-The owner's word (after FZ): Insignia off by default and chosen per game; with it on, no patches,
-mods, cheats or trainers, not even from the quick menu, the Game Patches screen refusing with a
-message; with it off, everything back as it was; no Online mode setting. Done in the front end:
+The owner's word: "fix all of them in that order, add all views from crux2, then build", and with
+Insignia on no quick menu (it pauses the game): holding OPTIONS goes back to the game list.
 
-- `insignia` (per game, Settings > Network of a game, off) and `dash_insignia` (the dashboard, no
-  game); the app's Connection lost its Insignia choice, `online_mode` gone. `Settings::online()`
-  is the game's `insignia` (the dashboard's switch with no game); a settings.txt with
-  `network=insignia` or `online_mode` is cleaned at load (logged).
-- Game Patches refused (popup) from the game's page and the quick menu while the game's settings
-  or the run have Insignia; the game page's row says so. Nothing in the patch, mod or trainer
-  files is changed: the core's `online` word leaves them out at the start, as FQ's Online mode did.
-- Save states: one saved with Insignia on gets `<state>.insignia` beside it; with Insignia only
-  those load (quick menu and game page refuse others; a run started with one starts afresh).
-- The game page (owner's idea): **Xbox Live: Off / On** after Game Patches, X turns the game's
-  `insignia` on or off at once (popup when on, toast when off). The page's buttons wrap onto a
-  second row now (seven did not fit: Saves fell off; checked in tests/ui's `game.png` and the
-  1080p large-text render).
-- The sign-up steps on Settings > Network and shares are the owner's (insignia.live/connect,
-  Xemu, the Setup Assistant from GitHub, register, the dashboard's Connection Test, step 6's email).
+1. **Crashes and saves** (`40bb99b`): the cover cache's crash; the sync's pending retry and the
+   place's identity; an export that deleted the backup first; a move's fsync; an exit that waited
+   for a stuck sync for good (30 s now); `Name.2.iso` hidden; extracted games named by folder.
+2. **Insignia closed** (`5a96e51`): the core leaves out boot.txt's `NC_SPEED`, `mods=` and
+   `loadstate=` online, and `net=nat`/`dns=` without `online`; a game fix counts online only if its
+   mod.txt is one OGBox ships (`ogbox_gamefix_list.h`, made by `game-fixes-index.py`); no 128 MB for
+   patches left out. **No quick menu** with Insignia: OPTIONS is Start, held 1.5 s back to the game
+   list (a toast at 0.5 s, and one at the start saying so); **no save states** loaded or saved;
+   the game page and Home show Play, no Load State; the forgeable `.insignia` marker gone; the page's
+   Xbox Live off writes `0` over a settings.txt `insignia = 1`; a failed quit save is said.
+3. **Other bugs** (`54b7a00`, core `80eabc096d`): a test build's own fixes no longer replaced by
+   main's at its first start; need-128 reads every patch; toggles show a change only when written;
+   the dashboard starts through the game start's checks; an options-only boot.txt line kept; the
+   share password's spaces; popups fit; no rumble during the exit wait; the data folder's move
+   deletes only what is at the new place; hard disk jobs and the sync apart; the trainer header's
+   32-bit wrap (core).
+4. **Wording** (`6d55611`): one name each (Game Patches, Where you left off), choices named for what
+   they do (As on the Xbox, Off, Normal), popups action first and Go back last, hints capitalised.
+5. **Settings** (`94c1897`): Picture; Performance and sound (new); Advanced hidden until Interface >
+   Show advanced settings (shown anyway with one of its settings changed); rows only where they
+   apply; the sync's settings under Network; Insignia's sign-up one row with a popup.
+6. **Views** (`9027cc1`, merged): Shelves, Grid, Flow, Bookcase, Table, Showcase, Wheel, Wall,
+   Discs after Covers and List (Game list > layout); the touch pad's click cycles them.
 
-Checked on the PC: the build compiles; every PC test passes; a scratch test of the settings
-(scratchpad `instest/`) gives `online net=nat dns=...` for the game with it on only, the
-dashboard with its switch, the old settings cleaned. Not checked: the menus on the console.
+Checked on the PC: every PC test passes (fixes, shares, storage 80 checks, save sync 75, saves
+files 14, the front end type-checks); the views' and settings' pictures looked at; the 73 older
+UI pictures unchanged by the views. The core files changed (`hakux_core.c`, `ogbox_mods.c`,
+`trainer.c`) compile against the core tree; the SHA-256 in `ogbox_mods.c` matches `sha256sum` at
+the lengths around its block edges. Not checked: anything on the console; the hold to leave; the
+views' frame rate with a large list; GPU seams on the Discs view.
 
 ## FS's log (scratchpad `fs1/`): answered
 
