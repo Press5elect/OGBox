@@ -444,7 +444,7 @@ void drawPopup(ImDrawList *dl, ImVec2 S, const PopupView &v, float appear)
 			alpha(static_cast<int>(i) == v.sel ? p.text : p.textDim, a), v.items[i], w - px(92.0f));
 	}
 	float hx = p0.x + px(40.0f);
-	for (const Hint &hn : std::vector<Hint>{ { "X", "choose" }, { "O", "back" } }) {
+	for (const Hint &hn : std::vector<Hint>{ { "X", "Choose" }, { "O", "Back" } }) {
 		hx += hint(dl, ImVec2(hx, p1.y - px(56.0f)), hn, alpha(p.textFaint, a)) + px(28.0f);
 	}
 }
@@ -482,7 +482,7 @@ void drawWriteBar(ImDrawList *dl, ImVec2 S, const WriteBarView &v, float appear)
 	panel(dl, p0, p1, px(grid::rLarge), alpha(p.surface2, a), alpha(p.border, a));
 	const float x = p0.x + px(36.0f), w = p1.x - p0.x - px(72.0f);
 	float hintW = 0.0f;
-	const Hint skip{ "O", "leave now" };
+	const Hint skip{ "O", "Leave now" };
 	if (v.canSkip) {
 		hintW = hint(nullptr, ImVec2(0, 0), skip, 0, true);
 		hint(dl, ImVec2(p1.x - px(36.0f) - hintW, p0.y + px(26.0f)), skip, alpha(p.textFaint, a));

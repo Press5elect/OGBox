@@ -521,7 +521,7 @@ int main(int argc, char **argv)
 	qe.rows.back().toggle = -1; qe.rows.back().right = "always shown";
 	{ ui::ListRow r; r.key = "opt:dither"; r.title = "16-bit dithering"; r.icon = ui::Icon::Gear; r.toggle = 0; qe.rows.push_back(r); }
 	qe.sel = 3;
-	qe.footer = { { "X", "Show / hide" }, { "LR", "Move up / down" }, { "S", "Default" }, { "T", "Done" } };
+	qe.footer = { { "X", "Show / hide" }, { "LR", "Move up / down" }, { "S", "Default order" }, { "T", "Done" } };
 
 	ui::NoticeView notice;
 	notice.kicker = "Experimental build";
@@ -613,7 +613,7 @@ int main(int argc, char **argv)
 	light.rows.clear();
 	{
 		ui::SetRow r;
-		r.key = "lod_bias"; r.name = "Texture sharpness"; r.choices = { "Default", "Sharper", "Sharpest" }; r.choice = 2; r.changed = true;
+		r.key = "lod_bias"; r.name = "Texture sharpness"; r.choices = { "Normal", "Sharper", "Sharpest" }; r.choice = 2; r.changed = true;
 		light.rows.push_back(r);
 		r = {}; r.kind = ui::SetRow::Kind::Toggle; r.key = "tex_role"; r.name = "Sharpness for colour textures only"; r.on = true;
 		light.rows.push_back(r);

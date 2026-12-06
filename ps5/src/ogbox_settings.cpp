@@ -209,20 +209,21 @@ std::vector<Option> makeOptions()
 	/* 0.0.3: dithering into 16-bit targets (hakuX's vk/draw.c NC_HLE_DITHER); 0.0.6: with Force 32-bit
 	 * colour (NC_HLE_FORCE32) as one of its choices */
 	o.push_back({ "dither", Section::Graphics, "16-bit dithering",
-		"Games that draw in 16-bit colour hide its colour bands with a fine pattern of dots. Default: the Xbox's "
+		"Games that draw in 16-bit colour hide its colour bands with a fine pattern of dots. As on the Xbox: its "
 		"pattern, by the game's pixels (at a higher internal resolution it shows as a grain). Scaled dithering: "
 		"the same pattern by screen pixel, too fine to see. Force 32-bit: drawn in 32-bit colour, with no bands and "
 		"no dots; a few games look wrong with it. Off: no dots, but visible colour bands.",
-		{ { "off", "Off" }, { "xbox", "Default" }, { "fine", "Scaled dithering" }, { "force32", "Force 32-bit" } },
+		{ { "off", "Off" }, { "xbox", "As on the Xbox" }, { "fine", "Scaled dithering" }, { "force32", "Force 32-bit" } },
 		"xbox", true });
 	/* 0.0.4: anisotropic filtering and sharpening (hakuX's NC_HLE_ANISO and NC_HLE_SHARPEN) */
-	o.push_back({ "aniso", Section::Graphics, "Anisotropic filtering", "",
-		{ { "0", "Default" }, { "2", "2x" }, { "4", "4x" }, { "8", "8x" }, { "16", "16x" } }, "0", true });
+	o.push_back({ "aniso", Section::Graphics, "Anisotropic filtering",
+		"Textures seen at a slant stay sharp. Off: as the game draws them.",
+		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" }, { "8", "8x" }, { "16", "16x" } }, "0", true });
 	/* 0.0.9: the mip levels' bias (hakuX's NC_HLE_LODBIAS) */
 	o.push_back({ "lod_bias", Section::Graphics, "Texture sharpness",
 		"Textures stay sharper into the distance, the more so at a higher internal resolution. Some games' fine "
 		"patterns may shimmer.",
-		{ { "0", "Default" }, { "-0.5", "Sharper" }, { "-1", "Sharpest" } }, "0", true });
+		{ { "0", "Normal" }, { "-0.5", "Sharper" }, { "-1", "Sharpest" } }, "0", true });
 	/* 1.0.4: Texture sharpness and Anisotropic filtering on colour textures only (hakuX-native's
 	 * shader/texrole.h, NC_HLE_TEXROLE, the core's default on); shown with either above its default
 	 * (settingsModel) */
@@ -339,10 +340,10 @@ std::vector<Option> makeOptions()
 	 * the fast mix's routing of the 3D and effect bins (6 and up) is a table of DirectSound's, and
 	 * the reverb send is left out of it, so some games' balance was off */
 	o.push_back({ "audio_mixing", Section::Audio, "Sound mixing",
-		"Default: the game's sound program mixes, as on the console: voices, music and effects "
+		"As on the Xbox: the game's sound program mixes, as on the console: voices, music and effects "
 		"balanced as the game sets them, with its reverb. Fast: OGBox mixes the voices itself; lighter, "
 		"without the game's effects. If the game's program stops making sound, that run switches to Fast.",
-		{ { "game", "Default" }, { "fast", "Fast" } }, "game", true });
+		{ { "game", "As on the Xbox" }, { "fast", "Fast" } }, "game", true });
 	/* the MCPX's own resampler (xemu PR #3105, measured on a console) is the default */
 	o.push_back({ "audio_resampler", Section::Audio, "Resampler",
 		"Normal: the Xbox's own 8-point interpolation. Sinc: cleaner highs than the Xbox. Linear: a little dull.",
@@ -448,8 +449,8 @@ std::vector<Option> makeOptions()
 	o.push_back({ "insignia", Section::Network, "Xbox Live: Insignia",
 		"This game plays on Xbox Live through Insignia's replacement servers (insignia.live), whatever the Connection. "
 		"While it is on, the game runs as on the Xbox: its mods, patches, cheats and trainers are off and can't be opened, "
-		"the speed stays at the Xbox's, and only save states made with Insignia on load. Game fixes stay on. Turned off, "
-		"the mods, patches and cheats come back as you had them. Insignia needs your console registered once and an Xbox "
+		"the speed stays at the Xbox's, and there are no save states and no quick menu (hold OPTIONS to go back to the game "
+		"list). Game fixes stay on. Turned off, everything comes back as you had it. Insignia needs your console registered once and an Xbox "
 		"Live account: see Sign up for Insignia in Settings > Network and shares.",
 		kOnOff, "0", true });
 	o.push_back({ "dash_insignia", Section::Network, "Xbox dashboard on Insignia",
@@ -458,17 +459,17 @@ std::vector<Option> makeOptions()
 		kOnOff, "0", false });
 	{
 		Option peers{ "lan_peers", Section::Network, "Other consoles",
-			"Consoles the network's broadcasts don't reach, by address: lan_peers=10.147.17.5, 10.147.17.9:3075 in /data/ogbox/settings.txt.",
+			"Consoles the network's broadcasts don't reach, by address, separated by commas: 10.147.17.5, 10.147.17.9:3075.",
 			{}, "", false };
 		peers.text = true;
 		o.push_back(peers);
 		Option kai{ "kai_engine", Section::Network, "XLink Kai engine",
-			"The address of the computer running the XLink Kai engine: kai_engine=192.168.1.20 in /data/ogbox/settings.txt.",
+			"The address of the computer running the XLink Kai engine, as 192.168.1.20.",
 			{}, "", false };
 		kai.text = true;
 		o.push_back(kai);
 		Option dns{ "insignia_dns", Section::Network, "DNS server",
-			"Insignia's (46.101.64.175) when empty. Change it only if your provider blocks it: insignia_dns=<address> in /data/ogbox/settings.txt.",
+			"Insignia's (46.101.64.175) when empty. Change it only if your provider blocks that one.",
 			{}, "", false };
 		dns.text = true;
 		o.push_back(dns);
@@ -482,8 +483,7 @@ std::vector<Option> makeOptions()
 		kOnOff, "0", false });
 	{
 		Option place{ "save_sync_place", Section::Network, "Saves kept in sync with",
-			"Chosen in the hard disk manager (Keep saves in sync with...), or save_sync_place=/smb/<share> in "
-			"/data/ogbox/settings.txt.",
+			"A share's folder or a USB drive, as /smb/<share>; easiest chosen in the hard disk manager (Keep saves in sync with...).",
 			{}, "", false };
 		place.text = true;
 		o.push_back(place);
@@ -529,7 +529,7 @@ std::vector<Option> makeOptions()
 		/* 0.1.52 */
 		Option theme{ "theme", Section::Interface, "Theme",
 			"How the menus look. Dark: a dark ground lit by the chosen game's colours. Code: black and green, with the "
-			"falling code (0.0.3: the Emerald theme is gone; it shows as Dark).",
+			"falling code.",
 			{ { "dark", "Dark" }, { "code", "Code" } }, "dark", false };
 		theme.now = true;
 		o.push_back(theme);
@@ -591,7 +591,7 @@ std::vector<Option> makeOptions()
 	{
 		/* 0.0.9: the DualSense in the menus, as PSWin has it */
 		Option vib{ "menu_vibration", Section::Interface, "Vibration",
-			"A short buzz at the end of a list and when a game starts. The games' own rumble is Settings > Controller's.",
+			"A short buzz at the end of a list and when a game starts. A game's rumble is set in Settings > Controller.",
 			kOnOff, "1", false };
 		vib.now = true;
 		o.push_back(vib);

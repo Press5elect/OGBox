@@ -643,7 +643,7 @@ void drawGamePage(ImDrawList *dl, ImVec2 S, const GameView &v, float appear)
 		text(dl, F::Heading, px(20.0f), ImVec2(x, y), alpha(p.text, a), "Save states");
 		if (v.stateSel >= 0) {
 			float hx = x + measure(F::Heading, px(20.0f), "Save states").x + px(24.0f);
-			for (const Hint &h : std::vector<Hint>{ { "LR", "choose" }, { "X", "load" }, { "O", "back" } }) {
+			for (const Hint &h : std::vector<Hint>{ { "LR", "Choose" }, { "X", "Load" }, { "O", "Back" } }) {
 				hx += hint(dl, ImVec2(hx, y - px(4.0f)), h, alpha(p.textFaint, a)) + px(20.0f);
 			}
 		}

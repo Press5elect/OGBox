@@ -1908,15 +1908,15 @@ public:
 	{
 		if (folder.empty()) {
 			/* 0.0.2: nothing above a tab's places: CIRCLE asks before closing OGBox (Crux2's way) */
-			openPopup("Close OGBox?", "Are you sure?", { "No", "Yes, close it" }, [this](int i) {
-				if (i == 1) {
+			openPopup("Close OGBox?", "Are you sure?", { "Close OGBox", "Go back" }, [this](int i) {
+				if (i == 0) {
 					pshakux_log("library: Quit OGBox (CIRCLE, confirmed)");
 					leaveAfterWrites("OGBox closes", [this]() {
 						prefs.flush();   // 0.0.7: settings not yet written
 						quit = true;
 					});
 				}
-			});
+			}, 1);
 			return;
 		}
 		for (const LibraryEntry &place : listPlaces()) {
@@ -1995,11 +1995,11 @@ public:
 				"OGBox keeps the Xbox hard disk (your saves), the caches and the covers in " + root +
 				", which isn't there: the drive it's on may be unplugged. Plug it in and start the game again, "
 				"or choose another data folder (it starts with an empty hard disk; the one on the drive stays as it is).",
-				{ "Go back", "Choose another data folder" }, [this](int i) {
-					if (i == 1) {
+				{ "Choose another data folder", "Go back" }, [this](int i) {
+					if (i == 0) {
 						openStorage(false);
 					}
-				});
+				}, 1);
 			return;
 		}
 		std::string gameKey = key;
@@ -7243,7 +7243,7 @@ public:
 		const std::string title = st.newer.size() > 1 ? "What's new in the " + std::to_string(st.newer.size()) +
 			" newer releases" : "What's new in OGBox " + st.tag;
 		pshakux_log("update: the notes of %zu newer releases are shown", st.newer.size());
-		openPopup(title, "The right stick scrolls.\n\n" + st.notes, { "Install", "Back" }, [this](int choice) {
+		openPopup(title, "The right stick scrolls.\n\n" + st.notes, { "Install", "Go back" }, [this](int choice) {
 			if (choice == 0) {
 				startUpdate();
 			} else {
@@ -8040,7 +8040,7 @@ public:
 			{ "load", "Load State", slot.used ? slotText : "\xE2\x86\x90 slot " + std::to_string(qm.slot) + " is empty \xE2\x86\x92",
 				ui::Icon::Load, !slot.used },
 			{ "settings", "Game Settings", "", ui::Icon::Gear, runKey.empty() },
-			{ "mods", "Patches", "next start", ui::Icon::Puzzle, runKey.empty() },
+			{ "mods", "Game Patches", "next start", ui::Icon::Puzzle, runKey.empty() },
 			{ "drawlog", "Log What the GPU Draws", "debugging only", ui::Icon::Info, false },
 			{ "restart", restartArmed ? "Restart: press again" : "Restart the Game", "", ui::Icon::Restart, false },
 			{ "quit", "Quit the Game", "", ui::Icon::Power, false },
@@ -8111,7 +8111,7 @@ public:
 		}
 		v.busy = qm.busy;
 		if (qm.edit) {
-			v.footer = { { "X", "Show / hide" }, { "LR", "Move up / down" }, { "S", "Default" }, { "T", "Done" } };
+			v.footer = { { "X", "Show / hide" }, { "LR", "Move up / down" }, { "S", "Default order" }, { "T", "Done" } };
 		} else {
 			const bool optRow = !v.rows.empty() && v.rows[static_cast<size_t>(v.sel)].key.rfind("opt:", 0) == 0;
 			v.footer = { { "X", "Choose" } };
@@ -8131,14 +8131,16 @@ public:
 
 	/* ---- 0.1.53: a list of choices over the screen (confirmations, places, actions) ---------- */
 
+	/* first: the choice chosen when it opens (1.0.4: "Go back" for one that can't be undone, as the choices
+	 * read the same way everywhere: what it does first, "Go back" last) */
 	void openPopup(const std::string &title, const std::string &text, const std::vector<std::string> &items,
-		std::function<void(int)> pick)
+		std::function<void(int)> pick, int first = 0)
 	{
 		pop.open = true;
 		pop.title = title;
 		pop.text = text;
 		pop.items = items;
-		pop.sel = 0;
+		pop.sel = std::max(0, std::min(first, static_cast<int>(items.size()) - 1));
 		pop.pick = std::move(pick);
 	}
 
@@ -10349,7 +10351,7 @@ public:
 		if (forGame) {
 			actionRow("ins_game", "With Insignia on", "no mods or cheats", "Insignia bans players whose games run with "
 				"frame-rate patches, mods, cheats, trainers or a faster speed, and OGBox keeps them all off for a game on "
-				"Insignia: the game's Patches and Mods don't open. Your choices there stay as they were and come back "
+				"Insignia: its Game Patches screen doesn't open. Your choices there stay as they were and come back "
 				"when Insignia is off.", nullptr, rows, acts, ui::Icon::Info);
 			return;
 		}
@@ -10543,7 +10545,7 @@ public:
 			}
 			break;
 		case SP_GAME_RESET:
-			actionRow("reset", "Set everything to Default", std::to_string(prefs.overrides()) + " of its own",
+			actionRow("reset", "Set everything to Default", std::to_string(prefs.overrides()) + " changed",
 				"Every setting of this game back to Default.", [this]() {
 					/* the settings it had, then what follows from each in a running game (afterGameChange) */
 					std::vector<const ogbox::Option *> had;
@@ -10608,7 +10610,7 @@ public:
 		case SP_HDD: return "saves and caches";
 		case SP_UPDATES: return updateLine();
 		case SP_ABOUT: return pshakux_build_label();   // 0.0.6: the version only
-		case SP_GAME_RESET: return std::to_string(prefs.overrides()) + " of its own";
+		case SP_GAME_RESET: return std::to_string(prefs.overrides()) + " changed";
 		default: return std::string();
 		}
 	}
@@ -10727,14 +10729,14 @@ public:
 					}
 				}
 				openPopup("Reset " + std::string(setPageName(page)) + "?", forGame ? "This game's settings here are removed, and it uses "
-					"Default again." : "Every setting here goes back to how OGBox comes.", { "No", "Yes, reset them" }, [this, resets](int i) {
-						if (i == 1) {
+					"Default again." : "Every setting here goes back to how OGBox comes.", { "Reset them", "Go back" }, [this, resets](int i) {
+						if (i == 0) {
 							for (const std::function<void()> &reset : resets) {
 								reset();
 							}
 							showToast("Reset");
 						}
-					});
+					}, 1);
 			}
 			return;
 		}
@@ -10964,8 +10966,8 @@ public:
 			a.reset = [this, i]() {
 				const std::string name = shares.shares[i].name;
 				openPopup("Remove " + name + "?", "It goes from the list and from " + std::string(kNetworkFile) + "; the files on the "
-					"server stay.", { "No", "Yes, remove it" }, [this, i](int k) {
-						if (k == 1 && i < shares.shares.size()) {
+					"server stay.", { "Remove it", "Go back" }, [this, i](int k) {
+						if (k == 0 && i < shares.shares.size()) {
 							ogbox::unmountShare(shares.shares[i]);
 							const std::string name2 = shares.shares[i].name;
 							shares.shares.erase(shares.shares.begin() + static_cast<long>(i));
@@ -10973,7 +10975,7 @@ public:
 							showToast(name2 + " removed");
 							setRowSel = std::max(0, setRowSel - 1);
 						}
-					});
+					}, 1);
 			};
 			acts.push_back(a);
 		}
@@ -11440,7 +11442,7 @@ public:
 				/* 0.0.9: a state deleted, "Where I left off" among them (the cache copies it alone used go
 				 * at the next save, which sweeps those no state uses) */
 				const ogbox::StateSlot st = ogbox::stateSlot(gp.info.key, slots[static_cast<size_t>(std::min(gp.stateSel, n - 1))]);
-				const std::string name = st.slot == ogbox::kQuitSlot ? std::string("Where I left off") : "Slot " + std::to_string(st.slot);
+				const std::string name = st.slot == ogbox::kQuitSlot ? std::string("Where you left off") : "Slot " + std::to_string(st.slot);
 				openPopup("Delete this state?", name + ", saved " + ogbox::dateText(st.mtime) + ".", { "Delete", "Go back" },
 					[this, st, name](int i) {
 						if (i != 0) {
@@ -11629,7 +11631,7 @@ public:
 		for (size_t i = 0; i < slots.size(); i++) {
 			const ogbox::StateSlot st = ogbox::stateSlot(gp.info.key, slots[i]);
 			ui::GameState s;
-			s.label = (st.slot == ogbox::kQuitSlot ? std::string("Where I left off") : "Slot " + std::to_string(st.slot)) + " \xC2\xB7 " +
+			s.label = (st.slot == ogbox::kQuitSlot ? std::string("Where you left off") : "Slot " + std::to_string(st.slot)) + " \xC2\xB7 " +
 				ogbox::dateText(st.mtime);
 			float tw = 0.0f, th = 0.0f;
 			const ImTextureID img = fileImage(st.thumb, st.thumb + "#" + std::to_string(st.mtime), &tw, &th);
@@ -11658,7 +11660,7 @@ public:
 					: std::to_string(slots.size()) + " saved: choose one to start from it", ui::Icon::Load });
 				break;
 			case GA_SETTINGS:
-				v.actions.push_back({ "Settings", own ? std::to_string(own) + " of its own" : "Default", ui::Icon::Gear });
+				v.actions.push_back({ "Settings", own ? std::to_string(own) + " changed for this game" : "As in Settings", ui::Icon::Gear });
 				break;
 			case GA_MODS:
 				if (gp.insignia) {   // 1.0.4
