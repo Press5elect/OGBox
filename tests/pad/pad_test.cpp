@@ -102,6 +102,24 @@ int main()
 		// a press and its release in the same frame, from rest: seen
 		assert(t.update(PAD_UP, 0, 3.0) == PAD_UP);
 	}
+	// the release gate (#40): the press that closed the menu doesn't reach the game; let go and pressed
+	//   again, it does; a button not down at the close is not held back
+	{
+		ReleaseGate g;
+		assert(g.filter(PAD_CROSS) == PAD_CROSS);                 // not armed: everything passes
+		g.arm();
+		assert(g.filter(PAD_CROSS) == 0);                         // the closing press, still down
+		assert(g.filter(PAD_CROSS | PAD_CIRCLE) == PAD_CIRCLE);   // a new press passes, the old one not
+		assert(g.filter(PAD_CIRCLE) == PAD_CIRCLE);               // CROSS let go
+		assert(g.filter(PAD_CROSS | PAD_CIRCLE) == (PAD_CROSS | PAD_CIRCLE));   // and pressed again
+		// with the tap latch before it: a tap that closed the menu stays held back while latched
+		TapLatch t;
+		g.arm();
+		assert(g.filter(t.update(PAD_CIRCLE, 0, 5.000)) == 0);
+		assert(g.filter(t.update(0, 0, 5.016)) == 0);
+		assert(g.filter(t.update(0, 0, 5.060)) == 0);
+		assert(g.filter(t.update(PAD_CIRCLE, PAD_CIRCLE, 6.0)) == PAD_CIRCLE);   // the next press
+	}
 	std::puts("pad: ok");
 	return 0;
 }
