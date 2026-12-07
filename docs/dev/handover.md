@@ -421,6 +421,23 @@ gate waits line will say).
 
 ## Open tasks
 
+- **#34's new comment: `4D530064 v3` doesn't go on after mission 5's end** (the reporter, 1.0.7
+  `67fef0e`, identity `435f2810132f0d0d`, 4x, no mods or patches; log `7ed77b21`, 57,042 lines, one
+  run of 3,690 s started from a state). Read with scripts, not replied to (the owner's word):
+  - The emulator stayed healthy: 30 fps the whole hour; no error, failed read or refused call; all
+    126,674 reads completed; one 508 ms hang at 1807 s (a pipeline compile).
+  - At ~1807 s the game opened its profile, looked for `launch.txt` (not on the disc, as usual) and
+    opened the next mission's `maps\04a_gasgiant.map`; its copy to the cache drives was written
+    behind the game by 2154 s (320 MiB written, 0-1 MiB held). No file was opened after it.
+  - From ~3626 s (the mission's end) the game sits in a steady low state and never leaves it:
+    kernel calls ~2,300 -> ~950 a second, system ops ~30,000 -> 6,000, sound voices down to 7 2D
+    and ~20 multipass, its GPU work a steady 42 ms a second (was 50-90), 370 draws a frame, a frame
+    flipped 117 ms late every few frames. The main thread's loop at `0012b336`-`0012b342` is its
+    usual frame wait (busiest the whole hour), not a hang. Reads go on at ~4 a second.
+  - Not found: what the game waits for. The log has no file opens, read details or the game's
+    state at the end (the read log and the open log stop logging after their first lines; the
+    hang probe only fires on a stalled frame). The reporter's state saved at the blank screen
+    reproduces it, and is the evidence to ask for, with a log from 1.0.8.
 - `4D530004` (#33) and `4D530064` (#34): FQ answers them if the fix holds 30 fps with the gate on.
 - #32 FPS counter in the quick menu: in FP and FQ; awaits the owner's word.
 
