@@ -119,7 +119,7 @@ import library; `link-title.sh` links it as PSFlycast's `ps5-link.sh` does). The
 samples into the game's 48 kHz sound. Settings > Controller > Voice: Xbox Communicator (off by
 default until a console shows it working) and Microphone volume; both take effect at once.
 
-PC: `tests/native/usb` (fixed: it had lost its stubs) enumerates the Communicator behind the
+PC: every OGBox PC test passes (gcc), the front end type-checks. `tests/native/usb` (fixed: it had lost its stubs) enumerates the Communicator behind the
 controller's hub, sets 8 kHz and the gain, takes a 1 kHz tone pushed at 16 kHz through isochronous IN
 TDs (nothing until 20 ms are in, then 8 samples a frame, the tone's level kept), a late TD retired
 with DataOverrun, OUT TDs to the speaker mixed at 48 kHz, and the device pulled out; passes with gcc
