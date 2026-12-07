@@ -6,4 +6,6 @@ imgui.ini
 vendor/
 __pycache__/
 
-# (CLAUDE.md is in the repository since 1.0.2: agents' sessions start from a fresh clone)
+# Agents' own notes stay out of the repository (the owner); the rules are in docs/dev/workflow.md
+/CLAUDE.md
+.claude/

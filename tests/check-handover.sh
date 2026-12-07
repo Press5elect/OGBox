@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # OGBox by Press5elect, GPL-3.0-or-later. docs/dev/handover.md is never deleted or emptied: it is the
-# state of the work in flight, rewritten in place (CLAUDE.md). Fails when it is missing, short, or
+# state of the work in flight, rewritten in place (docs/dev/workflow.md). Fails when it is missing, short, or
 # lacks the sections a rewrite keeps.
 set -euo pipefail
 f=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/docs/dev/handover.md

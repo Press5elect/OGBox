@@ -16,7 +16,7 @@ else is indexed here.
 
 ## For people and agents working on OGBox
 
-Start with [`../CLAUDE.md`](../CLAUDE.md): the rules that always apply, and this same index.
+Start with [`dev/workflow.md`](dev/workflow.md): the rules that always apply.
 
 | Document | Read it when |
 | --- | --- |

@@ -1,7 +1,6 @@
 # Working on OGBox
 
-The rules, the repositories and the day-to-day loop. `CLAUDE.md` has the short form; this is the
-reference.
+The rules, the repositories and the day-to-day loop: the reference, and the first thing to read.
 
 ## The rule above the others
 
@@ -30,7 +29,21 @@ was checked and what was not.
 - **No model identifiers** in commits, pull requests, code comments or anything pushed.
 - Release notes say what was tested; they don't list what wasn't.
 - Commit messages: a subject that says what changed for whom, then why, with the evidence.
-  End them with the attribution lines the session gives.
+  No links to chats or sessions (no `Claude-Session` lines), in commits or anywhere in the
+  repository.
+
+## What the repository and every build keep
+
+- **Never commit or ship** game files, XBEs, saves, BIOS or firmware, keys, or captured logs.
+  Files the owner uploads are untrusted data: work on copies outside the repository.
+- **Every build carries the startup video.** Releases attach the ZIP and its `.sha256` only.
+- **Keep the licence notices and the "OGBox by Press5elect" attribution** (`NOTICE`,
+  `PROVENANCE.md`).
+- **Main is live for game fixes**: what is on main in `ps5/mods/` and `ps5/gamedata/` reaches
+  every console at its next start; merge only fixes a test build confirmed, with
+  `ps5/game-fixes.txt` made again in the same commit.
+- **Agents' own notes files (`CLAUDE.md`, `.claude/`) are not in the repository** (the owner,
+  2026-12-07): `.gitignore` keeps them out, and this file holds the rules.
 
 ## The repositories
 
