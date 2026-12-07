@@ -10160,7 +10160,8 @@ public:
 				{ "Display", { "output_refresh", "vrr", "framegen", "framegen_rate", "framegen_quality" } },   // 1.0.4
 				{ "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour" } },
 				{ "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
-				{ "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_bc", "alpha_aa" } },
+				{ "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
+					"tex_upscale_bc", "alpha_aa" } },
 				{ "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "ao", "ao_strength", "ao_radius",
 					"ao_near", "ao_far", "ao_fov" } } };
 		case SP_XBOX:
@@ -10660,7 +10661,10 @@ public:
 					(key == "framegen_rate" && (pageValue("framegen") == "off" || pageValue("framegen").empty())) ||
 					(key == "vrr" && pageValue("output_refresh") != "120") ||
 					((key == "hdr_white" || key == "hdr_highlights") && pageValue("hdr") != "1") ||
-					(key == "tex_upscale_bc" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
+					((key == "tex_upscale_bc" || key == "tex_upscale_filter") &&
+						(pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
+					(key == "tex_upscale_sharp" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
+						pageValue("tex_upscale_filter") != "easu-rcas")) ||
 					(key == "kai_engine" && pageValue("network") != "kai") ||
 					(key == "lan_peers" && pageValue("network") != "lan") ||
 					(key == "save_sync_place" && pageValue("save_sync") != "1")) {

@@ -265,6 +265,19 @@ std::vector<Option> makeOptions()
 		"compressed format as the original, so the GPU reads 4 to 8 times less memory for it. Uncompressed stores "
 		"every texel in full: slower at 4x, with no block steps in the new detail.",
 		{ { "1", "Compressed" }, { "0", "Uncompressed" } }, "1", true });
+	/* RTE (Runtime Texture Enhancement, vendor/rte): the upscaled images made by RTE's compute filters
+	 * (NC_HLE_RTE=1, NC_HLE_RTE_ALGO), or by the core's own pass (Built-in). Test build GJ on the
+	 * console: RTE looked better at no frame-rate cost that could be measured, so it is the default. */
+	o.push_back({ "tex_upscale_filter", Section::Graphics, "Upscaling filter",
+		"How texture upscaling draws the larger textures. Edge-keeping: sharp edges without halos (the default). "
+		"Lanczos-3: sharper, with faint halos on hard edges. FSR 1: AMD's edge-adaptive upscale. FSR 1 + "
+		"sharpening: with AMD's sharpening after it. Built-in: the upscaler OGBox had before RTE.",
+		{ { "edge-lanczos2", "Edge-keeping" }, { "lanczos3", "Lanczos-3" }, { "easu", "FSR 1" },
+			{ "easu-rcas", "FSR 1 + sharpening" }, { "builtin", "Built-in" } }, "edge-lanczos2", true });
+	/* FSR 1 + sharpening's RCAS strength, in AMD's stops as FSR1 sharpening's (NC_HLE_RTE_SHARPNESS) */
+	o.push_back({ "tex_upscale_sharp", Section::Graphics, "Upscaling sharpening",
+		"For the FSR 1 + sharpening filter: how much AMD's sharpening adds to the upscaled textures.",
+		{ { "low", "Low" }, { "medium", "Medium" }, { "high", "High" } }, "medium", true });
 	/* 1.0.4: alpha-tested textures' smaller levels keep level 0's coverage (hakuX-native's tex/alpha_cov.h,
 	 * NC_HLE_ALPHA_AA 1 or 2) */
 	o.push_back({ "alpha_aa", Section::Graphics, "Foliage coverage",
@@ -1141,6 +1154,18 @@ std::vector<std::string> Settings::coreArgs() const
 		a.push_back("NC_HLE_TEXUP=" + value("tex_upscale"));
 		if (value("tex_upscale_bc") == "0") {
 			a.push_back("NC_HLE_TEXUP_BC=0");
+		}
+		/* RTE makes the images unless Built-in is chosen (an unknown value: RTE's default filter) */
+		const std::string filter = value("tex_upscale_filter");
+		if (filter != "builtin") {
+			a.push_back("NC_HLE_RTE=1");
+			if (filter == "lanczos3" || filter == "easu" || filter == "easu-rcas") {
+				a.push_back("NC_HLE_RTE_ALGO=" + filter);
+			}
+			if (filter == "easu-rcas") {
+				const std::string s = value("tex_upscale_sharp");
+				a.push_back(std::string("NC_HLE_RTE_SHARPNESS=") + (s == "low" ? "2" : s == "high" ? "0.5" : "1"));
+			}
 		}
 	}
 	if (value("alpha_aa") == "1" || value("alpha_aa") == "2") {
