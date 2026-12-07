@@ -17,14 +17,14 @@ and `ui-nexus`).
 - Title IDs only in commits, notes and comments; no model identifiers in anything pushed.
 - Never write "game's own" or "Game's default" in text the user sees.
 - Owner uploads and logs stay outside the repository (the scratchpad).
-- Switches go in `/data/homebrew/PPSA99251/boot.txt` as `env NAME=VALUE` lines.
+- Never ask the owner for boot.txt lines: every switch a test needs is a front-end setting.
 
 ## Trees
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/vigilant-dijkstra-wadihm` (pushed) | Main `91f6db2` + `ae128f5` (RTE in the build, `ps5/tools/fetch-rte.sh`, off unless `NC_HLE_RTE=1`) + this handover. Build GJ waits on the owner |
-| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
+| `/home/user/OGBox` | `claude/vigilant-dijkstra-wadihm` (pushed) | Main `16d03a4` + RTE settings (`237a938`), the saves fix (`fda55a3`), the open-work row for issue 37 + this handover. Build GL waits on the owner |
+| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (local; push with the owner's word) on `wg-tu` | `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
 | `/home/user/RTE` | `main` (pushed to github.com/Press5elect/RTE, the owner's word) | `5831772` (its `PROVENANCE.md`); OGBox pins `13fefc06f3`, fetched from GitHub by `fetch-rte.sh` (`RTE_MIRROR` for a local clone) |
 | `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
 | (lost) | `wg-defrag`, `wg-hotblock`, `ui-nexus` | Local only on a replaced machine, gone: `d1dc9ce009` (a defrag blit fix, never tested), `4b34329ba4` (build FX, no benefit shown), `48d3e67` (the Nexus Core theme, build FO, never answered). Rebuild only if asked |
@@ -36,10 +36,11 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 ## Test builds waiting on the owner
 
-GK waits on the owner (GJ answered: RTE works and looks better). RTE is on GitHub now (github.com/Press5elect/RTE, main `dca40c4`) and the build fetches it from there; GJ itself was built from the local clone at the same pin. Release 1.0.8 (main as it is) still waits on the owner's word too.
+GL waits on the owner (GK answered: names and the hard disk screen work; Import Saves fixed in GL). GJ answered: RTE works and looks better. RTE is on GitHub now (github.com/Press5elect/RTE, main `dca40c4`) and the build fetches it from there; GJ itself was built from the local clone at the same pin. Release 1.0.8 (main as it is) still waits on the owner's word too.
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GL (ZIP sha256 starts `40eabf6c471a0ca7`, identity `ff7aa6c5a0f59694`) | GK + the settings renamed (Texture upscaling filter / sharpening) + the game page's saves found under the disc root's other XBEs (`fda55a3`) + core `ee445cb`: hard disk files parked past 128 open (section "Build GL") | 1. `4D53004A.4` (issue 37): play past the point where it said "not enough free blocks" (some 30 s in); create a save; the log has no `Too many open files`, and its `host files:` lines (parks, reopens, any `reopening ... failed`). 2. `55530041 v2`'s page says Saves, and the log's `game page: saves under UDATA\55530038`. 3. Any game that saves or uses a cache drive still loads and saves |
 | GK (ZIP sha256 starts `a2dcf42c84bae2e1`, identity `d3c81fee4cb54e87`) | GJ's core + RTE as settings (Graphics > Textures > Texture upscaling filter, Texture upscaling sharpening; RTE's Edge-keeping the default) + the front end's name and hard disk fixes (section "Build GK") | Texture upscaling on with no boot.txt lines: the log's `RTE by Press5elect` line; each filter looks right; Built-in gives the old pass. `55530041 v2` chosen in the list keeps its name; the Xbox hard disk screen shows one entry for it, by its full name; its page says Saves, not Import Saves |
 |  | **Log `d3c81fee4cb54e87`** (`55530041 v2`, 4x, no boot.txt lines): the settings reach the core (`NC_HLE_RTE=1`, `NC_HLE_RTE_ALGO=lanczos3`, then `easu-rcas` with `NC_HLE_RTE_SHARPNESS=0.5`, High); Lanczos-3 368 images, FSR 1 + sharpening 375, none by the fallback, RTE's GPU at most 1.3 ms a frame, 118.6 and 118.0 fps on average (GJ 117.6), no Vulkan error. The hard disk screen was not opened in this log (no `hard disk:` line); the name and Saves not in the log: the owner's word **The owner:** no filter clearly best (Edge-keeping stays the default); RTE the default filter, texture upscaling itself off by default (it is: `tex_upscale` "0"); "Upscaling filter" twice in the settings: now **Texture upscaling filter** and **Texture upscaling sharpening** (not built yet). **The owner: the game keeps its full name when chosen** (the name fix works); **the hard disk screen: one entry a game** (the empty-folder fix works); **the page still said Import Saves** (log `04fd9f5e`: the page, then the hard disk screen): this disc's `default.xbe` does not list `55530038` among its alternate title IDs. Fixed after GK, not built: `ogbox_game_info` adds the title IDs of the disc root's other XBEs (`\\sc3.xbe`: 55530038; the core's own walk `nc_xdvdfs_walk`, the root's table 240 bytes here), checked in a harness with ASan and UBSan; the page logs `game page: saves under UDATA\\<id> (looked under ...)` or `game page: no saves under ...` |
 | GJ (ZIP sha256 starts `39c7feaa42d25496`, identity `040ec89004f045cd`) | Texture upscaling's images made by RTE when `env NC_HLE_RTE=1` (section "Build GJ"); off: as main | With texture upscaling at 2x, then 4x, in one spot: RTE on against off, which looks better; the frame rate both ways; the log's `rte:` and `RTE:` lines |
@@ -81,6 +82,34 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GL: hard disk files parked (issue 37); saves under a start program's game (OGBox `fda55a3`, core `ee445cb`)
+
+Issue 37 (`4D53004A.4`, a player's log `4a12f1ad`, release 1.0.7): "not enough free blocks", no save
+or game data. In both sessions of the log, some 34 s in, the host ran out of files
+(`regrow \Device\Harddisk0\Partition5\dvd\plLcap06.nj: reopening it failed: Too many open files`),
+then the core couldn't read `Partition5` or `Partition1`, `NtOpenFile u:\` failed (`c000003a`), and
+the shader cache wasn't written. A PS5 title holds about 249 files opened by path (PROBE.md, "Open
+files"). The game opens its disc's ~2000 files and keeps them (free: in the image) and, it seems,
+its Z: cache copies too (one host file each); the log's open list stops after 2000 opens, all disc
+files, so the holder isn't proven. Ruled out: the 31 `NtClose` failures (`c0000008`, handles already
+closed: no host file), the closer queue, the reader's and the write-back's duplicates.
+
+The core (`native/kernel/io_hostfd.h`, used by io.c) now holds at most 128 hard disk files really
+open (`NC_HOST_FILES` for tests). Past that the ones used longest ago are parked: a socket put under
+the descriptor number with dup2 (the number stays taken; sockets don't count against the limit), and
+at the handle's next use (file_of, a query by file object, a close, a share of the number) the path
+is opened again, checked to be the same device and inode, and put back under the number. An open or a
+folder read that still runs out parks half the open ones and tries once more. Logged: the first park
+and every running out, with the handles per partition (`host files: ...`), and the first 20 failed
+reopens.
+
+PC: `tests/native/linux/hostfd.c` with ASan and UBSan (gcc) and clang -O2: 300 files under a limit of
+16, never more than 16 open, each read back under its own number in three orders (1191 parks, 904
+reopens), a number shared by two handles, a rename through the other handle, a replaced file refused
+and left parked. io.c compiles with no new warnings. Not checked: anything on the console (dup2 of a
+socket over a file's number on the PS5's kernel is what PS5_PayloadSDK's fdv does, measured on its
+host tests, not by me on the console), the reopen cost in a game.
 
 ## Build GK: RTE as settings; a game's name kept; the hard disk screen (OGBox `f4aaa81`, core `af3951a`)
 
