@@ -104,7 +104,7 @@ target_compile_options(hakux_slirp PRIVATE -w)
 set(hakux_core_sources
 	core/log.c core/jmp.c core/vm.c core/xdvdfs.c core/pack.c core/folder.c core/chd.c core/xbe_load.c core/mods.c core/options.c
 	core/cheats.c core/trainer.c core/memscan.c core/core.c core/mmio.c core/irq.c
-	dev/nv2a.c dev/ports.c dev/usb.c dev/usb_hub.c dev/xid.c dev/ohci.c dev/aci.c dev/nvnet.c
+	dev/nv2a.c dev/ports.c dev/usb.c dev/usb_hub.c dev/xid.c dev/xblc.c dev/ohci.c dev/aci.c dev/nvnet.c
 	net/net.c net/lan.c net/kai.c net/nat.c
 	kernel/kernel.c kernel/pool.c kernel/ob.c kernel/ps.c kernel/ke.c kernel/mm.c kernel/contig_run.c kernel/paging.c
 	kernel/ex.c kernel/rtl.c kernel/seh.c kernel/fixups.c kernel/x86mmio.c kernel/mmiosite.c kernel/timer.c

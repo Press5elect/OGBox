@@ -23,8 +23,8 @@ and `ui-nexus`).
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/vigilant-dijkstra-wadihm` (pushed) | Main `16d03a4` + RTE settings (`237a938`), the saves fix (`fda55a3`), the open-work rows for issue 37 and the gamertag + this handover. GM works (the owner); `ps5.patch` from core `f6aba00` |
-| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
+| `/home/user/OGBox` | `claude/vigilant-dijkstra-wadihm` (pushed) | Main `16d03a4` + RTE settings (`237a938`), the saves fix (`fda55a3`), the open-work rows for issue 37 and the gamertag + this handover. GM and GN work (the owner); then build GO's Communicator (front end, settings, link stub) and `ps5.patch` from core `0da5553` |
+| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
 | `/home/user/RTE` | `main` (pushed to github.com/Press5elect/RTE, the owner's word) | `5831772` (its `PROVENANCE.md`); OGBox pins `13fefc06f3`, fetched from GitHub by `fetch-rte.sh` (`RTE_MIRROR` for a local clone) |
 | `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
 | (lost) | `wg-defrag`, `wg-hotblock`, `ui-nexus` | Local only on a replaced machine, gone: `d1dc9ce009` (a defrag blit fix, never tested), `4b34329ba4` (build FX, no benefit shown), `48d3e67` (the Nexus Core theme, build FO, never answered). Rebuild only if asked |
@@ -36,10 +36,11 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 ## Test builds waiting on the owner
 
-**GN works** (the owner). GN's log `07a3c68a`: identity `efabfcac68da3dd6`; seven games from CHD and ISO; no `Too many open files` and no failed reopens; the APU reaches the console with sound and no failed `sceAudioOut` calls; NAT started (libslirp still reports "4.7.0": the string comes from `libslirp-version.h`, which upstream has not bumped). 1.0.8 is held for microphone support, the Xbox Communicator (the owner's word): hakuX has no Communicator, and its OHCI skips isochronous EDs (`ED_F`). GM answered: **the owner: GM works.** `ps5/patches/hakux/ps5.patch` on the work branch is now made from core `f6aba00` (RTE `af3951a`, `ee445cb`, `f6aba00` added), the patch GM was built with. Release 1.0.8 waits on the owner's word. GL: (GK answered: names and the hard disk screen work; Import Saves fixed in GL). GJ answered: RTE works and looks better. RTE is on GitHub now (github.com/Press5elect/RTE, main `dca40c4`) and the build fetches it from there; GJ itself was built from the local clone at the same pin. Release 1.0.8 (main as it is) still waits on the owner's word too.
+**GO waits on the owner**: the Xbox Communicator (section "Build GO"), the last thing before 1.0.8. **GN works** (the owner). GN's log `07a3c68a`: identity `efabfcac68da3dd6`; seven games from CHD and ISO; no `Too many open files` and no failed reopens; the APU reaches the console with sound and no failed `sceAudioOut` calls; NAT started (libslirp still reports "4.7.0": the string comes from `libslirp-version.h`, which upstream has not bumped). 1.0.8 is held for microphone support, the Xbox Communicator (the owner's word): hakuX has no Communicator, and its OHCI skips isochronous EDs (`ED_F`). GM answered: **the owner: GM works.** `ps5/patches/hakux/ps5.patch` on the work branch is now made from core `f6aba00` (RTE `af3951a`, `ee445cb`, `f6aba00` added), the patch GM was built with. Release 1.0.8 waits on the owner's word. GL: (GK answered: names and the hard disk screen work; Import Saves fixed in GL). GJ answered: RTE works and looks better. RTE is on GitHub now (github.com/Press5elect/RTE, main `dca40c4`) and the build fetches it from there; GJ itself was built from the local clone at the same pin. Release 1.0.8 (main as it is) still waits on the owner's word too.
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GO (ZIP sha256 starts `8439e8ff0f8a8552`, identity `793268b2b04f1b08`) | GN + core `0da5553`: the Xbox Live Communicator in each controller's slot A, hearing that player's DualSense microphone; its speaker mixed into the game's sound; Settings > Controller > Voice: **Xbox Communicator** (off by default) and **Microphone volume** (section "Build GO") | Settings > Controller > Xbox Communicator on, then a game with voice chat (a game's own voice options, or Xbox Live through Insignia with another player): does the game see a headset (a voice or Communicator option that was greyed out comes alive), does it hear you (a voice test, a meter, the other player), and do you hear voices through the TV? The log's `microphone: player 1 ... open` line (or `refused` and the code), the `ohci: a Communicator in slot A` line, `communicator 1: N Hz` (the rate the game set) and every 10 s `communicator 1 in 10 s: ... heard, ... given ..., ... from it`. With it off: everything as GN |
 | GN (ZIP sha256 starts `9b4cf21e05c51755`, identity `efabfcac68da3dd6`) | GM (`ps5.patch` from core `f6aba00`) + five libraries moved to their newest master (the owner's word: nightly sources, a test build before 1.0.8): libslirp `8fd8cf0` (was `26be815`, 176 commits: Insignia's NAT), libnfs `03882db` (was `7613236`, 85: NFS shares), dsp56300 `425e1cd` (was `b36db2c`, 14: mostly Rust and CI bumps; OGBox's two patches apply), libchdr `72db197` (was `47d7941`, 7: CHD discs), rapidjson `297637b` (was `24b5e7a`, 1: a write overflow fix) | Before 1.0.8: a game from a CHD; a game with sound (the DSP, e.g. menu music); Insignia (the dashboard signs in, a game online); a game from an NFS share if one is set up; the updater's check (RapidJSON). Anything different from GM |
 | GM (ZIP sha256 starts `16c44c371f17b886`, identity `adc6d25231d4b018`) | GL + core `f6aba00`: a state's load keeps the console's accounts (section "Build GM") | GL's three questions, and: with a gamertag on the console, load a state saved before it was made (a slot, or Continue): the gamertag is still there afterwards. The owner lost a gamertag: the log of that session would show which load took it |
 |  | **Answered: works** (the owner: "gm works"; "the gamertag is still there"). Log `8e02f411` (identity `adc6d25231d4b018`): `55530041 v2`'s page `saves under UDATA\55530038 (looked under 55530041, 55530038)` (the Import Saves fix works); Online mode on, the dashboard ran; one state load, `apply.state` saved 2 s before (a setting changed), and a `slot1.state` saved: no load of a state older than the gamertag in this log, so the fix's case itself was not exercised; no `Too many open files`, no `host files:` line (fewer than 128 hard disk files open, nothing parked). Folded into ps5.patch |
@@ -86,6 +87,47 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GO: the Xbox Live Communicator (OGBox, core `0da5553`)
+
+The owner asked for microphone support before 1.0.8 ("my psflycast have microphone implementation
+already"). The Xbox's voice chat goes through the Xbox Live Communicator, a USB headset in a
+controller's expansion slot; hakuX had none, and its OHCI skipped isochronous EDs, the only
+transfers the Communicator uses.
+
+Core (hakux-native `0da5553`):
+- `native/dev/xblc.c`: the device as xemu's `hw/xbox/xblc.c` describes it (USB 045e:0283, two
+  class-0x78 interfaces, isochronous OUT 4 speaker and IN 5 microphone, 48 bytes a frame, 16-bit mono
+  at the rate the game sets with a vendor SET_FEATURE: 8000, 11025, 16000, 22050 or 24000 Hz, 16 kHz
+  at first). The microphone comes in at 16 kHz, is low-passed below the game's half rate (PSFlycast's
+  two-pole filter) and resampled; each 1 ms frame gives the game its share once 20 ms are in; the
+  speaker goes into the console's output. Each side keeps the last 100 ms.
+- `native/dev/ohci.c`: isochronous EDs in the periodic list (OHCI 1.0a 4.3.2: a packet a frame from
+  the TD's starting frame, the status words written back, a TD whose frames went by retired with
+  DataOverrun, a short IN packet no error, as QEMU's); `nc_dev_ohci_set_communicators` plugs the
+  device into every controller's hub port 2 (slot A, xemu's numbering) at boot, or while a game runs
+  (`nc_usb_hub_plug`: the game sees a connection change). A 10 s line per Communicator.
+- USB state v2: each player's Communicator's rate (v1 states load: 16 kHz).
+
+OGBox: `src/platform.c`'s `mic_set` reads each player's own user's microphone with
+`sceAudioInOpen(user, 0 voice chat, 0, 256, 16000, S16 mono)`, PSFlycast's call, which its builds
+65 to 78 proved on the console (the DualSense's microphone opened and a game read it; its
+`docs/history/console-testing.md`), types 1 and 5 after it; `sceAudioInInput` blocks a block (16 ms),
+a 10 s level line. `ps5/stubs/audio_in_link_stub.c` names libSceAudioIn's imports (the SDK has no
+import library; `link-title.sh` links it as PSFlycast's `ps5-link.sh` does). The Microphone volume
+(25-400 %) is applied before the core. The APU's output (`hakux/apu/out_ps5.c`) adds the speaker's
+samples into the game's 48 kHz sound. Settings > Controller > Voice: Xbox Communicator (off by
+default until a console shows it working) and Microphone volume; both take effect at once.
+
+PC: `tests/native/usb` (fixed: it had lost its stubs) enumerates the Communicator behind the
+controller's hub, sets 8 kHz and the gain, takes a 1 kHz tone pushed at 16 kHz through isochronous IN
+TDs (nothing until 20 ms are in, then 8 samples a frame, the tone's level kept), a late TD retired
+with DataOverrun, OUT TDs to the speaker mixed at 48 kHz, and the device pulled out; passes with gcc
+ASan and UBSan and with clang -O2. `statelock.py`: 17 sections match. GO's eboot imports
+`sceAudioInOpen`, `sceAudioInInput` and `sceAudioInClose` from `libSceAudioIn.prx`, as PSFlycast's.
+Not checked: anything on the console; which games use the Communicator and how they react to it;
+whether the voice through the TV comes back into the microphone (no echo cancelling of our own;
+the console's voice-chat input may do its own).
 
 ## Build GM: a state's load keeps the console's accounts (OGBox `c47f4ad`, core `f6aba00`)
 

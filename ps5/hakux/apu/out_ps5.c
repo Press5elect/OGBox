@@ -22,6 +22,7 @@
  * ps5/src/platform.c does.
  */
 #include "native/dev/apu/apu_int.h"
+#include "native/dev/usb.h"
 
 #include "platform/ps5_priority.h"
 
@@ -93,6 +94,10 @@ static void fill(uint8_t *grain, int bytes)
     if (n < bytes) {
         apu_inc(&g_out.short_callbacks);
         memset(grain + n, 0, (size_t)(bytes - n));
+    }
+    /* OGBox 1.0.8: the Xbox Live Communicators' speakers (native/dev/xblc.c), into the game's sound */
+    for (unsigned p = 0; p < 4; p++) {
+        nc_xblc_speaker_mix(p, (int16_t *)grain, (unsigned)bytes / OUT_FRAME_BYTES, OUT_RATE);
     }
     pthread_cond_broadcast(g_out.wake);
 }

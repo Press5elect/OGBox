@@ -1316,6 +1316,9 @@ public:
 	bool touchWas[PAD_PLAYERS]{};
 	ogbox::PadMap padMap;                     // Settings > Controller, the game's own on top
 	int rumblePercent{ 100 };
+	bool commOn{ false }, commSaid{ false };   // 1.0.8: Settings > Controller > Xbox Communicator
+	std::atomic<int> micPercent{ 100 };
+	uint32_t micPlayers{ 0 };
 	float buzzLarge{ 0.0f }, buzzSmall{ 0.0f };   // 0.0.9: the buzz's motors (player 1's, until buzzUntil)
 	uint32_t lightBarWas[PAD_PLAYERS]{ 1u << 31, 1u << 31, 1u << 31, 1u << 31 };   // 0.0.9: as last set (bit 31: none)
 	uint32_t lightBarPlayers{ 0 };            // the controllers the light bars were set for
@@ -4655,6 +4658,12 @@ public:
 			players = connected;
 			pshx_core_set_players(connected);
 			pshakux_log("controllers: players 0x%x", connected);
+		}
+		const uint32_t wantMic = commOn ? connected : 0u;   // 1.0.8: each player's own microphone
+		if (wantMic != micPlayers) {
+			micPlayers = wantMic;
+			mic_set(wantMic, micToCore, this);
+			pshakux_log("ogbox: microphones for players 0x%x", wantMic);
 		}
 		/* 0.1.53: player 1's OPTIONS opens the quick menu (or, held, in the "OPTIONS held" mode); the
 		 * menu and its screens have the controller, and the game gets none while it is open */
@@ -10215,7 +10224,7 @@ public:
 			return { { "", { "pad_lt", "pad_lthumb", "pad_up", "pad_down", "pad_left", "pad_right", "pad_back", "pad_rt", "pad_y",
 						"pad_x", "pad_b", "pad_a", "pad_white", "pad_black", "pad_start", "pad_rthumb" } },
 				{ "Sticks and triggers", { "pad_sticks", "pad_invert_ly", "pad_invert_ry", "pad_dead_l", "pad_dead_r", "pad_dead_t" } },
-				{ "Rumble", { "pad_rumble" } } };
+				{ "Rumble", { "pad_rumble" } }, { "Voice", { "comm", "comm_volume" } } };
 		case SP_UPDATES:
 			return { { "", { "update_check", "fixes_fetch" } } };
 		default:
@@ -10229,6 +10238,30 @@ public:
 		padMap = ogbox::padMapFrom([this](const char *key) { return prefs.value(key); });
 		const std::string r = prefs.value("pad_rumble");
 		rumblePercent = r.empty() ? 100 : std::max(0, std::min(100, std::atoi(r.c_str())));
+		/* 1.0.8: the Xbox Communicator in every controller's slot A (the core plugs it in at the start,
+		 * or now, as the game sees one plugged in); the microphones follow the players (feedControllers) */
+		const bool comm = prefs.on("comm");
+		const std::string mv = prefs.value("comm_volume");
+		micPercent.store(mv.empty() ? 100 : std::max(0, std::min(400, std::atoi(mv.c_str()))));
+		if (comm != commOn || !commSaid) {
+			commOn = comm;
+			commSaid = true;
+			pshx_core_set_communicators(comm ? 0xFu : 0u);
+			pshakux_log("ogbox: Xbox Communicator %s (microphone volume %d%%)", comm ? "on" : "off", micPercent.load());
+		}
+	}
+
+	/* A player's microphone block for their Communicator, at the Microphone volume (mic_set's thread). */
+	static void micToCore(int player, const int16_t *samples, int count, unsigned rate, void *user)
+	{
+		const int pct = static_cast<VulkanExample *>(user)->micPercent.load(std::memory_order_relaxed);
+		int16_t out[512];
+		count = std::min(count, 512);
+		for (int i = 0; i < count; i++) {
+			const int v = samples[i] * pct / 100;
+			out[i] = static_cast<int16_t>(std::max(-32768, std::min(32767, v)));
+		}
+		pshx_core_mic(static_cast<unsigned>(player), out, static_cast<unsigned>(count), rate);
 	}
 
 	/* The presenter's own settings (the picture's shape, anti-aliasing, upscaling, the FPS counter): read at

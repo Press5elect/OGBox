@@ -105,6 +105,14 @@ bool audio_start(audio_fill_fn fill, void *user);
 /* Stops the thread and closes the output; call it before what fill uses goes. */
 void audio_stop(void);
 
+/* OGBox 1.0.8: the microphones of the players in `players` (bit n: player n),
+ * each their own user's (the DualSense's, or a headset on it): a thread a
+ * player reads 16 kHz mono in blocks of 256 samples and gives each block to
+ * fn as it comes in. A player left out has their input closed; 0 closes them
+ * all. fn runs on those threads. The host build has none. */
+typedef void (*mic_fn)(int player, const int16_t *samples, int count, unsigned rate, void *user);
+void mic_set(uint32_t players, mic_fn fn, void *user);
+
 #ifdef __cplusplus
 }
 #endif

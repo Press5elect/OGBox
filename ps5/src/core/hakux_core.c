@@ -800,6 +800,16 @@ void pshx_core_set_players(unsigned mask)
     nc_dev_ohci_set_pads(mask & 0xF);
 }
 
+void pshx_core_set_communicators(unsigned mask)
+{
+    nc_dev_ohci_set_communicators(mask & 0xF);
+}
+
+void pshx_core_mic(unsigned player, const int16_t *samples, unsigned count, unsigned rate)
+{
+    nc_xblc_mic_push(player, samples, count, rate);
+}
+
 void pshx_core_rumble(unsigned player, float *large, float *small)
 {
     uint16_t l = 0, r = 0;

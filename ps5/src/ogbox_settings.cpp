@@ -706,6 +706,15 @@ std::vector<Option> makeOptions()
 		add("pad_rumble", "Rumble strength", "How strongly the controller rumbles when a game asks.", { { "0", "Off" }, { "10", "10%" }, { "20", "20%" }, { "30", "30%" },
 			{ "40", "40%" }, { "50", "50%" }, { "60", "60%" }, { "70", "70%" }, { "80", "80%" }, { "90", "90%" }, { "100", "100%" } },
 			"100");
+		/* 1.0.8: the Xbox Live Communicator (native/dev/xblc.c): a headset in each controller's slot A,
+		 * hearing that player's DualSense microphone; its speaker in the game's sound. Off until a
+		 * console has shown it working. */
+		add("comm", "Xbox Communicator", "A headset in each controller's first slot, for games with voice chat: the "
+			"game hears your DualSense's microphone (or a headset on it), and the voices it plays come out with "
+			"its sound.", kOnOff, "0");
+		add("comm_volume", "Microphone volume", "How loud your microphone is to the game.", { { "25", "25%" }, { "50", "50%" },
+			{ "75", "75%" }, { "100", "100%" }, { "150", "150%" }, { "200", "200%" }, { "300", "300%" }, { "400", "400%" } },
+			"100");
 	}
 	return o;
 }

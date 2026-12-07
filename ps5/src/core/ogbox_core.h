@@ -82,6 +82,11 @@ typedef struct PshxPad {
 void pshx_core_set_pad(unsigned player, const PshxPad *pad);
 /* The players with a controller plugged in (bit n: player n + 1's port). */
 void pshx_core_set_players(unsigned mask);
+/* OGBox 1.0.8: the players whose controller has an Xbox Live Communicator in slot A (bit n: player
+ * n + 1), plugged in or pulled out as the title would see it (before the start: the boot's); and a
+ * player's microphone samples for it, at any rate. */
+void pshx_core_set_communicators(unsigned mask);
+void pshx_core_mic(unsigned player, const int16_t *samples, unsigned count, unsigned rate);
 /* The rumble the title asked of a player's controller: the large and the small motor, 0..1. */
 void pshx_core_rumble(unsigned player, float *large, float *small);
 
