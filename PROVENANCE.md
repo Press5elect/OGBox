@@ -134,6 +134,11 @@ The following components contain OGBox's own PS5 implementation work, written by
   arithmetic), all written for OGBox, with the host tests `tests/hle/test_texrole.c`,
   `test_alpha_cov.c`, `test_texup.c`, `test_texbc.c` and `tests/texbc` (lavapipe); the game's GPU
   time in the log (`vk/back.c`).
+- **RTE's adapter** (after 1.0.7, off unless `NC_HLE_RTE=1`): texture upscaling's images made by
+  RTE on the HLE's own device and command buffers, OGBox's own pass the fallback
+  (hakux-native `hw/xbox/hle/vk/draw.c`: `up_rte_on`, `up_make_rte`, `up_rte_retire`;
+  `native/cmake/hle.cmake`), and RTE fetched at its pin and compiled into the title
+  (`ps5/tools/fetch-rte.sh`, `ps5/cmake/hakux.cmake`).
 - **The core's speed limit and write helper** (1.0.4): the guest's time base at a percentage
   (`native/kernel/speed.h`), and the cache drives' write-back through a helper
   (`native/kernel/wback.c` `nc_wb_set_remote`); the switches for one Vulkan device and for guest
@@ -282,6 +287,11 @@ Among it:
   GPL-2.0-or-later): the game list's Shelves, Grid, Flow, Bookcase, Table, Showcase, Wheel, Wall and
   Discs views and their directions (`ps5/src/ogbox_ui_views.cpp`, `homeInput` in
   `ps5/src/ogbox_main.cpp`), drawn with OGBox's own menu pieces;
+- RTE, Runtime Texture Enhancement (Press5elect, https://github.com/Press5elect/RTE,
+  GPL-3.0-or-later, under RTE's own attribution term "RTE by Press5elect"; its `PROVENANCE.md`):
+  the engine that makes texture upscaling's images when `NC_HLE_RTE=1`, in `vendor/rte` at the
+  pin `ps5/tools/fetch-rte.sh` names. Parts of it are made from OGBox's texture upscaling and block
+  encoder and keep "OGBox by Press5elect" too; its EASU and RCAS are AMD's FSR 1 (MIT);
 - MihawkGen (Mihawk, GPL-3.0-or-later);
 - the AMD FidelityFX SDK and FSR 1 (AMD, MIT), NVIDIA Image Scaling (NVIDIA, MIT), and SMAA (its
   authors, MIT);
