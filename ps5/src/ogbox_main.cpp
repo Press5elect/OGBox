@@ -1352,6 +1352,7 @@ public:
 		bool returnTo{ false };               // a screen opened from it comes back to it
 		std::string savesKnown;               // 0.0.6: the path whose saves were looked for
 		bool hasSaves{ false };
+		uint32_t savesTitle{ 0 };             // the title ID they are under: the disc's, or an alternate one
 		int stateSel{ 0 };
 		double since{ 0.0 };
 		int readTries{ 0 };                   // 0.0.3: its details read again after a failed read
@@ -2550,7 +2551,7 @@ public:
 				runInfo = info;
 			}
 			std::lock_guard<std::mutex> disc(g_discInfoMutex);
-			setUserPatches(key, info.title[0] ? std::string(info.title) : ogbox::shortName(baseName(boot.image)));
+			setUserPatches(key, ogbox::shortName(baseName(boot.image)));   // the list's name, not the certificate's label
 		}
 		if (boot.image != "none") {
 			resignSavesFor(boot.image);
@@ -5978,7 +5979,7 @@ public:
 			OgboxGameInfo info{};
 			ogbox_game_info(path.c_str(), &info);
 			if (info.ok) {
-				setUserPatches(info.key, info.title[0] ? std::string(info.title) : ogbox::shortName(baseName(path)));
+				setUserPatches(info.key, ogbox::shortName(baseName(path)));   // the list's name, not the certificate's label
 			}
 			countDetails(info, *job);
 			std::lock_guard<std::mutex> lock(job->mutex);
@@ -9934,7 +9935,9 @@ public:
 			}
 			const ogbox::DiscRecord *rec = done && info.ok ? ogbox::GameDb::get().byTitle(info.title_id, shown->name, info.regions)
 				: ogbox::GameDb::get().byFileName(shown->name);
-			v.title = done && info.ok && info.title[0] ? std::string(info.title) : ogbox::shortName(shown->name);
+			/* the file's name, as the list shows it: a certificate's title name is the game's own short
+			 * label, not its name, and it replaced the name once the chosen game's disc was read */
+			v.title = ogbox::shortName(shown->name);
 			const ogbox::StateSlot left = done && info.ok ? ogbox::stateSlot(info.key, ogbox::kQuitSlot) : ogbox::StateSlot();
 			const double played = ogbox::playedAt(shown->path);
 			if (done && info.ok && heroLiveKey != info.key) {   // 1.0.4: with Insignia it starts afresh: not "Continue"
@@ -11603,10 +11606,9 @@ public:
 		}
 		if (gp.savesKnown != gp.path) {
 			gp.savesKnown = gp.path;
-			char id[16];
-			std::snprintf(id, sizeof(id), "%08x", static_cast<unsigned>(gp.info.title_id));
 			const std::string hddRoot = boot.hdd.empty() ? ogbox::storagePath("hdd") : boot.hdd;
 			gp.hasSaves = false;
+			gp.savesTitle = gp.info.title_id;
 			/* each name by its letters, case aside, as the hard disk manager finds them: a save brought
 			 * in keeps its folder's spelling ("4D530039"), and the console's own storage tells cases apart */
 			const auto child = [](const std::string &dir, const char *name) {
@@ -11622,14 +11624,30 @@ public:
 				}
 				return dir + "/" + name;
 			};
-			if (DIR *d = opendir(child(child(child(hddRoot, "Partition1"), "UDATA"), id).c_str())) {
-				while (struct dirent *e = readdir(d)) {
-					if (e->d_name[0] != '.' && std::strcmp(e->d_name, "TitleMeta.xbx") != 0 && std::strcmp(e->d_name, "TitleImage.xbx") != 0) {
-						gp.hasSaves = true;
-						break;
+			/* the disc's title ID, then its certificate's alternate ones: a disc whose default.xbe only
+			 * starts the game's own XBE keeps its saves under that XBE's title ID (55530041's under
+			 * 55530038), and the page said "Import Saves" with them there. A save is a folder, as the
+			 * hard disk manager counts them (TitleMeta.xbx, TitleImage.xbx, SaveImage.xbx are not). */
+			std::vector<uint32_t> ids{ gp.info.title_id };
+			ids.insert(ids.end(), gp.info.alt_ids, gp.info.alt_ids + std::min(gp.info.n_alt, 16u));
+			const std::string udata = child(child(hddRoot, "Partition1"), "UDATA");
+			for (uint32_t tid : ids) {
+				char id[16];
+				std::snprintf(id, sizeof(id), "%08x", static_cast<unsigned>(tid));
+				const std::string dir = child(udata, id);
+				if (DIR *d = opendir(dir.c_str())) {
+					while (struct dirent *e = readdir(d)) {
+						if (e->d_name[0] != '.' && isFolder(dir + "/" + e->d_name)) {
+							gp.hasSaves = true;
+							break;
+						}
 					}
+					closedir(d);
 				}
-				closedir(d);
+				if (gp.hasSaves) {
+					gp.savesTitle = tid;
+					break;
+				}
 			}
 		}
 		return gp.hasSaves;
@@ -11743,7 +11761,7 @@ public:
 		if (!(p & PAD_CROSS)) {
 			return;
 		}
-		const std::string title = gp.info.ok && gp.info.title[0] ? std::string(gp.info.title) : gp.title;
+		const std::string title = gp.title;   // the list's name, not the certificate's label
 		switch (acts[static_cast<size_t>(gp.pill)]) {
 		case GA_PLAY:
 			startGame(gp.path, gp.info.ok ? std::string(gp.info.key) : std::string(), 1);
@@ -11779,7 +11797,7 @@ public:
 		case GA_SAVES:
 			gp.open = false;
 			gp.returnTo = true;
-			openHdd(gp.info.title_id);
+			openHdd(gameHasSaves() ? gp.savesTitle : gp.info.title_id);   // where its saves are
 			break;
 		}
 	}
@@ -11834,7 +11852,7 @@ public:
 		const ImVec2 S(static_cast<float>(width), static_cast<float>(height));
 		ui::GameView v;
 		const std::string base = baseName(gp.path);
-		v.title = gp.info.ok && gp.info.title[0] ? std::string(gp.info.title) : gp.title;
+		v.title = gp.title;   // the list's name, not the certificate's label
 		v.coverTitle = v.title;
 		v.tint = ui::tintFor(gp.title);
 		LibraryEntry fake{ LibraryEntry::Image, base, gp.path, 0, std::string() };

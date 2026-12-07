@@ -1360,6 +1360,18 @@ bool ogbox_game_info(const char *image, OgboxGameInfo *info)
             info->version = le32(h + off + 0xAC);
             info->regions = le32(h + off + 0xA0);
             info->xbe_time = le32(h + 0x114);
+            /* its alternate title IDs: 16 at +0x5C (inside the 0xB0 bytes checked above) */
+            info->n_alt = 0;
+            for (unsigned i = 0; i < 16; i++) {
+                const uint32_t alt = le32(h + off + 0x5C + 4 * i);
+                bool have = alt == 0 || alt == info->title_id;
+                for (unsigned k = 0; k < info->n_alt && !have; k++) {
+                    have = info->alt_ids[k] == alt;
+                }
+                if (!have) {
+                    info->alt_ids[info->n_alt++] = alt;
+                }
+            }
             /* the title's name: 40 UTF-16LE characters at +0x0C; what is not ASCII becomes '?' */
             size_t n = 0;
             for (unsigned i = 0; i < 40 && n + 1 < sizeof(info->title); i++) {
