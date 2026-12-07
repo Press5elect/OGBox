@@ -4,6 +4,31 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.0.8
+
+Added
+- The Xbox Live Communicator: Settings > Controller > Voice > Xbox Communicator puts a headset in
+  each controller's first slot. Games with voice chat hear your DualSense's microphone (or a
+  headset on it), and the voices they play come out with the game's sound. Microphone volume sets
+  how loud you are. Off by default.
+- Texture upscaling's images made by RTE: Settings > Graphics > Textures > Texture upscaling filter
+  (Edge-keeping, the default; Lanczos-3; FSR 1; FSR 1 + sharpening; Built-in) and Texture
+  upscaling sharpening.
+- Patches reach a title update's XBE: one patch covers a game's disc and its installed update.
+
+Changed
+- The network's NAT (libslirp), NFS shares (libnfs), CHD discs (libchdr), the DSP's JIT (dsp56300)
+  and the updater's JSON reader (RapidJSON) at their newest sources.
+
+Fixed
+- `4D53004A`: "not enough free blocks" and no save after some 30 seconds: the console ran out of
+  open files; hard disk files past 128 are now set aside and opened again when used.
+- Loading a save state no longer takes away the console's Xbox Live accounts (a gamertag made
+  after the state was saved).
+- `55530041 v2`: animated textures at their own speed at 60 and 120 fps; the game keeps its full
+  name when chosen in the list; its page finds its saves (Saves, not Import Saves); the Xbox hard
+  disk screen shows one entry for it.
+
 ## 1.0.7
 
 Added

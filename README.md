@@ -111,6 +111,12 @@ D-pad direction, Start and Back, the sticks (swapped, or up and down turned over
 for each stick and the triggers, for a worn stick that drifts. A game can have its own (its page >
 Settings, or the quick menu), and a change applies at once, even in a game.
 
+**Voice chat:** Settings > Controller > **Xbox Communicator** puts an Xbox Live Communicator (the
+Xbox's headset) in each player's controller. Games with voice chat then hear that player's
+DualSense microphone, or a headset plugged into the DualSense, and the voices they play come out
+with the game's sound. **Microphone volume** sets how loud you are to the game. It is off by
+default.
+
 ### Updates
 
 OGBox checks GitHub for a newer release each time it starts (you can turn that off in
@@ -139,7 +145,8 @@ resolution, anti-aliasing, sharpening and so on) is off until you turn it on.
 - **Graphics:** resolution scale (up to 6x), anti-aliasing (FXAA, SMAA or SSAA), aspect ratio, the
   upscaling filter, anisotropic filtering, sharpening, forced 32-bit colour, 16-bit dithering,
   exact depth, cropping the overscan, HD texture packs and texture dumps; and, off by default and
-  experimental: texture upscaling (2x or 4x), foliage coverage, softer shadows, per-pixel lighting
+  experimental: texture upscaling (2x or 4x; its filter, RTE's Edge-keeping by default, and
+  sharpening), foliage coverage, softer shadows, per-pixel lighting
   and ambient occlusion (smoother small glow effects and texture sharpness for colour textures only
   are on).
 - **Performance:** running the GPU on its own cores, frame pacing, an uncapped frame rate,
@@ -325,6 +332,8 @@ The source history of OGBox's own PS5 work, and the attribution it requires, are
   export table is nxdk's (CC0). The voice processor's measured behaviour is from raddad772's
   tests on a retail console (xemu pull request #3105, LGPL-2.1-or-later), by way of
   CallistoNTG's hakuX port.
+- **xemu**'s Xbox Live Communicator (Ryan Wendland and Fred Hallock, LGPL-2-or-later): the
+  description of the device that OGBox's own follows.
 - **OGBox's logo** (the green X and the name) by Press5elect: `ps5/art/ogbox-logo.png`, the
   title's icon and launcher pictures (`ps5/tools/make-title-art.py`) and the start screen.
 - **Crux2** and **Kelvin** by Press5elect: the console platform code (the boot log, the crash

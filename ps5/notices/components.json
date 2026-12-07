@@ -583,7 +583,7 @@
   },
   {
    "id": "libchdr",
-   "name": "libchdr (CHD disc images: hakuX-native's native/core/chd.c reads them through it), with its LZMA SDK decoder (deps/lzma-26.02), zstd's decoder (deps/zstd-1.5.7) and dr_flac",
+   "name": "libchdr (CHD disc images: hakuX-native's native/core/chd.c reads them through it), with its LZMA SDK decoder (deps/lzma-26.02), zstd's decoder (deps/zstd-1.6.0) and dr_flac",
    "licence": "BSD-3-Clause (libchdr); the LZMA SDK public domain; zstd BSD-3-Clause; dr_flac public domain (or MIT-0)",
    "copyright": "Romain Tisserand and the libchdr contributors (from MAME's chd code, Aaron Giles); Igor Pavlov (LZMA SDK); Meta Platforms, Inc. and affiliates (zstd); David Reid (dr_flac)",
    "modifications": "none; built with the console's zlib (CHDR_SYSTEM_ZLIB) and LZMA's C decoder",
