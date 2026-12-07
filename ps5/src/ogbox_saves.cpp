@@ -262,11 +262,13 @@ bool hexId(const std::string &s, uint32_t &id)
 
 std::string gameName(uint32_t id, const std::string &meta)
 {
-	if (!meta.empty()) {
-		return meta;
-	}
+	/* the game database's name first: TitleMeta.xbx holds what the game wrote there, its certificate's
+	 * short label ("...-CT vs"), not the name the game list shows */
 	if (const DiscRecord *r = GameDb::get().byTitle(id, std::string(), 1)) {
 		return shortName(r->name);
+	}
+	if (!meta.empty()) {
+		return meta;
 	}
 	char t[16];
 	std::snprintf(t, sizeof(t), "%08X", id);
@@ -337,6 +339,11 @@ std::vector<HddTitle> hddScan(const std::string &hddRoot)
 			it->dataBytes = bytes;
 		}
 	}
+	/* no save and no data: the empty folders the Xbox's kernel makes for every XBE it starts (U: and
+	 * T:), such as a disc's start program that only starts the game's own XBE; shown, they read as a
+	 * second game beside the one with the saves */
+	titles.erase(std::remove_if(titles.begin(), titles.end(),
+		[](const HddTitle &t) { return t.saves.empty() && t.dataBytes == 0; }), titles.end());
 	std::sort(titles.begin(), titles.end(), [](const HddTitle &a, const HddTitle &b) {
 		return a.mtime != b.mtime ? a.mtime > b.mtime : strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
 	});

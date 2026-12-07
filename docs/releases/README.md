@@ -6,6 +6,7 @@ fixed, what was tested on a PS5, the installation steps, and the build's version
 
 | Release | Date | Main points |
 | --- | --- | --- |
+| [`v1.0.8`](v1.0.8.md) | 2026-12-07 | The Xbox Live Communicator (voice chat with the DualSense's microphone); texture upscaling by RTE; a save and a gamertag kept |
 | [`v1.0.7`](v1.0.7.md) | 2026-12-06 | Xbox Live through Insignia per game; library views; frame generation rate; shadow, lawn and slowdown fixes |
 | [`v1.0.6`](v1.0.6.md) | 2026-11-30 | Field-rendered games at full height; flickering sprites fixed |
 | [`v1.0.5`](v1.0.5.md) | 2026-11-29 | The graphics driver updated to Mesa's main line; mods for `4541007B`; Fast buffer clearing |

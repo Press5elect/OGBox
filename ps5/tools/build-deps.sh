@@ -17,11 +17,11 @@
 #   - (0.0.1) curl, OpenSSL and libpsl from the same ports release, and libzip (built here)
 #     and RapidJSON (headers), for the updater.
 #   - sources the build compiles itself (ps5/cmake/hakux.cmake), at the revisions hakuX's own
-#     build names (its android/README.md): libslirp 4.7.0+ (26be815b), unmodified, the NAT's TCP/IP stack;
+#     build names (its android/README.md): libslirp master (8fd8cf0), unmodified, the NAT's TCP/IP stack;
 #     nv2a_vsh_cpu, the vertex shader interpreter, at 89315e8, the revision xemu pins
 #     (subprojects/nv2a_vsh_cpu.wrap; hakuX names "561fe80", which neither xemu-project's nor
 #     abaire's repository has). xxHash is its header, v0.8.4, its newest release (hakuX takes FEX's copy, which
-#     OGBox does not have). libchdr (47d7941, hakuX-lr's pin) for CHD disc images.
+#     OGBox does not have). libchdr (72db197, master) for CHD disc images.
 #
 # Everything lands in .deps/ (ignored): src/ the sources, ports/ the prefix the build reads,
 # build/ the build trees and their logs. Prints nothing on success but the steps it took.
@@ -104,26 +104,25 @@ fetch() {
     git -C "$src/$name" -c advice.detachedHead=false checkout -q FETCH_HEAD
     echo "$revision" > "$src/$name/.pshakux-revision"
 }
-# hakuX's pins (android/README.md, "NC_DEPS"): libslirp "4.7.0 (26be815b)" is master after the
-# v4.7.0 tag (it reports 4.7.0, and has slirp_ssize_t, which native/net/nat.c uses; v4.8.0 is the
-# first release with it).
-fetch libslirp https://gitlab.freedesktop.org/slirp/libslirp.git 26be815b86e8d49add8c9a8b320239b9594ff03d
+# hakuX's pins (android/README.md, "NC_DEPS") were libslirp "4.7.0 (26be815b)"; OGBox 1.0.8: master's
+# newest (8fd8cf0, 2026-12-06), as the owner's rule (nightly sources) has it.
+fetch libslirp https://gitlab.freedesktop.org/slirp/libslirp.git 8fd8cf06996e0057de6450bcca711df5479e13c7
 fetch nv2a_vsh_cpu https://github.com/xemu-project/nv2a_vsh_cpu 89315e8eff62605d2a96fe14429ebeac1dacaa8c
 fetch xxhash https://github.com/Cyan4973/xxHash refs/tags/v0.8.4
-# libchdr: hakuX-lr's pin (tools/native/linux-deps.json), master's newest (2026-10-11): CHD disc
+# libchdr: master's newest (72db197, 2026-11-28; hakuX-lr's pin was 47d7941): CHD disc
 # images (hakuX-native's native/core/chd.c), with its LZMA, zstd and FLAC decoders.
-fetch libchdr https://github.com/rtissera/libchdr 47d794151b2b64f6aba60304e6480f4f5a2bc24b
-# libnfs: Crux2's pin (its 8.0.0 release and the four commits after it on master up to 7613236).
-fetch libnfs https://github.com/sahlberg/libnfs 7613236464317bee2d9636f087f995148de4db27
+fetch libchdr https://github.com/rtissera/libchdr 72db197125ab29f1ef3bec4066884ec0e10851c8
+# libnfs: master's newest (03882db, 2026-12-05; Crux2's pin was 7613236, 8.0.0 and four commits).
+fetch libnfs https://github.com/sahlberg/libnfs 03882db5ba07f489e88bfc58c060849586dc127e
 # OGBox 0.0.1, the updater's: libzip's newest release (v1.12.1) for the release's ZIP, and
-# RapidJSON's master (24b5e7a, 2025: its last release, v1.1.0, is of 2016) for GitHub's answers,
+# RapidJSON's master (297637b, 2026-11-03: its last release, v1.1.0, is of 2016) for GitHub's answers,
 # as Crux2 has them (PCSX2's 3rdparty copies).
 fetch libzip https://github.com/nih-at/libzip refs/tags/v1.12.1
-fetch rapidjson https://github.com/Tencent/rapidjson 24b5e7a8b27f42fa16b96fc70aade9106cf7102f
+fetch rapidjson https://github.com/Tencent/rapidjson 297637bc0a0f00dc504dbc1a47ebdaa577f8ae19
 # OGBox 0.0.4: the DSP56300 JIT for the APU's full DSP: Matt Borgerson's dsp56300 (MIT, the
-# Cranelift JIT xemu takes; its master on 2026-11-06, after its 1.0.0 release), with
+# Cranelift JIT xemu takes; its master on 2026-11-30, after its 1.0.0 release), with
 # ps5/patches/dsp56300.
-fetch dsp56300 https://github.com/mborgerson/dsp56300 b36db2c23ee2dd6e643f48e4dc6288074030e1a0
+fetch dsp56300 https://github.com/mborgerson/dsp56300 425e1cd343401bc7a1bc1b41558bb834f6f7b5ac
 
 # ---------------------------------------------------------------- cross builds
 common=(-G Ninja -DCMAKE_TOOLCHAIN_FILE="$sdk/toolchain/prospero.cmake" -DCMAKE_BUILD_TYPE=Release
@@ -143,7 +142,7 @@ build() {
 # libnfs: NFS versions 3 and 4 with AUTH_SYS, for ps5/src/platform/vfs/ps5_vfs_nfs.cpp, as Crux2
 # builds it (its ps5/tools/build-deps.sh says why each flag).
 if ! have libnfs; then
-    step "libnfs 8.0.0+ (7613236)"
+    step "libnfs 8.0.0+ (03882db)"
     rm -rf "$sys/include/nfsc" "$sys/lib/libnfs.a" "$sys/lib/cmake/libnfs"
     nfs_flags="-ffunction-sections -fdata-sections -fno-omit-frame-pointer -DCLOCK_MONOTONIC_COARSE=CLOCK_MONOTONIC"
     nfs_flags+=" -DNO_SRV_AUTOSCAN -Dgetservbyport=ps5vfs_nfs_getservbyport -Dgetuid=ps5vfs_nfs_getuid"
@@ -190,13 +189,13 @@ fi
 # crates' licences go to $bld/dsp56300-THIRD-PARTY.txt (the notices).
 dsp_toolchain=nightly-2026-11-05
 dsp_symbols="chown chroot lchown linkat setpgid pthread_setname_np"
-dsp_stamp="$dsp_toolchain b36db2c $(sha256sum "$ps5/patches/dsp56300/"*.patch "$ps5/rust/ps5/x86_64-unknown-freebsd.json" | cut -c1-16 | tr '\n' ' ')"
+dsp_stamp="$dsp_toolchain 425e1cd $(sha256sum "$ps5/patches/dsp56300/"*.patch "$ps5/rust/ps5/x86_64-unknown-freebsd.json" | cut -c1-16 | tr '\n' ' ')"
 if [[ $(cat "$bld/dsp56300.done" 2>/dev/null) != "$dsp_stamp" ]]; then
     rm -f "$sys/lib/libdsp56300_emu_ffi.a" "$sys/include/dsp56300.h"
     if ! command -v rustup >/dev/null; then
         echo "==> [deps] no rustup: the DSP56300 JIT is not built (full DSP interprets; https://rustup.rs)" >&2
     else
-        step "the DSP56300 JIT (dsp56300 b36db2c, Rust $dsp_toolchain)"
+        step "the DSP56300 JIT (dsp56300 425e1cd, Rust $dsp_toolchain)"
         rustup toolchain install "$dsp_toolchain" --profile minimal --component rust-src >/dev/null 2>&1
         git -C "$src/dsp56300" checkout -q -- . && git -C "$src/dsp56300" clean -qfd -e .pshakux-revision
         git -C "$src/dsp56300" apply "$ps5/patches/dsp56300/ogbox-ps5.patch"

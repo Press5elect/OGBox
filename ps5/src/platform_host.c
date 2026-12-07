@@ -132,3 +132,11 @@ void
 audio_stop(void)
 {
 }
+
+void
+mic_set(uint32_t players, mic_fn fn, void *user)
+{
+   (void)players;
+   (void)fn;
+   (void)user;
+}

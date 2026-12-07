@@ -39,6 +39,10 @@ typedef struct OgboxGameInfo {
     char title[48];   /* the certificate's title name (ASCII; '?' for other characters) */
     uint32_t regions; /* 0.1.45: the certificate's game regions (1 North America, 2 Japan, 4 the rest) */
     uint32_t xbe_time; /* 0.1.54: default.xbe's date (its header's 0x114: the trainers' release check) */
+    uint32_t alt_ids[16]; /* the certificate's alternate title IDs (+0x5C), then the title IDs of the
+                           * disc root's other XBEs; not 0 nor title_id: where the game's saves may be
+                           * (a disc's start program and its game: 55530041 and 55530038) */
+    unsigned n_alt;
 } OgboxGameInfo;
 
 /* 0.0.3: a disc image opened (a share's through ps5vfs; one split in parts with its parts), and closed */

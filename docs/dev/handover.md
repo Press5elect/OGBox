@@ -17,14 +17,14 @@ and `ui-nexus`).
 - Title IDs only in commits, notes and comments; no model identifiers in anything pushed.
 - Never write "game's own" or "Game's default" in text the user sees.
 - Owner uploads and logs stay outside the repository (the scratchpad).
-- Switches go in `/data/homebrew/PPSA99251/boot.txt` as `env NAME=VALUE` lines.
+- Never ask the owner for boot.txt lines: every switch a test needs is a front-end setting.
 
 ## Trees
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/vigilant-dijkstra-wadihm` (pushed) | Main `91f6db2` + `ae128f5` (RTE in the build, `ps5/tools/fetch-rte.sh`, off unless `NC_HLE_RTE=1`) + this handover. Build GJ waits on the owner |
-| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
+| `/home/user/OGBox` | `claude/vigilant-dijkstra-wadihm` (pushed) | Main `16d03a4` + RTE settings (`237a938`), the saves fix (`fda55a3`), the open-work rows for issue 37 and the gamertag + this handover. GM and GN work (the owner); then build GO's Communicator (front end, settings, link stub) and `ps5.patch` from core `0da5553` |
+| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
 | `/home/user/RTE` | `main` (pushed to github.com/Press5elect/RTE, the owner's word) | `5831772` (its `PROVENANCE.md`); OGBox pins `13fefc06f3`, fetched from GitHub by `fetch-rte.sh` (`RTE_MIRROR` for a local clone) |
 | `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
 | (lost) | `wg-defrag`, `wg-hotblock`, `ui-nexus` | Local only on a replaced machine, gone: `d1dc9ce009` (a defrag blit fix, never tested), `4b34329ba4` (build FX, no benefit shown), `48d3e67` (the Nexus Core theme, build FO, never answered). Rebuild only if asked |
@@ -36,11 +36,20 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 ## Test builds waiting on the owner
 
-GJ waits on the owner. RTE is on GitHub now (github.com/Press5elect/RTE, main `dca40c4`) and the build fetches it from there; GJ itself was built from the local clone at the same pin. Release 1.0.8 (main as it is) still waits on the owner's word too.
+**Release 1.0.8 in preparation** (the owner: "push and prepare release"): core `tiers11` = `0da5553` (pushed), the version commit (1.0.8, contentVersion `01.008.000`, PROVENANCE, changelog, README), PC tests, then the pull request to main, the release build from the merge commit, the notes `docs/releases/v1.0.8.md`. **GO works** (the owner: "it works!"). Log `0e60ae9c` (identity `793268b2b04f1b08`, `4D530064` in Online mode through Insignia): `microphone: player 1 (user ...), type 0, 16 kHz: open` (the first type tried), the game enumerated the Communicator (address 3, configuration 1) and kept 16 kHz; every 10 s 160,000 samples heard and 159,840-160,000 given to the game, the same back from it for the speaker; voice peaks to 32,149 at 100 %; no crash. 1.0.8 can go ahead: the Communicator stays off by default (a real Xbox has none plugged in). **GN works** (the owner). GN's log `07a3c68a`: identity `efabfcac68da3dd6`; seven games from CHD and ISO; no `Too many open files` and no failed reopens; the APU reaches the console with sound and no failed `sceAudioOut` calls; NAT started (libslirp still reports "4.7.0": the string comes from `libslirp-version.h`, which upstream has not bumped). 1.0.8 is held for microphone support, the Xbox Communicator (the owner's word): hakuX has no Communicator, and its OHCI skips isochronous EDs (`ED_F`). GM answered: **the owner: GM works.** `ps5/patches/hakux/ps5.patch` on the work branch is now made from core `f6aba00` (RTE `af3951a`, `ee445cb`, `f6aba00` added), the patch GM was built with. Release 1.0.8 waits on the owner's word. GL: (GK answered: names and the hard disk screen work; Import Saves fixed in GL). GJ answered: RTE works and looks better. RTE is on GitHub now (github.com/Press5elect/RTE, main `dca40c4`) and the build fetches it from there; GJ itself was built from the local clone at the same pin. Release 1.0.8 (main as it is) still waits on the owner's word too.
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GO (ZIP sha256 starts `8439e8ff0f8a8552`, identity `793268b2b04f1b08`) | GN + core `0da5553`: the Xbox Live Communicator in each controller's slot A, hearing that player's DualSense microphone; its speaker mixed into the game's sound; Settings > Controller > Voice: **Xbox Communicator** (off by default) and **Microphone volume** (section "Build GO") | Settings > Controller > Xbox Communicator on, then a game with voice chat (a game's own voice options, or Xbox Live through Insignia with another player): does the game see a headset (a voice or Communicator option that was greyed out comes alive), does it hear you (a voice test, a meter, the other player), and do you hear voices through the TV? The log's `microphone: player 1 ... open` line (or `refused` and the code), the `ohci: a Communicator in slot A` line, `communicator 1: N Hz` (the rate the game set) and every 10 s `communicator 1 in 10 s: ... heard, ... given ..., ... from it`. With it off: everything as GN |
+| GN (ZIP sha256 starts `9b4cf21e05c51755`, identity `efabfcac68da3dd6`) | GM (`ps5.patch` from core `f6aba00`) + five libraries moved to their newest master (the owner's word: nightly sources, a test build before 1.0.8): libslirp `8fd8cf0` (was `26be815`, 176 commits: Insignia's NAT), libnfs `03882db` (was `7613236`, 85: NFS shares), dsp56300 `425e1cd` (was `b36db2c`, 14: mostly Rust and CI bumps; OGBox's two patches apply), libchdr `72db197` (was `47d7941`, 7: CHD discs), rapidjson `297637b` (was `24b5e7a`, 1: a write overflow fix) | Before 1.0.8: a game from a CHD; a game with sound (the DSP, e.g. menu music); Insignia (the dashboard signs in, a game online); a game from an NFS share if one is set up; the updater's check (RapidJSON). Anything different from GM |
+| GM (ZIP sha256 starts `16c44c371f17b886`, identity `adc6d25231d4b018`) | GL + core `f6aba00`: a state's load keeps the console's accounts (section "Build GM") | GL's three questions, and: with a gamertag on the console, load a state saved before it was made (a slot, or Continue): the gamertag is still there afterwards. The owner lost a gamertag: the log of that session would show which load took it |
+|  | **Answered: works** (the owner: "gm works"; "the gamertag is still there"). Log `8e02f411` (identity `adc6d25231d4b018`): `55530041 v2`'s page `saves under UDATA\55530038 (looked under 55530041, 55530038)` (the Import Saves fix works); Online mode on, the dashboard ran; one state load, `apply.state` saved 2 s before (a setting changed), and a `slot1.state` saved: no load of a state older than the gamertag in this log, so the fix's case itself was not exercised; no `Too many open files`, no `host files:` line (fewer than 128 hard disk files open, nothing parked). Folded into ps5.patch |
+|  | **GL's log** (`8e5b4b0a`, `ogbox-boot.previous.log`, identity `ff7aa6c5a0f59694`): `4D53004A` in Online mode, its cache drive now Partition4: three runs each logged `host files: handles on files by partition: ... 4:127` and `the first parked: 127 open, 1 parked`: **the parking acted where 1.0.7 ran out**. In the whole log: 0 `Too many open files`, 0 failed reopens, 0 "out of files"; the save's files read (`PSO_SYSTEM`, `PSO_CHARACTER_00`-`03`, `PSO_GUILDCARD_00`-`03`); the game page `saves under UDATA\4D53004A`. The 529 `c000003a` are the game looking for its update's files under `T:\$u\dvd\...` (absent), not the save drive. Whether a new save was made isn't in the log (writes aren't logged) |
+| GL (ZIP sha256 starts `40eabf6c471a0ca7`, identity `ff7aa6c5a0f59694`) | GK + the settings renamed (Texture upscaling filter / sharpening) + the game page's saves found under the disc root's other XBEs (`fda55a3`) + core `ee445cb`: hard disk files parked past 128 open (section "Build GL") | 1. `4D53004A.4` (issue 37): play past the point where it said "not enough free blocks" (some 30 s in); create a save; the log has no `Too many open files`, and its `host files:` lines (parks, reopens, any `reopening ... failed`). 2. `55530041 v2`'s page says Saves, and the log's `game page: saves under UDATA\55530038`. 3. Any game that saves or uses a cache drive still loads and saves |
+| GK (ZIP sha256 starts `a2dcf42c84bae2e1`, identity `d3c81fee4cb54e87`) | GJ's core + RTE as settings (Graphics > Textures > Texture upscaling filter, Texture upscaling sharpening; RTE's Edge-keeping the default) + the front end's name and hard disk fixes (section "Build GK") | Texture upscaling on with no boot.txt lines: the log's `RTE by Press5elect` line; each filter looks right; Built-in gives the old pass. `55530041 v2` chosen in the list keeps its name; the Xbox hard disk screen shows one entry for it, by its full name; its page says Saves, not Import Saves |
+|  | **Log `d3c81fee4cb54e87`** (`55530041 v2`, 4x, no boot.txt lines): the settings reach the core (`NC_HLE_RTE=1`, `NC_HLE_RTE_ALGO=lanczos3`, then `easu-rcas` with `NC_HLE_RTE_SHARPNESS=0.5`, High); Lanczos-3 368 images, FSR 1 + sharpening 375, none by the fallback, RTE's GPU at most 1.3 ms a frame, 118.6 and 118.0 fps on average (GJ 117.6), no Vulkan error. The hard disk screen was not opened in this log (no `hard disk:` line); the name and Saves not in the log: the owner's word **The owner:** no filter clearly best (Edge-keeping stays the default); RTE the default filter, texture upscaling itself off by default (it is: `tex_upscale` "0"); "Upscaling filter" twice in the settings: now **Texture upscaling filter** and **Texture upscaling sharpening** (not built yet). **The owner: the game keeps its full name when chosen** (the name fix works); **the hard disk screen: one entry a game** (the empty-folder fix works); **the page still said Import Saves** (log `04fd9f5e`: the page, then the hard disk screen): this disc's `default.xbe` does not list `55530038` among its alternate title IDs. Fixed after GK, not built: `ogbox_game_info` adds the title IDs of the disc root's other XBEs (`\\sc3.xbe`: 55530038; the core's own walk `nc_xdvdfs_walk`, the root's table 240 bytes here), checked in a harness with ASan and UBSan; the page logs `game page: saves under UDATA\\<id> (looked under ...)` or `game page: no saves under ...` |
 | GJ (ZIP sha256 starts `39c7feaa42d25496`, identity `040ec89004f045cd`) | Texture upscaling's images made by RTE when `env NC_HLE_RTE=1` (section "Build GJ"); off: as main | With texture upscaling at 2x, then 4x, in one spot: RTE on against off, which looks better; the frame rate both ways; the log's `rte:` and `RTE:` lines |
+|  | **Answered in part: RTE works** (two logs, identity `040ec89004f045cd`, `55530041 v2` at 4x): the `rte:` lines on RADV NAVI21 (Vulkan 1.4.368, BC1-BC3, push descriptors), 374 images by RTE and 0 by the fallback in 44 windows, its GPU 0.04-2.3 ms in a frame that makes images, recording 0.27 ms an image (own pass 0.155), no Vulkan error or crash. Frame rate 117.6 on average (off 117.7); two stretches at 101-113 fps with the game's own GPU work at 86-88 % (submissions to 10 ms), through windows of 0-1 RTE images: the game's load, in spots the off run never reached (its most 794 ms/s), so no A/B yet. **The owner: RTE's textures looked better.** **Without RTE, same settings and spots** (log `040ec89004f045cd`, no RTE line): the same two stretches dip as deep (103.0 fps at the least; on: 101.4) with the game's GPU work at 860-881 ms/s. Windows at 830 ms/s or more: 114.2 fps off, 113.7 on; the rest 119.5 both. **RTE costs no frame rate that can be measured and looks better: GJ answered, works.** Next: RTE's switches as front-end settings (the owner: never boot.txt lines), then the core change into ps5.patch |
 | GI (ZIP sha256 starts `9a0cfcbb5126a469`, identity `bffa4c180e500d9d`) | GH + the game-fixes download keeps a test build's own files (section "Build GI") | GG's question, again: the log must have no `fixes: updated gamedata/patches.db` line, and `the title update's file: 4 records applied` |
 |  | **Answered: works** (log `bffa4c180e500d9d`): `fixes: gamedata/patches.db: the build's own kept`, `the title update's file: 4 records applied` at every start; the owner: it works. Pushed and merged to main |
 | GH (ZIP sha256 starts `e9a0b46e60d956a9`, identity `46829dd0bf3f0a09`) | GG with the 60 FPS patch's two sc3.xbe finds shortened so they are in the update too; replaces GG, which would leave the patch out of the update | GG's question |
@@ -78,6 +87,116 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GO: the Xbox Live Communicator (OGBox, core `0da5553`)
+
+The owner asked for microphone support before 1.0.8 ("my psflycast have microphone implementation
+already"). The Xbox's voice chat goes through the Xbox Live Communicator, a USB headset in a
+controller's expansion slot; hakuX had none, and its OHCI skipped isochronous EDs, the only
+transfers the Communicator uses.
+
+Core (hakux-native `0da5553`):
+- `native/dev/xblc.c`: the device as xemu's `hw/xbox/xblc.c` describes it (USB 045e:0283, two
+  class-0x78 interfaces, isochronous OUT 4 speaker and IN 5 microphone, 48 bytes a frame, 16-bit mono
+  at the rate the game sets with a vendor SET_FEATURE: 8000, 11025, 16000, 22050 or 24000 Hz, 16 kHz
+  at first). The microphone comes in at 16 kHz, is low-passed below the game's half rate (PSFlycast's
+  two-pole filter) and resampled; each 1 ms frame gives the game its share once 20 ms are in; the
+  speaker goes into the console's output. Each side keeps the last 100 ms.
+- `native/dev/ohci.c`: isochronous EDs in the periodic list (OHCI 1.0a 4.3.2: a packet a frame from
+  the TD's starting frame, the status words written back, a TD whose frames went by retired with
+  DataOverrun, a short IN packet no error, as QEMU's); `nc_dev_ohci_set_communicators` plugs the
+  device into every controller's hub port 2 (slot A, xemu's numbering) at boot, or while a game runs
+  (`nc_usb_hub_plug`: the game sees a connection change). A 10 s line per Communicator.
+- USB state v2: each player's Communicator's rate (v1 states load: 16 kHz).
+
+OGBox: `src/platform.c`'s `mic_set` reads each player's own user's microphone with
+`sceAudioInOpen(user, 0 voice chat, 0, 256, 16000, S16 mono)`, PSFlycast's call, which its builds
+65 to 78 proved on the console (the DualSense's microphone opened and a game read it; its
+`docs/history/console-testing.md`), types 1 and 5 after it; `sceAudioInInput` blocks a block (16 ms),
+a 10 s level line. `ps5/stubs/audio_in_link_stub.c` names libSceAudioIn's imports (the SDK has no
+import library; `link-title.sh` links it as PSFlycast's `ps5-link.sh` does). The Microphone volume
+(25-400 %) is applied before the core. The APU's output (`hakux/apu/out_ps5.c`) adds the speaker's
+samples into the game's 48 kHz sound. Settings > Controller > Voice: Xbox Communicator (off by
+default until a console shows it working) and Microphone volume; both take effect at once.
+
+PC: every OGBox PC test passes (gcc), the front end type-checks. `tests/native/usb` (fixed: it had lost its stubs) enumerates the Communicator behind the
+controller's hub, sets 8 kHz and the gain, takes a 1 kHz tone pushed at 16 kHz through isochronous IN
+TDs (nothing until 20 ms are in, then 8 samples a frame, the tone's level kept), a late TD retired
+with DataOverrun, OUT TDs to the speaker mixed at 48 kHz, and the device pulled out; passes with gcc
+ASan and UBSan and with clang -O2. `statelock.py`: 17 sections match. GO's eboot imports
+`sceAudioInOpen`, `sceAudioInInput` and `sceAudioInClose` from `libSceAudioIn.prx`, as PSFlycast's.
+Not checked: anything on the console; which games use the Communicator and how they react to it;
+whether the voice through the TV comes back into the microphone (no echo cancelling of our own;
+the console's voice-chat input may do its own).
+
+## Build GM: a state's load keeps the console's accounts (OGBox `c47f4ad`, core `f6aba00`)
+
+The owner lost a gamertag. The disk's config area (`<hdd>/raw-partition0.bin`, 512 KiB before the
+first partition) holds XAPI's cache drive table (sector 4, 0x800) and the console's own data, its
+Xbox Live accounts and network settings among it. A savestate keeps a copy of the whole file
+(`nc_cache_state_save`, partition 0 always), and its load wrote the copy back whole
+(`O_TRUNC`), or deleted the file when the state had none. So any load of a state saved before a
+gamertag was made (a slot, Continue's quit state) took the gamertag away. Now the load writes only
+the cache drive table's sector into the file and leaves the rest. The owner's logs here show only
+`apply.state` loads (a setting changed in a game: saved just before, no loss); which load took the
+gamertag is not known without that session's log. Recovery on a build before GM: Xbox Live off for
+the game, load a state saved while the gamertag existed (it brings the whole area back).
+
+PC: `tests/statecache` adds both cases (a state from before the account; a state with no config
+area): both fail on the old code, pass with the fix; the rest of the suite passes; cache.c compiles
+with no warnings. Not checked: on the console.
+
+## Build GL: hard disk files parked (issue 37); saves under a start program's game (OGBox `fda55a3`, core `ee445cb`)
+
+Issue 37 (`4D53004A.4`, a player's log `4a12f1ad`, release 1.0.7): "not enough free blocks", no save
+or game data. In both sessions of the log, some 34 s in, the host ran out of files
+(`regrow \Device\Harddisk0\Partition5\dvd\plLcap06.nj: reopening it failed: Too many open files`),
+then the core couldn't read `Partition5` or `Partition1`, `NtOpenFile u:\` failed (`c000003a`), and
+the shader cache wasn't written. A PS5 title holds about 249 files opened by path (PROBE.md, "Open
+files"). The game opens its disc's ~2000 files and keeps them (free: in the image) and, it seems,
+its Z: cache copies too (one host file each); the log's open list stops after 2000 opens, all disc
+files, so the holder isn't proven. Ruled out: the 31 `NtClose` failures (`c0000008`, handles already
+closed: no host file), the closer queue, the reader's and the write-back's duplicates.
+
+The core (`native/kernel/io_hostfd.h`, used by io.c) now holds at most 128 hard disk files really
+open (`NC_HOST_FILES` for tests). Past that the ones used longest ago are parked: a socket put under
+the descriptor number with dup2 (the number stays taken; sockets don't count against the limit), and
+at the handle's next use (file_of, a query by file object, a close, a share of the number) the path
+is opened again, checked to be the same device and inode, and put back under the number. An open or a
+folder read that still runs out parks half the open ones and tries once more. Logged: the first park
+and every running out, with the handles per partition (`host files: ...`), and the first 20 failed
+reopens.
+
+PC: `tests/native/linux/hostfd.c` with ASan and UBSan (gcc) and clang -O2: 300 files under a limit of
+16, never more than 16 open, each read back under its own number in three orders (1191 parks, 904
+reopens), a number shared by two handles, a rename through the other handle, a replaced file refused
+and left parked. io.c compiles with no new warnings. Not checked: anything on the console (dup2 of a
+socket over a file's number on the PS5's kernel is what PS5_PayloadSDK's fdv does, measured on its
+host tests, not by me on the console), the reopen cost in a game.
+
+## Build GK: RTE as settings; a game's name kept; the hard disk screen (OGBox `f4aaa81`, core `af3951a`)
+
+The owner: no more boot.txt lines, switches in the front end. New per-game settings, Graphics >
+Textures, shown with texture upscaling on: **Texture upscaling filter** (renamed after GK: "Upscaling filter" was already the picture's) (Edge-keeping, the default;
+Lanczos-3; FSR 1; FSR 1 + sharpening; Built-in, the pass before RTE: `NC_HLE_RTE=1` for all but
+Built-in, `NC_HLE_RTE_ALGO`), and **Texture upscaling sharpening** with FSR 1 + sharpening only (Low,
+Medium, High: `NC_HLE_RTE_SHARPNESS` 2, 1, 0.5, as FSR1 sharpening's).
+
+The owner's report: choosing `55530041 v2` in the list changed its name to "Splinter Cell-CT vs",
+and the Xbox hard disk showed a second entry with no save. Found (`48d5f65`):
+- the chosen game's details and its page showed `default.xbe`'s certificate title (a short
+  label), not the file's name: now the file's name everywhere (patches' name rule too);
+- the disc's `default.xbe` (`55530041`) only starts the title update's `sc3.xbe` (`55530038`): the
+  kernel opens `UDATA\55530041` and `TDATA\55530041` for it (empty for good), the saves are under
+  `UDATA\55530038`. The hard disk screen listed both, named from `TitleMeta.xbx` (the label):
+  now the game database's name first, and folders with no save and no data left out (not deleted);
+- the game page looked for saves under `55530041` only ("Import Saves" with saves there): now
+  also under the certificate's alternate title IDs (`OgboxGameInfo.alt_ids`), and Saves opens the
+  one with saves. Whether this disc lists `55530038` there is not known yet.
+
+PC: the front end type-checks, `ogbox_mods.c` compiles against the patched core, every PC test
+passes; GK's `eboot.bin` holds the settings' text and RTE; the startup video in the ZIP. Not
+checked: anything on the console.
 
 ## Build GJ: texture upscaling's images by RTE (`NC_HLE_RTE=1`; OGBox `2913d4e`, core `af3951a`)
 

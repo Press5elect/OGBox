@@ -1316,6 +1316,9 @@ public:
 	bool touchWas[PAD_PLAYERS]{};
 	ogbox::PadMap padMap;                     // Settings > Controller, the game's own on top
 	int rumblePercent{ 100 };
+	bool commOn{ false }, commSaid{ false };   // 1.0.8: Settings > Controller > Xbox Communicator
+	std::atomic<int> micPercent{ 100 };
+	uint32_t micPlayers{ 0 };
 	float buzzLarge{ 0.0f }, buzzSmall{ 0.0f };   // 0.0.9: the buzz's motors (player 1's, until buzzUntil)
 	uint32_t lightBarWas[PAD_PLAYERS]{ 1u << 31, 1u << 31, 1u << 31, 1u << 31 };   // 0.0.9: as last set (bit 31: none)
 	uint32_t lightBarPlayers{ 0 };            // the controllers the light bars were set for
@@ -1352,6 +1355,7 @@ public:
 		bool returnTo{ false };               // a screen opened from it comes back to it
 		std::string savesKnown;               // 0.0.6: the path whose saves were looked for
 		bool hasSaves{ false };
+		uint32_t savesTitle{ 0 };             // the title ID they are under: the disc's, or an alternate one
 		int stateSel{ 0 };
 		double since{ 0.0 };
 		int readTries{ 0 };                   // 0.0.3: its details read again after a failed read
@@ -2550,7 +2554,7 @@ public:
 				runInfo = info;
 			}
 			std::lock_guard<std::mutex> disc(g_discInfoMutex);
-			setUserPatches(key, info.title[0] ? std::string(info.title) : ogbox::shortName(baseName(boot.image)));
+			setUserPatches(key, ogbox::shortName(baseName(boot.image)));   // the list's name, not the certificate's label
 		}
 		if (boot.image != "none") {
 			resignSavesFor(boot.image);
@@ -4655,6 +4659,12 @@ public:
 			pshx_core_set_players(connected);
 			pshakux_log("controllers: players 0x%x", connected);
 		}
+		const uint32_t wantMic = commOn ? connected : 0u;   // 1.0.8: each player's own microphone
+		if (wantMic != micPlayers) {
+			micPlayers = wantMic;
+			mic_set(wantMic, micToCore, this);
+			pshakux_log("ogbox: microphones for players 0x%x", wantMic);
+		}
 		/* 0.1.53: player 1's OPTIONS opens the quick menu (or, held, in the "OPTIONS held" mode); the
 		 * menu and its screens have the controller, and the game gets none while it is open */
 		pad_player(0, &menuPad);
@@ -5978,7 +5988,7 @@ public:
 			OgboxGameInfo info{};
 			ogbox_game_info(path.c_str(), &info);
 			if (info.ok) {
-				setUserPatches(info.key, info.title[0] ? std::string(info.title) : ogbox::shortName(baseName(path)));
+				setUserPatches(info.key, ogbox::shortName(baseName(path)));   // the list's name, not the certificate's label
 			}
 			countDetails(info, *job);
 			std::lock_guard<std::mutex> lock(job->mutex);
@@ -9934,7 +9944,9 @@ public:
 			}
 			const ogbox::DiscRecord *rec = done && info.ok ? ogbox::GameDb::get().byTitle(info.title_id, shown->name, info.regions)
 				: ogbox::GameDb::get().byFileName(shown->name);
-			v.title = done && info.ok && info.title[0] ? std::string(info.title) : ogbox::shortName(shown->name);
+			/* the file's name, as the list shows it: a certificate's title name is the game's own short
+			 * label, not its name, and it replaced the name once the chosen game's disc was read */
+			v.title = ogbox::shortName(shown->name);
 			const ogbox::StateSlot left = done && info.ok ? ogbox::stateSlot(info.key, ogbox::kQuitSlot) : ogbox::StateSlot();
 			const double played = ogbox::playedAt(shown->path);
 			if (done && info.ok && heroLiveKey != info.key) {   // 1.0.4: with Insignia it starts afresh: not "Continue"
@@ -10157,7 +10169,8 @@ public:
 				{ "Display", { "output_refresh", "vrr", "framegen", "framegen_rate", "framegen_quality" } },   // 1.0.4
 				{ "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour" } },
 				{ "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
-				{ "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_bc", "alpha_aa" } },
+				{ "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
+					"tex_upscale_bc", "alpha_aa" } },
 				{ "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "ao", "ao_strength", "ao_radius",
 					"ao_near", "ao_far", "ao_fov" } } };
 		case SP_XBOX:
@@ -10211,7 +10224,7 @@ public:
 			return { { "", { "pad_lt", "pad_lthumb", "pad_up", "pad_down", "pad_left", "pad_right", "pad_back", "pad_rt", "pad_y",
 						"pad_x", "pad_b", "pad_a", "pad_white", "pad_black", "pad_start", "pad_rthumb" } },
 				{ "Sticks and triggers", { "pad_sticks", "pad_invert_ly", "pad_invert_ry", "pad_dead_l", "pad_dead_r", "pad_dead_t" } },
-				{ "Rumble", { "pad_rumble" } } };
+				{ "Rumble", { "pad_rumble" } }, { "Voice", { "comm", "comm_volume" } } };
 		case SP_UPDATES:
 			return { { "", { "update_check", "fixes_fetch" } } };
 		default:
@@ -10225,6 +10238,30 @@ public:
 		padMap = ogbox::padMapFrom([this](const char *key) { return prefs.value(key); });
 		const std::string r = prefs.value("pad_rumble");
 		rumblePercent = r.empty() ? 100 : std::max(0, std::min(100, std::atoi(r.c_str())));
+		/* 1.0.8: the Xbox Communicator in every controller's slot A (the core plugs it in at the start,
+		 * or now, as the game sees one plugged in); the microphones follow the players (feedControllers) */
+		const bool comm = prefs.on("comm");
+		const std::string mv = prefs.value("comm_volume");
+		micPercent.store(mv.empty() ? 100 : std::max(0, std::min(400, std::atoi(mv.c_str()))));
+		if (comm != commOn || !commSaid) {
+			commOn = comm;
+			commSaid = true;
+			pshx_core_set_communicators(comm ? 0xFu : 0u);
+			pshakux_log("ogbox: Xbox Communicator %s (microphone volume %d%%)", comm ? "on" : "off", micPercent.load());
+		}
+	}
+
+	/* A player's microphone block for their Communicator, at the Microphone volume (mic_set's thread). */
+	static void micToCore(int player, const int16_t *samples, int count, unsigned rate, void *user)
+	{
+		const int pct = static_cast<VulkanExample *>(user)->micPercent.load(std::memory_order_relaxed);
+		int16_t out[512];
+		count = std::min(count, 512);
+		for (int i = 0; i < count; i++) {
+			const int v = samples[i] * pct / 100;
+			out[i] = static_cast<int16_t>(std::max(-32768, std::min(32767, v)));
+		}
+		pshx_core_mic(static_cast<unsigned>(player), out, static_cast<unsigned>(count), rate);
 	}
 
 	/* The presenter's own settings (the picture's shape, anti-aliasing, upscaling, the FPS counter): read at
@@ -10657,7 +10694,10 @@ public:
 					(key == "framegen_rate" && (pageValue("framegen") == "off" || pageValue("framegen").empty())) ||
 					(key == "vrr" && pageValue("output_refresh") != "120") ||
 					((key == "hdr_white" || key == "hdr_highlights") && pageValue("hdr") != "1") ||
-					(key == "tex_upscale_bc" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
+					((key == "tex_upscale_bc" || key == "tex_upscale_filter") &&
+						(pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
+					(key == "tex_upscale_sharp" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
+						pageValue("tex_upscale_filter") != "easu-rcas")) ||
 					(key == "kai_engine" && pageValue("network") != "kai") ||
 					(key == "lan_peers" && pageValue("network") != "lan") ||
 					(key == "save_sync_place" && pageValue("save_sync") != "1")) {
@@ -11603,10 +11643,9 @@ public:
 		}
 		if (gp.savesKnown != gp.path) {
 			gp.savesKnown = gp.path;
-			char id[16];
-			std::snprintf(id, sizeof(id), "%08x", static_cast<unsigned>(gp.info.title_id));
 			const std::string hddRoot = boot.hdd.empty() ? ogbox::storagePath("hdd") : boot.hdd;
 			gp.hasSaves = false;
+			gp.savesTitle = gp.info.title_id;
 			/* each name by its letters, case aside, as the hard disk manager finds them: a save brought
 			 * in keeps its folder's spelling ("4D530039"), and the console's own storage tells cases apart */
 			const auto child = [](const std::string &dir, const char *name) {
@@ -11622,14 +11661,41 @@ public:
 				}
 				return dir + "/" + name;
 			};
-			if (DIR *d = opendir(child(child(child(hddRoot, "Partition1"), "UDATA"), id).c_str())) {
-				while (struct dirent *e = readdir(d)) {
-					if (e->d_name[0] != '.' && std::strcmp(e->d_name, "TitleMeta.xbx") != 0 && std::strcmp(e->d_name, "TitleImage.xbx") != 0) {
-						gp.hasSaves = true;
-						break;
+			/* the disc's title ID, then its certificate's alternate ones: a disc whose default.xbe only
+			 * starts the game's own XBE keeps its saves under that XBE's title ID (55530041's under
+			 * 55530038), and the page said "Import Saves" with them there. A save is a folder, as the
+			 * hard disk manager counts them (TitleMeta.xbx, TitleImage.xbx, SaveImage.xbx are not). */
+			std::vector<uint32_t> ids{ gp.info.title_id };
+			ids.insert(ids.end(), gp.info.alt_ids, gp.info.alt_ids + std::min(gp.info.n_alt, 16u));
+			const std::string udata = child(child(hddRoot, "Partition1"), "UDATA");
+			for (uint32_t tid : ids) {
+				char id[16];
+				std::snprintf(id, sizeof(id), "%08x", static_cast<unsigned>(tid));
+				const std::string dir = child(udata, id);
+				if (DIR *d = opendir(dir.c_str())) {
+					while (struct dirent *e = readdir(d)) {
+						if (e->d_name[0] != '.' && isFolder(dir + "/" + e->d_name)) {
+							gp.hasSaves = true;
+							break;
+						}
 					}
+					closedir(d);
 				}
-				closedir(d);
+				if (gp.hasSaves) {
+					gp.savesTitle = tid;
+					break;
+				}
+			}
+			std::string looked;
+			for (uint32_t tid : ids) {
+				char id[16];
+				std::snprintf(id, sizeof(id), "%s%08X", looked.empty() ? "" : ", ", static_cast<unsigned>(tid));
+				looked += id;
+			}
+			if (gp.hasSaves) {
+				pshakux_log("game page: saves under UDATA\\%08X (looked under %s)", static_cast<unsigned>(gp.savesTitle), looked.c_str());
+			} else {
+				pshakux_log("game page: no saves under %s", looked.c_str());
 			}
 		}
 		return gp.hasSaves;
@@ -11743,7 +11809,7 @@ public:
 		if (!(p & PAD_CROSS)) {
 			return;
 		}
-		const std::string title = gp.info.ok && gp.info.title[0] ? std::string(gp.info.title) : gp.title;
+		const std::string title = gp.title;   // the list's name, not the certificate's label
 		switch (acts[static_cast<size_t>(gp.pill)]) {
 		case GA_PLAY:
 			startGame(gp.path, gp.info.ok ? std::string(gp.info.key) : std::string(), 1);
@@ -11779,7 +11845,7 @@ public:
 		case GA_SAVES:
 			gp.open = false;
 			gp.returnTo = true;
-			openHdd(gp.info.title_id);
+			openHdd(gameHasSaves() ? gp.savesTitle : gp.info.title_id);   // where its saves are
 			break;
 		}
 	}
@@ -11834,7 +11900,7 @@ public:
 		const ImVec2 S(static_cast<float>(width), static_cast<float>(height));
 		ui::GameView v;
 		const std::string base = baseName(gp.path);
-		v.title = gp.info.ok && gp.info.title[0] ? std::string(gp.info.title) : gp.title;
+		v.title = gp.title;   // the list's name, not the certificate's label
 		v.coverTitle = v.title;
 		v.tint = ui::tintFor(gp.title);
 		LibraryEntry fake{ LibraryEntry::Image, base, gp.path, 0, std::string() };

@@ -10,6 +10,7 @@
  */
 #include "platform.h"
 #include "platform/ps5_takeover.h"
+#include "platform/ps5_priority.h"
 
 #include <ps5platform/klog.h>
 
@@ -17,6 +18,7 @@
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -44,6 +46,10 @@ int sceAudioOutOpen(int32_t user, int32_t type, int32_t index, uint32_t grain, u
 int sceAudioOutOutput(int32_t port, const void *samples);
 int sceAudioOutClose(int32_t port);
 int sceKernelUsleep(uint32_t microseconds);
+/* libSceAudioIn: no import library in the SDK (ps5/tools/link-title.sh links audio_in_link_stub.c) */
+int32_t sceAudioInOpen(int32_t user, uint32_t type, uint32_t index, uint32_t len, uint32_t freq, uint32_t param);
+int32_t sceAudioInInput(int32_t handle, void *dest);
+int32_t sceAudioInClose(int32_t handle);
 
 /* OGBox (from Kelvin): when the boot log has taken standard error (ps5/src/platform/ps5_bootlog.cpp), its
  * watcher copies it on to klog, and the SDK's capture would take it back from the boot log. */
@@ -476,4 +482,113 @@ audio_stop(void)
    pthread_join(audio_thread, NULL);
    (void)sceAudioOutClose(audio_port);
    audio_port = -1;
+}
+
+/* ---------------------------------------------------------- the microphones */
+
+/* A player's microphone: their user's audio input (libSceAudioIn), type 0
+ * "voice chat", 16 kHz 16-bit mono, blocks of 256 samples, the call
+ * PSFlycast's microphone (shell/ps5/ps5_audio.cpp) makes, after a PS5
+ * title's audio test (TokenStation5's voice.cpp) recorded the DualSense's
+ * microphone with it; then type 1 (general) and 5 (voice recognition), its
+ * order. sceAudioInInput blocks until a block is in (16 ms), which paces the
+ * thread. What the microphone hears is said every 10 s. */
+#define MIC_RATE 16000
+#define MIC_BLOCK 256
+
+static struct mic_player {
+   pthread_t thread;
+   atomic_bool wanted, running;
+} mic_players[PAD_PLAYERS];
+static mic_fn mic_give;
+static void *mic_user;
+
+static void *
+mic_main(void *arg)
+{
+   const int player = (int)(intptr_t)arg;
+   struct mic_player *m = &mic_players[player];
+   pshakux_priority_set(PSHAKUX_ROLE_SOUND);
+   static const uint32_t types[] = {0, 1, 5};
+   int16_t block[MIC_BLOCK] __attribute__((aligned(64)));
+   int32_t handle = -1, user = -1;
+   unsigned failures = 0, heard = 0;
+   int peak = 0;
+   double squares = 0;
+   while (atomic_load(&m->wanted)) {
+      if (handle < 0) {
+         const struct pad_player_state *st = pad_state(player);
+         user = st ? st->user : -1;
+         if (user < 0) {
+            sceKernelUsleep(500000);
+            continue;
+         }
+         for (unsigned i = 0; i < sizeof(types) / sizeof(types[0]) && handle < 0; i++) {
+            handle = sceAudioInOpen(user, types[i], 0, MIC_BLOCK, MIC_RATE, 0);
+            if (failures < 6 || handle >= 0)
+               say("microphone: player %d (user %d), type %u, 16 kHz: %s 0x%08x", player + 1, (int)user,
+                   (unsigned)types[i], handle >= 0 ? "open" : "refused", (unsigned)handle);
+         }
+         if (handle < 0) {
+            failures++;
+            sceKernelUsleep(3000000);   /* tried again in a while */
+            continue;
+         }
+      }
+      const int32_t rc = sceAudioInInput(handle, block);
+      if (rc < 0) {
+         say("microphone: player %d: sceAudioInInput 0x%08x", player + 1, (unsigned)rc);
+         (void)sceAudioInClose(handle);
+         handle = -1;
+         sceKernelUsleep(1000000);
+         continue;
+      }
+      for (int i = 0; i < MIC_BLOCK; i++) {
+         const int v = block[i] < 0 ? -block[i] : block[i];
+         peak = v > peak ? v : peak;
+         squares += (double)block[i] * block[i];
+      }
+      heard += MIC_BLOCK;
+      if (heard >= MIC_RATE * 10) {
+         double rms = squares / heard, x = rms > 1 ? rms : 1;
+         for (int i = 0; i < 20; i++)
+            x = 0.5 * (x + rms / x);   /* its square root, without libm */
+         say("microphone: player %d heard 10 s, loudest %d, average %d (of 32767)", player + 1, peak, (int)x);
+         heard = 0;
+         peak = 0;
+         squares = 0;
+      }
+      if (mic_give)
+         mic_give(player, block, MIC_BLOCK, MIC_RATE, mic_user);
+   }
+   if (handle >= 0) {
+      (void)sceAudioInClose(handle);
+      say("microphone: player %d closed", player + 1);
+   }
+   atomic_store(&m->running, false);
+   return NULL;
+}
+
+void
+mic_set(uint32_t players, mic_fn fn, void *user)
+{
+   mic_give = fn;
+   mic_user = user;
+   for (int p = 0; p < PAD_PLAYERS; p++) {
+      struct mic_player *m = &mic_players[p];
+      const bool want = (players >> p) & 1;
+      atomic_store(&m->wanted, want);
+      if (!want || atomic_load(&m->running))
+         continue;
+      if (m->thread) {
+         pthread_join(m->thread, NULL);   /* a thread told to stop that has */
+         m->thread = 0;
+      }
+      atomic_store(&m->running, true);
+      if (pthread_create(&m->thread, NULL, mic_main, (void *)(intptr_t)p) != 0) {
+         say("microphone: player %d: no thread", p + 1);
+         atomic_store(&m->running, false);
+         m->thread = 0;
+      }
+   }
 }

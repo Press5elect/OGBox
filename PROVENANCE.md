@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.0.7.
+This record is current to OGBox 1.0.8.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's and `tiers10` for 1.0.7's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's and `tiers11` for 1.0.8's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -102,6 +102,19 @@ The following components contain OGBox's own PS5 implementation work, written by
     wrong (`native/dev/nv2a.c`);
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
+- **The Xbox Live Communicator** (1.0.8), in hakuX-native `tiers11` and the patch: the device
+  (`native/dev/xblc.c`, written for OGBox from the description of the device in xemu's
+  `hw/xbox/xblc.c`: its USB identity, interfaces, endpoints and vendor requests), the OHCI's
+  isochronous transfers (`native/dev/ohci.c` `service_iso`), plugging it in while a game runs
+  (`native/dev/usb_hub.c` `nc_usb_hub_plug`), its rate in savestates (USB state v2); the
+  microphone on the console (`ps5/src/platform.c` `mic_set`, after PSFlycast's, also by
+  Press5elect), its link names (`ps5/stubs/audio_in_link_stub.c`), its speaker in the game's sound
+  (`ps5/hakux/apu/out_ps5.c`), and its settings.
+- **Files, accounts and saves** (1.0.8), in hakuX-native `tiers11` and the patch: hard disk files
+  parked past 128 open and opened again at their next use (`native/kernel/io_hostfd.h`), a
+  savestate's load keeping the console's Xbox Live accounts (`native/state/cache.c`); the game page
+  finding saves under the disc root's other XBEs (`ps5/src/ogbox_main.cpp`), a chosen game keeping
+  its name, the hard disk screen naming games from the database.
 - **Report, depth and target fixes in hakuX's GPU** (1.0.7), in hakuX-native `tiers10` and the patch:
   an access beside a shut report page on its 16 KiB host block reads it, and no report gate for
   `4D530004` and `4D530064` (`hw/xbox/hle/pb/`); no depth clamp for EQUAL passes that write no
@@ -134,7 +147,7 @@ The following components contain OGBox's own PS5 implementation work, written by
   arithmetic), all written for OGBox, with the host tests `tests/hle/test_texrole.c`,
   `test_alpha_cov.c`, `test_texup.c`, `test_texbc.c` and `tests/texbc` (lavapipe); the game's GPU
   time in the log (`vk/back.c`).
-- **RTE's adapter** (after 1.0.7, off unless `NC_HLE_RTE=1`): texture upscaling's images made by
+- **RTE's adapter** (1.0.8; Settings > Graphics > Textures > Texture upscaling filter): texture upscaling's images made by
   RTE on the HLE's own device and command buffers, OGBox's own pass the fallback
   (hakux-native `hw/xbox/hle/vk/draw.c`: `up_rte_on`, `up_make_rte`, `up_rte_retire`;
   `native/cmake/hle.cmake`), and RTE fetched at its pin and compiled into the title
@@ -251,6 +264,8 @@ Among it:
   and its contributors, GPL-3.0-or-later), ported to C++ in 1.0.2 (`ps5/src/ogbox_resign.cpp`), with
   the EEPROM keys' HMAC midstates xemu's `hw/xbox/eeprom_generation.c` gives;
 - xemu's MCPX work (pull request #3105 by raddad772);
+- xemu's Xbox Live Communicator (`hw/xbox/xblc.c`, Ryan Wendland and Fred Hallock,
+  LGPL-2-or-later): the device's description, which OGBox's own `native/dev/xblc.c` follows (1.0.8);
 - Bochs' RSQRT tables (Stanislav Shwartsman, LGPL-2.1-or-later), by way of hakuX-lr
   (`native/cpu/intel_rsqrt_table.inc`);
 - Cxbx-Reloaded: its rules for which rdtsc instructions to patch (reimplemented), and its kernel
