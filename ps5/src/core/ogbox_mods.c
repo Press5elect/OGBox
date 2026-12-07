@@ -1338,6 +1338,48 @@ static bool find_game_dir(const char *key, char *out, size_t n)
     return found;
 }
 
+/* The disc root's other XBEs (not default.xbe), as files: what a start program launches, such as
+ * 55530041 v2's \sc3.xbe (title 55530038), whose title ID its saves go under. */
+typedef struct RootXbes {
+    NcDiscFile f[8];
+    unsigned n;
+} RootXbes;
+
+static bool root_xbe(void *ctx, const uint8_t *e, uint32_t off)
+{
+    RootXbes *r = ctx;
+    (void)off;
+    const unsigned len = e[13];
+    const char *name = (const char *)(e + 14);
+    if ((e[12] & 0x10) || len < 5 || strncasecmp(name + len - 4, ".xbe", 4) != 0 ||
+        (len == 11 && strncasecmp(name, "default.xbe", 11) == 0)) {
+        return true;
+    }
+    r->f[r->n++] = (NcDiscFile){ nc_rd32(e + 4), nc_rd32(e + 8), e[12] };
+    return r->n < 8;
+}
+
+/* An XBE's certificate title ID from its first 0x1000 bytes, or 0 */
+static uint32_t xbe_title_id(const uint8_t *h)
+{
+    const uint32_t base = le32(h + 0x104), cert_va = le32(h + 0x118);
+    const uint32_t off = cert_va - base;
+    return memcmp(h, "XBEH", 4) == 0 && cert_va >= base && off <= 0x1000 - 0xB0 ? le32(h + off + 8) : 0;
+}
+
+/* id among the game's alternate title IDs, unless it is 0, the title's own, there already, or the list
+ * is full */
+static void add_alt(OgboxGameInfo *info, uint32_t id)
+{
+    bool have = id == 0 || id == info->title_id || info->n_alt >= 16;
+    for (unsigned k = 0; k < info->n_alt && !have; k++) {
+        have = info->alt_ids[k] == id;
+    }
+    if (!have) {
+        info->alt_ids[info->n_alt++] = id;
+    }
+}
+
 bool ogbox_game_info(const char *image, OgboxGameInfo *info)
 {
     memset(info, 0, sizeof(*info));
@@ -1363,14 +1405,7 @@ bool ogbox_game_info(const char *image, OgboxGameInfo *info)
             /* its alternate title IDs: 16 at +0x5C (inside the 0xB0 bytes checked above) */
             info->n_alt = 0;
             for (unsigned i = 0; i < 16; i++) {
-                const uint32_t alt = le32(h + off + 0x5C + 4 * i);
-                bool have = alt == 0 || alt == info->title_id;
-                for (unsigned k = 0; k < info->n_alt && !have; k++) {
-                    have = info->alt_ids[k] == alt;
-                }
-                if (!have) {
-                    info->alt_ids[info->n_alt++] = alt;
-                }
+                add_alt(info, le32(h + off + 0x5C + 4 * i));
             }
             /* the title's name: 40 UTF-16LE characters at +0x0C; what is not ASCII becomes '?' */
             size_t n = 0;
@@ -1387,6 +1422,24 @@ bool ogbox_game_info(const char *image, OgboxGameInfo *info)
                 snprintf(info->key, sizeof(info->key), "%08X.%u", info->title_id, info->version);
             }
         }
+    }
+    /* the root's other XBEs' title IDs too (GK on the console: 55530041 v2's page said "Import
+     * Saves" with its saves under its \sc3.xbe's 55530038, which default.xbe does not list); the root
+     * folder's table read whole, 256 KiB at most */
+    if (ok && disc.root_size && disc.root_size <= (256u << 10)) {
+        uint8_t *root = malloc(disc.root_size);
+        const NcDiscFile rf = { disc.root_sector, disc.root_size, 0x10 };
+        RootXbes xbes;
+        memset(&xbes, 0, sizeof(xbes));
+        if (root && nc_disc_read(&disc, &rf, 0, root, disc.root_size) &&
+            nc_xdvdfs_walk(root, disc.root_size, root_xbe, &xbes)) {
+            for (unsigned i = 0; i < xbes.n; i++) {
+                if (xbes.f[i].size >= sizeof(h) && nc_disc_read(&disc, &xbes.f[i], 0, h, sizeof(h))) {
+                    add_alt(info, xbe_title_id(h));
+                }
+            }
+        }
+        free(root);
     }
     disc_release(&disc);
     ogbox_image_close(fd);

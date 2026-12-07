@@ -11653,6 +11653,17 @@ public:
 					break;
 				}
 			}
+			std::string looked;
+			for (uint32_t tid : ids) {
+				char id[16];
+				std::snprintf(id, sizeof(id), "%s%08X", looked.empty() ? "" : ", ", static_cast<unsigned>(tid));
+				looked += id;
+			}
+			if (gp.hasSaves) {
+				pshakux_log("game page: saves under UDATA\\%08X (looked under %s)", static_cast<unsigned>(gp.savesTitle), looked.c_str());
+			} else {
+				pshakux_log("game page: no saves under %s", looked.c_str());
+			}
 		}
 		return gp.hasSaves;
 	}
