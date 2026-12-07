@@ -438,6 +438,18 @@ gate waits line will say).
     state at the end (the read log and the open log stop logging after their first lines; the
     hang probe only fires on a stalled frame). The reporter's state saved at the blank screen
     reproduces it, and is the evidence to ask for, with a log from 1.0.8.
+  - With the owner's `default.xbe` (CRC-32 `302E6C4F`, the log's; scratchpad `h2xbe/`, not in any
+    repository): the busy loop is the vblank wait (spins on the 64-bit vblank count at `0x485AB0`,
+    `0x12b330`); `d:\launch.txt` is read by a developer start-up check (`0x138f10`). So 1807 s is
+    Metropolis's start: the game opens the next level's map and copies it to its cache drive in the
+    background (Halo 2's way), through the cache drives' write-back (`wback.c`). At the level's end
+    (3626 s) it loads that copy through handles already open, which is why no open shows.
+  - Suspect, not shown: the next map's cached copy as the game reads it back (the write-back's held
+    bytes, or a state's copy-back of the cache drives: this run began from a state, `18 files on the
+    drives as saved, 728.1 MiB copied back`). It fits the blank save reproducing it (a state carries
+    the cache drives). Against it: no error anywhere, the copy written with 0-1 MiB held. A 1.0.8 log
+    of loading the blank save logs each handle's first reads after the load (`read log`): which cache
+    file and offsets the game reads while stuck; then compare that copy against the disc's map.
 - `4D530004` (#33) and `4D530064` (#34): FQ answers them if the fix holds 30 fps with the gate on.
 - #32 FPS counter in the quick menu: in FP and FQ; awaits the owner's word.
 
