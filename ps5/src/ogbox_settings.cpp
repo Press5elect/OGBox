@@ -268,14 +268,14 @@ std::vector<Option> makeOptions()
 	/* RTE (Runtime Texture Enhancement, vendor/rte): the upscaled images made by RTE's compute filters
 	 * (NC_HLE_RTE=1, NC_HLE_RTE_ALGO), or by the core's own pass (Built-in). Test build GJ on the
 	 * console: RTE looked better at no frame-rate cost that could be measured, so it is the default. */
-	o.push_back({ "tex_upscale_filter", Section::Graphics, "Upscaling filter",
+	o.push_back({ "tex_upscale_filter", Section::Graphics, "Texture upscaling filter",
 		"How texture upscaling draws the larger textures. Edge-keeping: sharp edges without halos (the default). "
 		"Lanczos-3: sharper, with faint halos on hard edges. FSR 1: AMD's edge-adaptive upscale. FSR 1 + "
 		"sharpening: with AMD's sharpening after it. Built-in: the upscaler OGBox had before RTE.",
 		{ { "edge-lanczos2", "Edge-keeping" }, { "lanczos3", "Lanczos-3" }, { "easu", "FSR 1" },
 			{ "easu-rcas", "FSR 1 + sharpening" }, { "builtin", "Built-in" } }, "edge-lanczos2", true });
 	/* FSR 1 + sharpening's RCAS strength, in AMD's stops as FSR1 sharpening's (NC_HLE_RTE_SHARPNESS) */
-	o.push_back({ "tex_upscale_sharp", Section::Graphics, "Upscaling sharpening",
+	o.push_back({ "tex_upscale_sharp", Section::Graphics, "Texture upscaling sharpening",
 		"For the FSR 1 + sharpening filter: how much AMD's sharpening adds to the upscaled textures.",
 		{ { "low", "Low" }, { "medium", "Medium" }, { "high", "High" } }, "medium", true });
 	/* 1.0.4: alpha-tested textures' smaller levels keep level 0's coverage (hakuX-native's tex/alpha_cov.h,
