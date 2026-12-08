@@ -54,7 +54,7 @@ xbased (crazyriddler/xbased, GPL-3.0-or-later) 1.3.0 (`3fe6f76`, 2026-12-08; its
 - **What OGBox would add**: the library to find GD-ROM images with a MAME zip beside them; the DualSense on the JVS board (coin, start, test and service in the quick menu; the gun games' sight on the right stick, as xbased does with a controller); a PS5 wheel only if `scePad` reports one (untested). The in-process XBE switch needs a test with the Chihiro's test-mode relaunch.
 - **Risk**: gated on a disc with `boot.id`, so Xbox games take none of its paths except the IRQ edge state (a state format change: old states must still load) and the `xid.c` changes. Port it as one branch on `tiers12`, test build with the owner's own Chihiro dumps.
 
-## 584C0001 doesn't start (the owner: "i cant seem to run revolt"), read 2026-12-08
+## 584C0001 doesn't start (the owner couldn't run it), read 2026-12-08
 
 - The owner's log (`8a257c65`, GW) has no run of it: the front end never got as far as a start.
 - The two XBEs sent (copies in scratchpad `rv/`, never in the repository): `584C0001` (XDK 4831;
