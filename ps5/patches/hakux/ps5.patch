@@ -585,6 +585,7 @@ native core's work tree (oldest first; author: subject):
   5067261a20 Claude: OGBox: the guest's XBE switch in process (NC_XBE_INPLACE=1)
   d2dcec7e18 Claude: hle: the push-buffer line's per-second counts from 0 for a new decoder (an XBE
              switch in process)
+  c68e2fc386 Claude: hle: at a render scale, a guest pixel's own sample is its block's first pixel
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -8649,7 +8650,7 @@ index 81628b8749c933646684aad2d5be58e5239917a3..adb40190f6cf406965918fc0f64ee3a4
  {
      hle_prop_get(name, v);
 diff --git a/hw/xbox/hle/shader/ff.h b/hw/xbox/hle/shader/ff.h
-index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..ffdcf7e48ed774329d76eded4eb7c0b2291a78b5 100644
+index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..1f1ba106de246b256b1ab4fbf8ea6b106dfc42d9 100644
 --- a/hw/xbox/hle/shader/ff.h
 +++ b/hw/xbox/hle/shader/ff.h
 @@ -120,8 +120,11 @@ typedef struct HleFfStage {
@@ -8886,8 +8887,40 @@ index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..ffdcf7e48ed774329d76eded4eb7c0b2
  
  /* NV2A's projective texture division: coordinates times 1/q, with 1/0 the
   * largest float and 0 times it 0, so q = 0 projects (0, 0, 0) to 0, never
+@@ -348,12 +458,29 @@ static inline const char *hle_push_glsl(void)
+  * row as an earlier pass left them, and Splinter Cell Chaos Theory's bloom
+  * blurred the blue its EMF vision had left there into a band along the
+  * frame's left and top. Positions on a texel's centre move to its first
+- * image pixel's: the texel is covered, or not, whole. */
++ * image pixel's: the texel is covered, or not, whole.
++ *
++ * (after hakuX-lr 99535239d3) All positions move alike, by the same amount: a
++ * guest pixel's centre lands on the centre of its block's first image pixel,
++ * which then holds what the console's pixel holds (coverage, colour, depth).
++ * Moving only those on a centre put screen-aligned quads half a guest pixel
++ * (less half an image pixel) from the geometry around them, and at even scales
++ * left no image pixel at a guest pixel's centre (nxdk_pgraph_tests at 2x, in
++ * hakuX-lr: 2467 of 3576 pictures matched the console's, 3004 with this). What
++ * reads a scaled image follows: the readback takes each block's first pixel
++ * (vk/surf.c hle_surf_down), and a lookup of a scaled surface moves with it
++ * (HLE_SCALED_SAMPLE_GLSL). */
+ #define HLE_TEXEL_EDGE_FLAG 4096u
+ #define HLE_TEXEL_EDGE_GLSL(v) \
+     "  { uint rsc = (pc.flags >> 16) & 255u;\n" \
+     "    if (rsc > 1u && (pc.flags & 4096u) == 0u)\n" \
+-    "      " v " -= vec2(equal(fract(" v "), vec2(0.5))) * (0.5 - 0.5 / float(rsc)); }\n"
++    "      " v " -= vec2(0.5 - 0.5 / float(rsc)); }\n"
++
++/* A lookup of a scaled surface (stage s's flag bit 8 + s; its scale in bits 24-31) at
++ * normalized coordinates uv, sz the image's size: the texel's own sample is its block's first
++ * pixel (HLE_TEXEL_EDGE_GLSL), so the coordinates move there. */
++#define HLE_SCALED_SAMPLE_GLSL(uv, s, sz) \
++    "  if ((pc.flags & (256u << " s ")) != 0u) " uv " -= (0.5 * float(pc.flags >> 24) - 0.5) / " sz ";\n"
+ 
+ /* GLSL source into buf (NUL-terminated); returns its length, or 0 if it did
+  * not fit. */
 diff --git a/hw/xbox/hle/shader/ff_gen.c b/hw/xbox/hle/shader/ff_gen.c
-index fdb2d6540f84ebc9c3300eeb40d27e632626c777..d3142fc3c2030f1896b3813d29e45fb94cc25871 100644
+index fdb2d6540f84ebc9c3300eeb40d27e632626c777..c2581bcf779b5a56acd11f1a30b7b74c581bcd71 100644
 --- a/hw/xbox/hle/shader/ff_gen.c
 +++ b/hw/xbox/hle/shader/ff_gen.c
 @@ -21,6 +21,7 @@ typedef struct Buf {
@@ -9024,13 +9057,19 @@ index fdb2d6540f84ebc9c3300eeb40d27e632626c777..d3142fc3c2030f1896b3813d29e45fb9
      }
      for (unsigned s = 0; s < k->nstages; s++) {
          const HleFfStage *st = &k->st[s];
-@@ -539,9 +607,27 @@ size_t hle_ff_ps_glsl(const HleFfPsKey *k, char *buf, size_t cap)
-                         "      ((pc.flags & %uu) != 0u ? float(pc.flags >> 24) : 1.0);\n",
-                     s, s, 1u << s, s, s, 256u << s);
-             }
--            put(&b, "  vec4 t%u = texture(sampler2D(uTex2D[nonuniformEXT(pc.tex[%u] & 0xFFFFu)], "
--                    "uSmp[nonuniformEXT(pc.tex[%u] >> 16)]), uv%u);\n",
--                s, s, s, s);
+@@ -536,12 +604,34 @@ size_t hle_ff_ps_glsl(const HleFfPsKey *k, char *buf, size_t cap)
+                 put(&b, "  vec2 uv%u = nvproj(vTex%u).xy;\n"
+                         "  if ((pc.flags & %uu) != 0u) uv%u /= vec2(textureSize(sampler2D("
+                         "uTex2D[nonuniformEXT(pc.tex[%u] & 0xFFFFu)], uSmp[0]), 0)) /\n"
+-                        "      ((pc.flags & %uu) != 0u ? float(pc.flags >> 24) : 1.0);\n",
+-                    s, s, 1u << s, s, s, 256u << s);
++                        "      ((pc.flags & %uu) != 0u ? float(pc.flags >> 24) : 1.0);\n"
++                        /* a scaled surface: its texel's sample in its block's first pixel
++                         * (ff.h HLE_TEXEL_EDGE_GLSL) */
++                        "  if ((pc.flags & %uu) != 0u) uv%u -= (0.5 * float(pc.flags >> 24) - 0.5) /\n"
++                        "      vec2(textureSize(sampler2D(uTex2D[nonuniformEXT(pc.tex[%u] & 0xFFFFu)], uSmp[0]), 0));\n",
++                    s, s, 1u << s, s, s, 256u << s, 256u << s, s, s);
++            }
 +            /* Use unclamped gradients for LOD and keep nearest samples inside the texture. */
 +            if (st->texture & 6) {
 +                put(&b, "  vec2 g%ux = dFdx(uv%u), g%uy = dFdy(uv%u);\n", s, s, s, s);
@@ -9051,11 +9090,14 @@ index fdb2d6540f84ebc9c3300eeb40d27e632626c777..d3142fc3c2030f1896b3813d29e45fb9
 +                put(&b, "  vec4 t%u = texture(sampler2D(uTex2D[nonuniformEXT(pc.tex[%u] & 0xFFFFu)], "
 +                        "uSmp[nonuniformEXT(pc.tex[%u] >> 16)]), uv%u);\n",
 +                    s, s, s, s);
-+            }
+             }
+-            put(&b, "  vec4 t%u = texture(sampler2D(uTex2D[nonuniformEXT(pc.tex[%u] & 0xFFFFu)], "
+-                    "uSmp[nonuniformEXT(pc.tex[%u] >> 16)]), uv%u);\n",
+-                s, s, s, s);
              if (st->alpha_kill) {               /* D3DTSS_ALPHAKILL */
                  put(&b, "  if (t%u.a == 0.0) discard;\n", s);
              }
-@@ -585,20 +671,32 @@ size_t hle_ff_ps_glsl(const HleFfPsKey *k, char *buf, size_t cap)
+@@ -585,20 +675,32 @@ size_t hle_ff_ps_glsl(const HleFfPsKey *k, char *buf, size_t cap)
      if (k->fog) {
          put(&b, "  cur.rgb = mix(unpackUnorm4x8(pc.fog_color).zyx, cur.rgb, fogf);\n");
      }
@@ -9650,7 +9692,7 @@ index 3cc32f0ef4a5a4c2a5c765c9ef8e42a9d2a14bfe..4bba4791471831eb67d3b278c31d5a91
 +
  #endif
 diff --git a/hw/xbox/hle/shader/psh.c b/hw/xbox/hle/shader/psh.c
-index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75eaad388e9e 100644
+index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..b1426d0afce0b26499a468a07e49cc885feaaa6f 100644
 --- a/hw/xbox/hle/shader/psh.c
 +++ b/hw/xbox/hle/shader/psh.c
 @@ -7,12 +7,15 @@
@@ -9807,7 +9849,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
      }
      put(b, "    float G = clamp(");
      in_expr(b, (efg >> 8) & 0xFF, true, true);
-@@ -224,16 +249,142 @@ static void final_combiner(Buf *b, const HlePshKey *k)
+@@ -224,16 +249,144 @@ static void final_combiner(Buf *b, const HlePshKey *k)
             "    outc = vec4(A * B + (1.0 - A) * C + D, G);\n  }\n");
  }
  
@@ -9831,6 +9873,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
 +    "  float sc = (pc.flags & (256u << s)) != 0u ? float(pc.flags >> 24) : 1.0;\n"
 +    "  if ((pc.flags & (1u << s)) != 0u)\n"
 +    "    uv /= sz / sc;\n"
++    HLE_SCALED_SAMPLE_GLSL("uv", "s", "sz")
 +    "  vec2 gx = dFdx(uv), gy = dFdy(uv);\n"
 +    "  float lod = textureQueryLod(sampler2D(uTex2D[nonuniformEXT(ti)], "
 +    "uSmp[nonuniformEXT(si)]), uv).y;\n"
@@ -9858,6 +9901,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
 +    "  float sc = (pc.flags & (256u << s)) != 0u ? float(pc.flags >> 24) : 1.0;\n"
 +    "  if ((pc.flags & (1u << s)) != 0u)\n"
 +    "    uv /= sz / sc;\n"
++    HLE_SCALED_SAMPLE_GLSL("uv", "s", "sz")
 +    "  vec2 gx = dFdx(uv), gy = dFdy(uv);\n"
 +    "  float lod = textureQueryLod(sampler2D(uTex2D[nonuniformEXT(ti)], "
 +    "uSmp[nonuniformEXT(si)]), uv).y;\n"
@@ -9952,7 +9996,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
      static const char *const k_op[8] = { "", "lessThan", "equal", "lessThanEqual", "greaterThan",
                                           "notEqual", "greaterThanEqual", "" };
      unsigned func = (k->shadow >> 4) & 7, fmt = (k->shadow_fmt >> (2 * s)) & 3;
-@@ -241,62 +392,275 @@ static void shadow_sample(Buf *b, const HlePshKey *k, unsigned s, bool project3d
+@@ -241,62 +394,277 @@ static void shadow_sample(Buf *b, const HlePshKey *k, unsigned s, bool project3d
          put(b, "  vec4 t%u = vec4(%s);\n", s, func ? "1.0" : "0.0");
          return;
      }
@@ -9982,9 +10026,11 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
 -        s, s, s, s, s, s, k_max[fmt], r, k_op[func], s);
 -    if (k->debug == 17) {               /* debug view 17: stored depth, r, result */
 -        put(b, "    shdbg = vec4(d.x / m, r / m, t%u.x, 1.0);\n", s);
++           /* its texel's sample in its block's first pixel (ff.h HLE_TEXEL_EDGE_GLSL) */
++           "    if ((pc.flags & (256u << %uu)) != 0u) uv -= (0.5 * float(pc.flags >> 24) - 0.5) / sz;\n"
 +           "%s"
 +           "    float m = %s, r = %s;\n",
-+        s, s, s, s, s, s, glcl, zf24 ? "1.0e30" : k_max[fmt], r);
++        s, s, s, s, s, s, s, glcl, zf24 ? "1.0e30" : k_max[fmt], r);
 +    const char *scale = zf24 ? "1.0e30" : k_scale[fmt];
 +    const unsigned n = k->shadow_pcf == 3 || k->shadow_pcf == 5 ? k->shadow_pcf : 0;
 +    if (k->shadow_pcf == 4) {
@@ -10262,7 +10308,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
      unsigned unsup = 0;
      /* PSDotMapping HILO_1 (4) in a stage's field: dmap reads the 32-bit texel
       * as two 16-bit halves, hi A:R and lo G:B, over 65535 (as xemu). Read as
-@@ -308,40 +672,151 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -308,40 +676,153 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
      for (unsigned s = 0; s < 3; s++) {
          hilo1 |= ((k->dot_map >> (4 * s)) & 7) == 4;
      }
@@ -10405,6 +10451,8 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
              "    uv /= vec2(textureSize(sampler2D(uTex2D[nonuniformEXT(ti)], uSmp[0]), 0)) /\n"
              "          ((pc.flags & (256u << s)) != 0u ? float(pc.flags >> 24) : 1.0);\n"
 -            "  return texture(sampler2D(uTex2D[nonuniformEXT(ti)], uSmp[nonuniformEXT(si)]), uv);\n"
++            /* a scaled surface: its texel's sample in its block's first pixel (ff.h HLE_TEXEL_EDGE_GLSL) */
++            HLE_SCALED_SAMPLE_GLSL("uv", "s", "vec2(textureSize(sampler2D(uTex2D[nonuniformEXT(ti)], uSmp[0]), 0))")
 +            "%s%s;\n"
 +            "%s"
              "}\n"
@@ -10427,7 +10475,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
              "  return texture(samplerCube(uTexCube[nonuniformEXT(ti)], uSmp[nonuniformEXT(si)]), "
              "dir);\n"
              "}\n"
-@@ -360,27 +835,53 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -360,27 +841,53 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
              "  vec2 v = floor(c * 255.0 + 0.5);\n"
              "  return mix(v, v - 256.0, greaterThanEqual(v, vec2(128.0))) / 127.0;\n"
              "}\n"
@@ -10492,7 +10540,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
      }
      /* the table modes' distance: signed, as D3D's fog modes (LTCG 5849
       * 0x5421d0: 0x2601 linear, 0x800 / 0x801 exp, never the _ABS ones);
-@@ -404,8 +905,9 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -404,8 +911,9 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
          put(&b, "  fogf = isnan(fogf) ? 1.0 : clamp(fogf, 0.0, 1.0);\n");
      }
      put(&b, "  vec4 fogr = vec4(col(pc.fog_color).rgb, fogf);\n"
@@ -10504,7 +10552,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
      for (unsigned s = 0; s < 4; s++) {
          unsigned m = (k->tex_modes >> (5 * s)) & 0x1F;
          /* dot-product stages: the texture coordinates dotted with the
-@@ -415,18 +917,22 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -415,18 +923,22 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
          bool dotmode = s && (m == HLE_PST_DOTPRODUCT || (m >= HLE_PST_DOT_ST &&
                                                           m <= HLE_PST_DOT_STR_CUBE) ||
                               m == HLE_PST_DOT_RFLCT_SPEC_CONST);
@@ -10529,7 +10577,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
              alpha_kill(&b, k, s, m);
              continue;
          }
-@@ -454,7 +960,13 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -454,7 +966,13 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
              }
              break;
          case HLE_PST_PROJECT2D:
@@ -10543,7 +10591,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
                                        : "  vec4 t%u = samp(%uu, nvproj(vTex%u).xy);\n", s, s, s);
              break;
          case HLE_PST_PROJECT3D:
-@@ -478,19 +990,48 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -478,19 +996,48 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
              static const char *const mat[4][2] = {
                  { "", "" }, { "pc.bump.x", "pc.bump.y" }, { "pc.bump.z", "pc.bump.w" },
                  { "pc.bump3.x", "pc.bump3.y" } };
@@ -10596,7 +10644,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
              }
              put(&b, "  }\n");
              break;
-@@ -510,10 +1051,11 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -510,10 +1057,11 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
                  break;
              }
              put(&b, "  vec4 t%u;\n"
@@ -10612,7 +10660,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
              break;
          }
          case HLE_PST_DOT_STR_3D:                    /* stage 3: (dot1, dot2, dot3) */
-@@ -538,21 +1080,58 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -538,21 +1086,58 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
              put(&b, "  vec4 t%u = sampc(%uu, vec3(dot1, dot2, dot3));\n", s, s);
              break;
          case HLE_PST_DOT_RFLCT_SPEC:                /* stage 3: N reflected about E */
@@ -10677,7 +10725,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
          alpha_kill(&b, k, s, m);
      }
      put(&b, "  vec4 r0 = vec4(0.0, 0.0, 0.0, t0.a), r1 = vec4(0.0);\n"
-@@ -563,12 +1142,60 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -563,12 +1148,60 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
      }
      final_combiner(&b, k);
      put(&b, "  outc = clamp(outc, 0.0, 1.0);\n");
@@ -10740,7 +10788,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..529f4c795cacc58655e33fac0eae75ea
      }
      static const char *const k_dbg[17] = {
          "outc", "t0", "v0", "r0", "vec4(vec3(fogf), 1.0)", "v1", "t3", "vec4(vec3(r0.a), 1.0)",
-@@ -593,13 +1220,55 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -593,13 +1226,55 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
                        k->debug == 24 ? "sampc(2u, vec3(0.3, 0.5, 0.8))" : "outc";
      put(&b, "  oColor = %s;\n%s", dbg, k->out_bgra ? "  oColor = oColor.bgra;\n" : "");
      if (k->sblend) {
@@ -20429,7 +20477,7 @@ index bcf0df7712bff80247f291d39fdd6b10006fd3b7..4d2fb0bb7ec239c8c94d8e2960f72df5
       * 2026-10-31): Morrowind lost the device 0.2 s into its loading screen,
       * every time, the kernel log "JS: Job Hard-Stopped (took more than 10
 diff --git a/hw/xbox/hle/vk/surf.c b/hw/xbox/hle/vk/surf.c
-index a3979f2677b25f46ca9a26b4ed0051367dd5c579..e35e4b1e986bac1dccaf7a25f4d606aca483f54f 100644
+index a3979f2677b25f46ca9a26b4ed0051367dd5c579..37a43649bebe140f2442a261ccd23aaad542bb6a 100644
 --- a/hw/xbox/hle/vk/surf.c
 +++ b/hw/xbox/hle/vk/surf.c
 @@ -15,18 +15,21 @@
@@ -20792,7 +20840,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..e35e4b1e986bac1dccaf7a25f4d606ac
  }
  
  VkImage hle_surf_down(VkCommandBuffer cb, HleVkSurf *o, VkImageLayout layout,
-@@ -546,12 +724,26 @@ VkImage hle_surf_down(VkCommandBuffer cb, HleVkSurf *o, VkImageLayout layout,
+@@ -546,12 +724,101 @@ VkImage hle_surf_down(VkCommandBuffer cb, HleVkSurf *o, VkImageLayout layout,
      VkFormatProperties fp;
      vkGetPhysicalDeviceFormatProperties(g_hvk.phys, o->fmt, &fp);
      VkFormatFeatureFlags need = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
@@ -20818,10 +20866,85 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..e35e4b1e986bac1dccaf7a25f4d606ac
 +    const uint32_t sw = MAX(o->w >> level, 1u), sh = MAX(o->h >> level, 1u);
 +    const bool unscale = o->scale > 1 && sw == w * o->scale && sh == h * o->scale;
 +    bool lin = !unscale && (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT);
++    /* (after hakuX-lr 99535239d3) Of such a readback, each block's first pixel: the guest
++     * pixel's own sample is drawn there (shader/ff.h HLE_TEXEL_EDGE_GLSL). A nearest blit
++     * cannot take it: at an even scale its sample point is on the line between two pixels,
++     * and which a driver takes differs. Copies take it exactly: every block's first column
++     * into an image of the guest's width, then every block's first row of that. A forced
++     * 32-bit target is copied in its own format and then blitted 1:1 to the guest's. */
++    if (unscale) {
++        const uint32_t f = o->scale;
++        VkImage mid = down_image(o->fmt, w, sh);
++        VkImage one = o->fmt == o->gfmt ? d : down_image(o->fmt, w, h);
++        if (mid && one && mid != d && mid != one) {
++            VkImageCopy2 *cr = g_new0(VkImageCopy2, MAX(w, h));
++            hle_img_barrier(cb, mid, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
++                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++            for (uint32_t x = 0; x < w; x++) {          /* columns */
++                cr[x] = (VkImageCopy2){
++                    .sType = VK_STRUCTURE_TYPE_IMAGE_COPY_2,
++                    .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, level, layer, 1 },
++                    .srcOffset = { (int32_t)(x * f), 0, 0 },
++                    .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
++                    .dstOffset = { (int32_t)x, 0, 0 }, .extent = { 1, sh, 1 } };
++            }
++            VkCopyImageInfo2 ci = {
++                .sType = VK_STRUCTURE_TYPE_COPY_IMAGE_INFO_2, .srcImage = o->img, .srcImageLayout = layout,
++                .dstImage = mid, .dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                .regionCount = w, .pRegions = cr };
++            T.vkCmdCopyImage2(cb, &ci);
++            hle_img_barrier(cb, mid, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++            if (one != d) {
++                hle_img_barrier(cb, one, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
++                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++            }
++            for (uint32_t y = 0; y < h; y++) {          /* rows */
++                cr[y] = (VkImageCopy2){
++                    .sType = VK_STRUCTURE_TYPE_IMAGE_COPY_2,
++                    .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
++                    .srcOffset = { 0, (int32_t)(y * f), 0 },
++                    .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
++                    .dstOffset = { 0, (int32_t)y, 0 }, .extent = { w, 1, 1 } };
++            }
++            ci.srcImage = mid;
++            ci.srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++            ci.dstImage = one;
++            ci.regionCount = h;
++            T.vkCmdCopyImage2(cb, &ci);
++            g_free(cr);
++            if (one == d) {
++                hle_img_barrier(cb, d, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++                return d;
++            }
++            hle_img_barrier(cb, one, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++            /* the guest's format from the first pixels, 1:1 */
++            hle_img_barrier(cb, d, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
++                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++            VkImageBlit2 r1 = {
++                .sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2,
++                .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
++                .srcOffsets = { { 0, 0, 0 }, { (int32_t)w, (int32_t)h, 1 } },
++                .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
++                .dstOffsets = { { 0, 0, 0 }, { (int32_t)w, (int32_t)h, 1 } } };
++            VkBlitImageInfo2 b1 = {
++                .sType = VK_STRUCTURE_TYPE_BLIT_IMAGE_INFO_2,
++                .srcImage = one, .srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++                .dstImage = d, .dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                .regionCount = 1, .pRegions = &r1, .filter = VK_FILTER_NEAREST };
++            T.vkCmdBlitImage2(cb, &b1);
++            hle_img_barrier(cb, d, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++            return d;
++        }
++        /* no room for the steps' images: the nearest blit below, as before */
++    }
      hle_img_barrier(cb, d, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
      VkImageBlit2 r = {
-@@ -585,6 +777,13 @@ void hle_surf_destroy_all(void)
+@@ -585,6 +852,13 @@ void hle_surf_destroy_all(void)
          }
      }
      memset(g_down, 0, sizeof(g_down));
@@ -20835,7 +20958,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..e35e4b1e986bac1dccaf7a25f4d606ac
      for (unsigned i = 0; i < HLE_MAX_VK_SURF; i++) {
          if (g_surf[i].alive) {
              destroy_now(&g_surf[i]);
-@@ -671,6 +870,19 @@ static void general_use(VkCommandBuffer cb, HleVkSurf *s, VkImageLayout to)
+@@ -671,6 +945,19 @@ static void general_use(VkCommandBuffer cb, HleVkSurf *s, VkImageLayout to)
      }
  }
  
@@ -20855,7 +20978,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..e35e4b1e986bac1dccaf7a25f4d606ac
  void hle_surf_written(HleVkSurf *s)
  {
      static uint64_t s_gen;
-@@ -687,6 +899,12 @@ void hle_surf_transition(VkCommandBuffer cb, HleVkSurf *s, VkImageLayout to)
+@@ -687,6 +974,12 @@ void hle_surf_transition(VkCommandBuffer cb, HleVkSurf *s, VkImageLayout to)
      if (s->layout != to) {
          hle_img_barrier(cb, s->img, s->aspect, s->layout, to);
          s->layout = to;
@@ -20868,7 +20991,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..e35e4b1e986bac1dccaf7a25f4d606ac
      }
  }
  
-@@ -703,8 +921,16 @@ bool hle_surf_read_pending(HleVkSurf *s, uint32_t rt_id)
+@@ -703,8 +996,16 @@ bool hle_surf_read_pending(HleVkSurf *s, uint32_t rt_id)
      return d != 0;
  }
  
@@ -20885,7 +21008,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..e35e4b1e986bac1dccaf7a25f4d606ac
      switch (s->d.xfmt) {
      case HLE_XFMT_X8R8G8B8: case HLE_XFMT_LIN_X8R8G8B8:
      case HLE_XFMT_X1R5G5B5: case HLE_XFMT_LIN_X1R5G5B5:
-@@ -744,6 +970,7 @@ void hle_surf_sample_views(HleVkSurf *s, VkImageView *view, VkImageView *cube)
+@@ -744,6 +1045,7 @@ void hle_surf_sample_views(HleVkSurf *s, VkImageView *view, VkImageView *cube)
              vci.components.a = VK_COMPONENT_SWIZZLE_ONE;
          }
          T.vkCreateImageView(g_hvk.dev, &vci, NULL, &s->sview);
@@ -20893,7 +21016,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..e35e4b1e986bac1dccaf7a25f4d606ac
          if (s->nfaces == 6) {
              vci.viewType = VK_IMAGE_VIEW_TYPE_CUBE;
              vci.subresourceRange.layerCount = 6;
-@@ -770,7 +997,7 @@ VkImageView hle_surf_order_view(HleVkSurf *s, uint32_t ord)
+@@ -770,7 +1072,7 @@ VkImageView hle_surf_order_view(HleVkSurf *s, uint32_t ord)
      static const VkComponentSwizzle k_chan[4] = {   /* byte -> the image's channel */
          VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_R,
          VK_COMPONENT_SWIZZLE_A };
@@ -20902,7 +21025,7 @@ index a3979f2677b25f46ca9a26b4ed0051367dd5c579..e35e4b1e986bac1dccaf7a25f4d606ac
          !(s->aspect & VK_IMAGE_ASPECT_COLOR_BIT)) {
          return VK_NULL_HANDLE;
      }
-@@ -797,6 +1024,7 @@ VkImageView hle_surf_order_view(HleVkSurf *s, uint32_t ord)
+@@ -797,6 +1099,7 @@ VkImageView hle_surf_order_view(HleVkSurf *s, uint32_t ord)
          return VK_NULL_HANDLE;
      }
      s->oview_ord = ord;

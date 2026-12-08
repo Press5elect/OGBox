@@ -83,6 +83,9 @@ public:
 
 	/* hakuX's core's arguments for this run (native/core/options.h). */
 	std::vector<std::string> coreArgs() const;
+	/* The Xbox language (1 English .. 9 Portuguese, "language"'s order) the PS5's system language
+	 * is, English where the Xbox has no such language: Language's Auto. Asked once. */
+	static int systemLanguage();
 	/* 1.0.4: "speed_limit" as a percentage, 0 Unlimited (100 with Insignia) */
 	unsigned speedLimit() const;
 	/* 1.0.4: Xbox Live through Insignia for this run: the game's "insignia", or with no game (the Xbox
