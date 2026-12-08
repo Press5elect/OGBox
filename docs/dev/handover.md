@@ -23,8 +23,8 @@ and `ui-nexus`).
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | Main (1.0.8) + GP's quick menu fix (`0c98885`) + GQ's setting **Glow at Xbox resolution** (`586e778`; on by default since GR, `044efb4`) + this handover. `ps5.patch` is main's (core `0da5553`); GQ was built with `wg-glow` through `test-build.sh` |
-| `/home/user/hakux-native` | `wg-glow` (local, not pushed: another repository) on `0da5553` | `734d3bbf47` (build GR): signed target channels filtered in signed space, the glow rule on by default. Below it `b1d79a904c` (build GQ): `NC_HLE_GLOWRULE`, `target made:` / `target read:` logging above 1x |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | Main (`ce7d1df`: 1.0.8 + GR, PR #41) merged in + GP's quick menu fix (`0c98885`, unconfirmed) + GS (`1b7d2f5`) + this handover. `ps5.patch` is main's (core `wg-glow` `734d3bbf47`) |
+| `/home/user/hakux-native` | `wg-glow` (local, not pushed: this session's GitHub access is OGBox's; main's `ps5.patch` is made from it) on `0da5553` | `734d3bbf47` (build GR): signed target channels filtered in signed space, the glow rule on by default. Below it `b1d79a904c` (build GQ): `NC_HLE_GLOWRULE`, `target made:` / `target read:` logging above 1x |
 | `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
 | `/home/user/RTE` | `main` (pushed to github.com/Press5elect/RTE, the owner's word) | `5831772` (its `PROVENANCE.md`); OGBox pins `13fefc06f3`, fetched from GitHub by `fetch-rte.sh` (`RTE_MIRROR` for a local clone) |
 | `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
@@ -41,7 +41,9 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GS (ZIP sha256 starts `GSSHA`, identity `GSID`) | Main (GR merged) + GP + start-up step lines and no takeover listing on a relaunch (OGBox `1b7d2f5`; section "Build GS") | `55530041` past its first XBE switch (and any game that starts another XBE): is the black between XBEs shorter than in GR? Send the log: its `start-up:` lines time each step to the frozen frame |
 | GR (ZIP sha256 starts `f2bf882092f6a2da`, identity `9a4d5992e2325822`) | GQ's rule on by default (the setting stays, on) + a target's signed channels filtered in signed space (core `wg-glow` `734d3bbf47`, OGBox `044efb4`; section "Build GR") | 1. `4D5300D1` at 1x and at 6x: is the glow right now (no blotches)? The log's `signed targets filtered in signed space: on`. 2. `55530038`, `5443000D`, `4D530051` at 2x and up with no setting touched: the ghosting as small as GQ's with the setting on, nothing worse. 3. Any game with water or lighting effects: anything different from GQ |
+|  | **Answered: works** (log `0a0774a3`, identity `9a4d5992e2325822`, 17 runs: `4D5300D1` at 4x and 6x, `4B4E0004`, `55530041`; no crash, Vulkan error or failed pipeline): **the owner: Fable looks right now, ghosting reduced**. **Merged to main** (the owner's word): PR #41, `ce7d1df` (branch `claude/quirky-clarke-cb739s-gr` from main: the two settings commits and `ps5.patch` from `wg-glow` `734d3bbf47`; GP left out, unconfirmed). Pushing `wg-glow` to hakux-native was refused by this session (its GitHub access is OGBox's): the core changes are in main's `ps5.patch` |
 | GQ (ZIP sha256 starts `9a82d5898114aed9`, identity `ab318f8b63af91b0`) | GP + core `wg-glow` `b1d79a904c` (on `0da5553`, local) + Settings > Graphics > Lighting and Effects > **Glow at Xbox resolution** (`586e778`, off by default): ghosting round lights above 1x (section "Build GQ") | `55530038`, `5443000D` (or `54430003`) and `4D530051` at 2x, in a spot with a bright light: once with the setting off, once on (per game; restart the game after changing it). Does the ghosting go with it on, and does anything else look worse (reflections, shadows)? Send the boot log: its `target made:` and `target read:` lines name each glow pass's targets and scales |
 |  | **Answered** (log `0bc5e7b4`, identity `ab318f8b63af91b0`, 16 runs, no crash or Vulkan error): **the owner: ghosting less noticeable with it on**. The rule acted in every game: the glow chains' first step is a 256 x 256 swizzled target, scaled before, at 1x with it on. `55530038` in play: the frame -> 256 -> 128 -> 64 -> 32 -> 16 (swizzled) and back (all its runs had it on; its menu draws in 640 x 480 linear targets, untouched); `5443000D` (720 x 480 at 5x when 6x is asked): 720 x 480 -> 256 x 256 -> 256 x 128 -> 128 x 128 (off: the 256 x 256 at 5x); `4D530051`: 640 x 480 -> 256 x 256 -> 128 -> 64 -> 32 (off: 256 scaled); its `colour sign:` lines are a texture, not the chain. **`4D5300D1` glows wrongly, at 1x too (the owner)**: its glow reads 128 x 128 swizzled targets with 3 levels (surfaces 303/304, 94, 170) as signed, as stored (`colour sign: ... surf ... as stored f`), magnified over the 640 x 480 frame: filtered as stored, decoded after (`psh.c` `sgnraw`), texels of each sign blend to about 0x80, -1. Fixed in GR |
 | GP (ZIP sha256 starts `478c050d19b34bfb`, identity `64e4354ad13aed4d`) | Main (1.0.8) + `0c98885`: the press that closes the quick menu no longer reaches the game (#40; section "Build GP") | `4D530064` and `4D530004`: open the quick menu, Resume with X in a cut scene (not skipped) and in play (no jump); close with CIRCLE in play (no melee); hold X through the close, let go, press again: a jump |
@@ -92,6 +94,24 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GS: the black between a game's XBEs (OGBox `1b7d2f5`)
+
+The owner: in `55530041` (and others) the screen goes black at an XBE switch until the next XBE
+draws. The front end already keeps the last frame (0.0.2: `saveFrozenFrame`, shown by the new run
+until the next XBE's first). GR's log, run 9 -> 10 (`default.xbe` -> `sc3.xbe`): 26.1 s the core
+stops; 28.2 s the frame saved (2 s for the cache drives' writes, the last frame still shown); 28.4 s
+the title relaunches itself (the console's display goes black); new process: 0.3-2.9 s the takeover
+(its scans 15 ms, about 380 log lines at some 2.5 ms each), 3.75 s RADV's physical device, **2.1 s
+unlogged**, 5.9 s the frozen frame, 7.5 s the next XBE's first. A switch without the relaunch would
+need the core torn down in process (the guest's window over libc.prx's range): not proposed.
+
+- The takeover's per-value lines (`ListHits`, `Rewrite`) not logged on a relaunch (`ListMax`):
+  counts and failures still are. The first start lists them as before.
+- `prepare()` logs `start-up:` after each step (device shared, swap chain and frame buffers,
+  presenter passes, first picture ready): the next build moves the frozen frame before whatever
+  the 2.1 s turns out to be.
+- PC: every test passes except `update` (fails on main too). Not run on the console.
 
 ## Build GR: GQ's rule by default; signed targets filtered signed (core `wg-glow` `734d3bbf47`, OGBox `044efb4`)
 
