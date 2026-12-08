@@ -10171,7 +10171,7 @@ public:
 				{ "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
 				{ "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
 					"tex_upscale_bc", "alpha_aa" } },
-				{ "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "ao", "ao_strength", "ao_radius",
+				{ "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "glow_rule", "ao", "ao_strength", "ao_radius",
 					"ao_near", "ao_far", "ao_fov" } } };
 		case SP_XBOX:
 			return { { "", { "language", "av_pack", "screen_format", "hdd_size" } }, { "Video modes", { "480p", "720p", "1080i", "pal60" } },
