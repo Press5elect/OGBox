@@ -23,7 +23,8 @@ and `ui-nexus`).
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/vigilant-dijkstra-wadihm` (pushed) | Main `16d03a4` + RTE settings (`237a938`), the saves fix (`fda55a3`), the open-work rows for issue 37 and the gamertag + this handover. GM and GN work (the owner); then build GO's Communicator (front end, settings, link stub) and `ps5.patch` from core `0da5553` |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | Main (1.0.8) + GP's quick menu fix (`0c98885`) + GQ's setting **Glow at Xbox resolution** (`586e778`) + this handover. `ps5.patch` is main's (core `0da5553`); GQ was built with `wg-glow` through `test-build.sh` |
+| `/home/user/hakux-native` | `wg-glow` (local, not pushed: another repository) on `0da5553` | `b1d79a904c`: `NC_HLE_GLOWRULE=1` keeps swizzled targets up to 256 x 256 at 1x; `target made:` / `target read:` logging above 1x (build GQ) |
 | `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
 | `/home/user/RTE` | `main` (pushed to github.com/Press5elect/RTE, the owner's word) | `5831772` (its `PROVENANCE.md`); OGBox pins `13fefc06f3`, fetched from GitHub by `fetch-rte.sh` (`RTE_MIRROR` for a local clone) |
 | `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
@@ -40,6 +41,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GQ (ZIP sha256 starts `GQSHA`, identity `GQID`) | GP + core `wg-glow` `b1d79a904c` (on `0da5553`, local) + Settings > Graphics > Lighting and Effects > **Glow at Xbox resolution** (`586e778`, off by default): ghosting round lights above 1x (section "Build GQ") | `55530038`, `5443000D` (or `54430003`) and `4D530051` at 2x, in a spot with a bright light: once with the setting off, once on (per game; restart the game after changing it). Does the ghosting go with it on, and does anything else look worse (reflections, shadows)? Send the boot log: its `target made:` and `target read:` lines name each glow pass's targets and scales |
 | GP (ZIP sha256 starts `478c050d19b34bfb`, identity `64e4354ad13aed4d`) | Main (1.0.8) + `0c98885`: the press that closes the quick menu no longer reaches the game (#40; section "Build GP") | `4D530064` and `4D530004`: open the quick menu, Resume with X in a cut scene (not skipped) and in play (no jump); close with CIRCLE in play (no melee); hold X through the close, let go, press again: a jump |
 | GO (ZIP sha256 starts `8439e8ff0f8a8552`, identity `793268b2b04f1b08`) | GN + core `0da5553`: the Xbox Live Communicator in each controller's slot A, hearing that player's DualSense microphone; its speaker mixed into the game's sound; Settings > Controller > Voice: **Xbox Communicator** (off by default) and **Microphone volume** (section "Build GO") | Settings > Controller > Xbox Communicator on, then a game with voice chat (a game's own voice options, or Xbox Live through Insignia with another player): does the game see a headset (a voice or Communicator option that was greyed out comes alive), does it hear you (a voice test, a meter, the other player), and do you hear voices through the TV? The log's `microphone: player 1 ... open` line (or `refused` and the code), the `ohci: a Communicator in slot A` line, `communicator 1: N Hz` (the rate the game set) and every 10 s `communicator 1 in 10 s: ... heard, ... given ..., ... from it`. With it off: everything as GN |
 | GN (ZIP sha256 starts `9b4cf21e05c51755`, identity `efabfcac68da3dd6`) | GM (`ps5.patch` from core `f6aba00`) + five libraries moved to their newest master (the owner's word: nightly sources, a test build before 1.0.8): libslirp `8fd8cf0` (was `26be815`, 176 commits: Insignia's NAT), libnfs `03882db` (was `7613236`, 85: NFS shares), dsp56300 `425e1cd` (was `b36db2c`, 14: mostly Rust and CI bumps; OGBox's two patches apply), libchdr `72db197` (was `47d7941`, 7: CHD discs), rapidjson `297637b` (was `24b5e7a`, 1: a write overflow fix) | Before 1.0.8: a game from a CHD; a game with sound (the DSP, e.g. menu music); Insignia (the dashboard signs in, a game online); a game from an NFS share if one is set up; the updater's check (RapidJSON). Anything different from GM |
@@ -88,6 +90,29 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GQ: ghosting round lights above 1x (core `wg-glow` `b1d79a904c`, OGBox `586e778`)
+
+The owner sees it in `55530038`, Ninja Gaiden (`54430003`/`5443000D`) and `4D530051` (also xemu
+issue 1926, open, no cause found there): above 1x the glow round lights is shifted, a ghost; 1x
+looks right. A glow chain shrinks the frame in steps and blurs each with taps at texel corners and
+half-texel offsets, which blend texels only at 1x; scaled, each tap reads inside one texel. The core
+keeps such targets at 1x (`vk/surf.c` `surf_scale`): swizzled up to 128 x 128, linear up to 360 x 288
+(not for `4B4E0034`). `4D530051`'s bloom target is 256 x 256 (`pb/pbdraw.c` `object_view`'s note),
+so it is scaled. Not known for the other two.
+
+- Candidate rule: `NC_HLE_GLOWRULE=1` (the setting) keeps swizzled targets up to 256 x 256 at 1x
+  too, with their paired depth buffers (same size). Logged once: `swizzled targets up to 256 x 256
+  at 1x`. Risk: a 256 x 256 reflection or render-to-texture target then drawn at 1x (softer).
+- Logging above 1x, both ways: `target made: surface N WxH linear|swizzled fmt ... scale S` (the first
+  96) and `target read: surface A ... into surface B ...: shrinks|grows` (the first 64 distinct
+  pairs, `vk/draw.c` `rt_read_note`). The chain is the run of `shrinks` lines; the scaled ones in it
+  are the suspects.
+- If the rule fixes all three and nothing else looks worse: make it the default (and drop the
+  setting). If not: the logs show which pass is scaled, and the fix follows from that.
+- PC: every PC test passes except `update`, which fails without this change too (it did before).
+  No PC test renders `surf_scale`. Not run on the console.
+- `wg-glow` is local to hakux-native (pushing it needs the owner's word: another repository).
 
 ## Build GP: the quick menu's closing press kept from the game (#40; OGBox `0c98885`, 1.0.8's core)
 
