@@ -61,6 +61,11 @@ int pshx_core_state(void);
  * relaunches the title with the same disc and the option "relaunch" (hakuX boots the XBE its
  * launch data names). */
 bool pshx_core_relaunch_wanted(void);
+/* 1.0.9: Settings > Advanced > "Switch programs without restarting" (NC_XBE_INPLACE=1): the game's
+ * next XBE booting in this process now (the state stays RUNNING, the last frame on screen), and the
+ * switches done so far this run. */
+bool pshx_core_switching(void);
+unsigned pshx_core_switches(void);
 /* Why the run failed or stopped, for the screen ("" when there is nothing to say). */
 const char *pshx_core_message(void);
 /* The core's name and its revision, for the boot log and an about page. */

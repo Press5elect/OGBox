@@ -10193,7 +10193,7 @@ public:
 				{ "Sound", { "audio_mixing", "audio_hrtf" } } };
 		case SP_ADVANCED: {
 			std::vector<std::pair<std::string, std::vector<std::string>>> g = {
-				{ "", { "gpu_cores", "exact_depth", "log_mode", "fast_writes", "audio_resampler", "console_ram", "high_res" } },
+				{ "", { "gpu_cores", "exact_depth", "log_mode", "fast_writes", "audio_resampler", "console_ram", "high_res", "xbe_switch" } },
 			};
 			std::vector<std::string> other;
 			for (const ogbox::Option &o : ogbox::options()) {
