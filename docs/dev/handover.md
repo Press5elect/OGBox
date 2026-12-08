@@ -23,7 +23,8 @@ and `ui-nexus`).
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | Main (`10c30b3`: 1.0.8 + GR, PR #41 + GP, PR #42) merged in + GS (`1b7d2f5`) + GT (`8bd28cd`, keep path taken out again in `aa51b63`; Mesa patch 0026 timing lines only) + this handover. `ps5.patch` is main's (core `wg-glow` `734d3bbf47`) |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | Main (`10c30b3`: 1.0.8 + GR, PR #41 + GP, PR #42) merged in + GS (`1b7d2f5`) + GT (`8bd28cd`, keep path taken out again in `aa51b63`; Mesa patch 0026 timing lines only) + GU (`b428a57`: Settings > Advanced > Switch programs without restarting) + this handover. **`ps5.patch` is GU's** (core `wg-inplace` `5067261a20`): main's is `wg-glow` `734d3bbf47`; take GU's out of a main merge unless GU is confirmed |
+| `/home/user/hakux-native` | `wg-inplace` (local, not pushed: out of this session's GitHub scope; its whole diff is in the work branch's `ps5.patch`) on `wg-glow` `734d3bbf47` | `5067261a20` (build GU): `nc_core_reboot`, the guest's XBE switch in process behind `NC_XBE_INPLACE=1`; xboxrun loops on it |
 | `/home/user/hakux-native` | `wg-glow` (local, not pushed: this session's GitHub access is OGBox's; main's `ps5.patch` is made from it) on `0da5553` | `734d3bbf47` (build GR): signed target channels filtered in signed space, the glow rule on by default. Below it `b1d79a904c` (build GQ): `NC_HLE_GLOWRULE`, `target made:` / `target read:` logging above 1x |
 | `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
 | `/home/user/RTE` | `main` (pushed to github.com/Press5elect/RTE, the owner's word) | `5831772` (its `PROVENANCE.md`); OGBox pins `13fefc06f3`, fetched from GitHub by `fetch-rte.sh` (`RTE_MIRROR` for a local clone) |
@@ -41,6 +42,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GU (ZIP sha256 starts `90f49cb3326d4006`, identity `9d86fa630db6bebe`) | GT's front end + core `wg-inplace` `5067261a20`: the guest's XBE switch in process, behind Settings > Advanced > **Switch programs without restarting** (off by default; OGBox `b428a57`; section "Build GU") | With the setting on, at 120 Hz: `55530041` past its XBE switches (start a level, back to its menu). Does the picture hold (no black, no 120 Hz request) and the next XBE run normally: sound, controller, saves? Then a game from the list and back to the list. Send the log: `XBE switch in process: ... in N ms` per switch, or why it relaunched |
 | GT (ZIP sha256 starts `bfb1bb3705eab68b`, identity `b8ad63dcfa5100c3`) | GS + Mesa patch `0026`: when OGBox starts itself again at 120 Hz the output's rate is measured first and 119.88 Hz kept, not configured again; the video-out open timed (OGBox `8bd28cd`; section "Build GT") | The owner's idea. At 120 Hz: `55530041` past an XBE switch, a game from the list, back to the list. Shorter black than GS? Send the log: `wsi/videoout: a start again: ... 119.88 Hz kept` (or `configured as at a first start`: the console dropped 120 Hz between runs, and the idea saves nothing) and the `... ms` lines |
 |  | **Answered: no benefit, taken out** (log `9927351c`, identity `b8ad63dcfa5100c3`, `55530041`: first start, its XBE switches, back to the list): at every start again the output was found at 59.94 Hz (16.66-16.68 ms; the console drops 120 Hz when the process ends), so the keep path never acted; it cost 114 ms. `wsi/videoout: 119.88 Hz configured in` 1931 ms (first start), 2164-2242 ms (XBE switches), 2914 ms (back to the list); `opened in` 3-18 ms; settle one round, ~55 ms. So at 120 Hz each start pays ~2.2-2.9 s of mode change. Taken out (`aa51b63`); `0026` is now `0026-wsi-videoout-open-timed` (timing lines only, Mesa `5eb0ec85cbb`). Not a way out: 60 Hz output also limits frame generation (up to 120 fps at 120 Hz; the owner plays `55530041` at 120 fps), so 120 Hz stays; the ~2.2 s is the console's mode change at each process start |
 | GS (ZIP sha256 starts `7d7e4a2f6b04e134`, identity `e83e58a7b2fa40f6`) | Main (GR merged) + GP + start-up step lines and no takeover listing on a relaunch (OGBox `1b7d2f5`; section "Build GS") | `55530041` past its first XBE switch (and any game that starts another XBE): is the black between XBEs shorter than in GR? Send the log: its `start-up:` lines time each step to the frozen frame |
@@ -97,6 +99,39 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GU: the guest's XBE switch in process (core `wg-inplace` `5067261a20`, OGBox `b428a57`)
+
+The owner (2026-12-08): a game at 120 Hz (`55530041` with its 120 fps mod) should never ask for
+120 Hz again while OGBox runs; the relaunch at an XBE switch drops the mode (GT: the console resets
+it per process, 1.9-2.9 s to ask again). Built as planned in `xbe-switch-in-process.md`:
+
+- Core `nc_core_reboot` (`native/core/core.c`), after `nc_core_run` returns with `kernel.relaunch`
+  and `NC_XBE_INPLACE=1` (native CPU only, not after a state load or for the dashboard): the HLE
+  GPU's decoder stopped, `HLE_OP_TITLE_RESET` (the GPU idle, every texture and surface destroyed),
+  the decoder, kelvin, barrier and dirty tables cleared in place, the display's unshown frames
+  dropped (the shown one stays: the picture holds); devices paused and quiesced (5 s), then NV2A,
+  APU (output kept open), ACI, OHCI (hubs and pads reset, still attached), NIC reset; interrupt
+  lines, code patches, every kernel file's run state (`nc_kernel_reset_run`: io drains its writes
+  and readers first); the VM's maps taken back and RAM zeroed, the host's entries in physical page
+  0 kept throughout (`nc_vmhost_low_reset`); then `nc_core_boot` again with the devices, the disc
+  and the memory kept (`g_again`), the relaunch file's XBE and launch page as a relaunch would.
+  Returns 0 (any step before the boot can't: the process relaunches as before), 1, or -1 (the
+  boot failed: the error screen).
+- OGBox: the vCPU thread loops on it (`hakux_core.c`, state stays RUNNING, `pshx_core_switching`,
+  `pshx_core_switches`); the setting adds `NC_XBE_INPLACE=1` to the core's words. With the
+  setting off nothing changes: every new path is first-call guarded or only reached from
+  `nc_core_reboot`.
+- Linux (`xboxrun`, scratchpad `nbuild`, ISO from `tools/mkswitchiso.py`: two XBEs launching each
+  other through the launch data page): 49 switches in one process, 24-40 ms each (median 29),
+  the page's counter carried; with the host entries at 0x80000000 (`NC_TEST_WINDOW_LOW=2`) they
+  are there and callable after all of them; RSS levels at ~220 MB (the zeroing touches guest RAM's
+  pages, bounded). `NC_TEST_WINDOW_LOW=1`'s old self-test fails on the base too (it doesn't skip
+  the entries' call counter). No HLE drawing tested (no title on Linux).
+- PC: every test passes except `update` (fails on main too). Not run on the console.
+- Risks to watch in the log: a device thread not quiescing (`didn't stop; relaunching`), a texture
+  or target of the last XBE drawn in the next (should be none: ids start over after the reset),
+  the pipeline cache's title path (same title ID: fine).
 
 ## Build GS: the black between a game's XBEs (OGBox `1b7d2f5`)
 
@@ -523,8 +558,8 @@ gate waits line will say).
 
 - **The guest's XBE switch in process** (the owner asked for it, 2026-12-08: the relaunch drops
   120 Hz and costs 1.9-2.9 s of black, GT). Surveyed; the plan and the map of what the core keeps
-  for one run: `docs/dev/xbe-switch-in-process.md`. Waiting on the owner's go to build it (core
-  reset in place behind a front-end setting, off by default; the relaunch stays the fallback).
+  for one run: `docs/dev/xbe-switch-in-process.md`. **Built: test build GU** (section "Build GU"),
+  waiting on the owner's log.
 - **#34's new comment: `4D530064 v3` doesn't go on after mission 5's end** (the reporter, 1.0.7
   `67fef0e`, identity `435f2810132f0d0d`, 4x, no mods or patches; log `7ed77b21`, 57,042 lines, one
   run of 3,690 s started from a state). Read with scripts, not replied to (the owner's word):
