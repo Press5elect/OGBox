@@ -11645,7 +11645,7 @@ public:
 
 	// ---- the game page ----------------------------------------------------------------------------
 
-	enum GameAct { GA_PLAY, GA_FRESH, GA_STATES, GA_SETTINGS, GA_MODS, GA_LIVE, GA_SAVES };
+	enum GameAct { GA_PLAY, GA_FRESH, GA_STATES, GA_SETTINGS, GA_MODS, GA_LIVE, GA_SAVES, GA_LANG };
 
 	/* 0.0.6: whether the game has saves on the Xbox hard disk (E:\UDATA\<title ID>), looked at once a page */
 	bool gameHasSaves()
@@ -11726,11 +11726,85 @@ public:
 				a.push_back(GA_STATES);   // 0.0.6: Load State always (it says when there is none)
 			}
 			a.push_back(GA_SETTINGS);
+			a.push_back(GA_LANG);   // the game's language, from those its disc has
 			a.push_back(GA_MODS);
 			a.push_back(GA_LIVE);   // 1.0.4: Xbox Live through Insignia, on or off here
 			a.push_back(GA_SAVES);
 		}
 		return a;
+	}
+
+	/* The game page's Language: "language"'s values (en .. pt) this game's disc has, by the Redump
+	 * database's list ("En,Fr,De"; languages the Xbox has no setting for left out); every one where
+	 * the database lists none. */
+	std::vector<std::string> gameLanguages() const
+	{
+		static const char *const kCodes[] = { "en", "ja", "de", "fr", "es", "it", "ko", "zh", "pt" };
+		std::vector<std::string> out;
+		const ogbox::DiscRecord *rec = gp.info.ok ? ogbox::GameDb::get().byTitle(gp.info.title_id, baseName(gp.path), gp.info.regions)
+			: nullptr;
+		if (rec) {
+			size_t a = 0;
+			while (a <= rec->languages.size()) {
+				const size_t b = std::min(rec->languages.find(',', a), rec->languages.size());
+				std::string c = rec->languages.substr(a, b - a);
+				for (char &ch : c) {
+					ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+				}
+				for (const char *k : kCodes) {
+					if (c == k && std::find(out.begin(), out.end(), c) == out.end()) {
+						out.push_back(c);
+					}
+				}
+				a = b + 1;
+			}
+		}
+		if (out.empty()) {
+			out.assign(std::begin(kCodes), std::end(kCodes));
+		}
+		return out;
+	}
+
+	/* A "language" value's name ("auto": the PS5's language it stands for). */
+	static std::string languageName(const std::string &code)
+	{
+		static const char *const kCodes[] = { "en", "ja", "de", "fr", "es", "it", "ko", "zh", "pt" };
+		static const char *const kNames[] = { "English", "Japanese", "Deutsch", "Fran\xC3\xA7" "ais", "Espa\xC3\xB1ol",
+			"Italiano", "Korean", "Chinese", "Portugu\xC3\xAAs" };
+		if (code == "auto") {
+			return std::string("Auto (") + kNames[ogbox::Settings::systemLanguage() - 1] + ")";
+		}
+		for (int i = 0; i < 9; i++) {
+			if (code == kCodes[i]) {
+				return kNames[i];
+			}
+		}
+		return code;
+	}
+
+	/* X on Language: the next of Auto and the disc's languages, kept as the game's own setting. */
+	void stepGameLanguage()
+	{
+		if (!gp.info.ok || !gp.info.key[0]) {
+			return;
+		}
+		const std::string key = gp.info.key;
+		ogbox::Settings s;
+		s.load(key);
+		std::vector<std::string> cycle = { "auto" };
+		for (const std::string &c : gameLanguages()) {
+			cycle.push_back(c);
+		}
+		const std::string cur = s.value("language");
+		auto at = std::find(cycle.begin(), cycle.end(), cur);
+		const std::string next = at == cycle.end() || at + 1 == cycle.end() ? cycle.front() : *(at + 1);
+		s.setOverride("language", next == s.global("language") ? std::string() : next);
+		s.flush();
+		if (prefs.game() == key) {
+			prefs.load(key);
+		}
+		refreshDetailCounts();
+		pshakux_log("library: %s: language %s from its page", key.c_str(), next.c_str());
 	}
 
 	void gamePageInsignia()
@@ -11853,6 +11927,9 @@ public:
 			break;
 		case GA_LIVE:
 			toggleInsignia();
+			break;
+		case GA_LANG:
+			stepGameLanguage();
 			break;
 		case GA_SAVES:
 			gp.open = false;
@@ -11992,6 +12069,17 @@ public:
 				v.actions.push_back({ gp.insignia ? "Xbox Live: On" : "Xbox Live: Off", gp.insignia ? "Insignia on: no patches, mods or cheats. X turns it off"
 					: "Insignia off. X turns it on: the game plays online, with no patches, mods or cheats", ui::Icon::Network });
 				break;
+			case GA_LANG: {
+				ogbox::Settings s;
+				s.load(gp.info.key);
+				std::string list;
+				for (const std::string &c : gameLanguages()) {
+					list += (list.empty() ? "" : ", ") + languageName(c);
+				}
+				v.actions.push_back({ "Language: " + languageName(s.value("language")), "X for the next: Auto, " + list,
+					ui::Icon::Info });
+				break;
+			}
 			case GA_SAVES:
 				/* 0.0.6: Import Saves while it has none on the Xbox hard disk */
 				v.actions.push_back({ gameHasSaves() ? "Saves" : "Import Saves", "", ui::Icon::Save });
