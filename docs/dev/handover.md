@@ -521,6 +521,10 @@ gate waits line will say).
 
 ## Open tasks
 
+- **The guest's XBE switch in process** (the owner asked for it, 2026-12-08: the relaunch drops
+  120 Hz and costs 1.9-2.9 s of black, GT). Surveyed; the plan and the map of what the core keeps
+  for one run: `docs/dev/xbe-switch-in-process.md`. Waiting on the owner's go to build it (core
+  reset in place behind a front-end setting, off by default; the relaunch stays the fallback).
 - **#34's new comment: `4D530064 v3` doesn't go on after mission 5's end** (the reporter, 1.0.7
   `67fef0e`, identity `435f2810132f0d0d`, 4x, no mods or patches; log `7ed77b21`, 57,042 lines, one
   run of 3,690 s started from a state). Read with scripts, not replied to (the owner's word):
