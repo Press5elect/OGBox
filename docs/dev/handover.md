@@ -559,8 +559,8 @@ gate waits line will say).
 
 ## Open tasks
 
-- **#44: games start in English whatever the language chosen** (AlexHL94, 1.0.9 era; two multi-
-  language USA/Europe discs, a series of `5553...`-era Ubisoft titles; not replied to, the owner's
+- **#44: games start in English whatever the language chosen** (AlexHL94; two multi-language
+  USA/Europe discs of one series; not replied to, the owner's
   word). No log. Two causes found in the code, either enough:
   1. Settings > Console > Language **Auto is English** (`ogbox_settings.cpp` coreArgs: `lang=1`
      unless a language is chosen); it does not follow the PS5's system language. If the reporter
