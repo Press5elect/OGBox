@@ -79,6 +79,7 @@
 #include <random>
 #include <atomic>
 #include <cerrno>
+#include <fcntl.h>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -509,6 +510,97 @@ bool dashboardPresent(const std::string &hdd)
 		closedir(d);
 	}
 	return found;
+}
+
+/* The open dashboard OGBox carries (Ryzee119's xemu-dashboard, MIT, built from source by
+ * ps5/tools/build-dashboard.sh), in the title folder. */
+std::string bundledDashboard()
+{
+	return std::string(pshakux_title_dir()) + "/dashboard/xboxdash.xbe";
+}
+
+/* Put the open dashboard on the hard disk's C: drive when it has none: never over one that is
+ * there (the player's own, which has the Xbox Live pages the open one lacks), and only where the
+ * hard disk's folder is (a data folder on an unplugged drive is left alone). Written to a
+ * temporary name first, so a failed copy leaves no half a file under the dashboard's name. */
+void installDashboard(const std::string &hdd)
+{
+	const std::string from = bundledDashboard();
+	struct stat st {};
+	if (dashboardPresent(hdd) || stat(from.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
+		return;
+	}
+	struct stat hs {};
+	if (stat(hdd.c_str(), &hs) != 0 || !S_ISDIR(hs.st_mode)) {
+		return;
+	}
+	const std::string dir = hdd + "/Partition2";
+	if (mkdir(dir.c_str(), 0777) != 0 && errno != EEXIST) {
+		pshakux_log("dashboard: %s can't be made: %s", dir.c_str(), std::strerror(errno));
+		return;
+	}
+	const std::string to = dir + "/xboxdash.xbe", tmp = to + ".ogbox-tmp";
+	const int in = open(from.c_str(), O_RDONLY);
+	const int out = in >= 0 ? open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666) : -1;
+	bool ok = in >= 0 && out >= 0;
+	static char buf[1 << 16];
+	off_t total = 0;
+	for (ssize_t n; ok && (n = read(in, buf, sizeof(buf))) != 0;) {
+		ok = n > 0 && write(out, buf, static_cast<size_t>(n)) == n;
+		total += n > 0 ? n : 0;
+	}
+	ok = ok && total == st.st_size;
+	if (out >= 0) {
+		ok = close(out) == 0 && ok;
+	}
+	if (in >= 0) {
+		close(in);
+	}
+	if (ok && rename(tmp.c_str(), to.c_str()) == 0) {
+		pshakux_log("dashboard: the open dashboard put on C: (%s, %lld bytes)", to.c_str(), static_cast<long long>(total));
+	} else {
+		pshakux_log("dashboard: the open dashboard not put on C: %s", std::strerror(errno));
+		unlink(tmp.c_str());
+	}
+}
+
+/* The dashboard on C: is the open one OGBox put there (the same bytes), not the player's own. */
+bool dashboardIsOpen(const std::string &hdd)
+{
+	const std::string a = bundledDashboard(), b = hdd + "/Partition2/xboxdash.xbe";
+	struct stat sa {}, sb {};
+	if (stat(a.c_str(), &sa) != 0 || stat(b.c_str(), &sb) != 0 || sa.st_size != sb.st_size) {
+		return false;
+	}
+	/* (the rows that ask are made every frame: compared again only when C:'s file changes) */
+	static std::string s_path;
+	static off_t s_size = -1;
+	static time_t s_mtime;
+	static bool s_same;
+	if (s_path == b && s_size == sb.st_size && s_mtime == sb.st_mtime) {
+		return s_same;
+	}
+	FILE *fa = std::fopen(a.c_str(), "rb"), *fb = std::fopen(b.c_str(), "rb");
+	bool same = fa && fb;
+	static char ba[1 << 16], bb[1 << 16];
+	while (same) {
+		const size_t na = std::fread(ba, 1, sizeof(ba), fa), nb = std::fread(bb, 1, sizeof(bb), fb);
+		same = na == nb && std::memcmp(ba, bb, na) == 0;
+		if (na == 0) {
+			break;
+		}
+	}
+	if (fa) {
+		std::fclose(fa);
+	}
+	if (fb) {
+		std::fclose(fb);
+	}
+	s_path = b;
+	s_size = sb.st_size;
+	s_mtime = sb.st_mtime;
+	s_same = same;
+	return same;
 }
 
 /* OGBox 0.1.43: the letter a list entry files under, for L2 / R2 ('#' digits and the rest). */
@@ -1794,7 +1886,13 @@ public:
 			/* 0.0.3: a tab's home: its places and what OGBox has as cards, the games played last
 			 * from its places along the covers' row */
 			if (tab == TabInternal) {
-				if (dashboardPresent(boot.hdd.empty() ? ogbox::storagePath("hdd") : boot.hdd)) {
+				const std::string libHdd = boot.hdd.empty() ? ogbox::storagePath("hdd") : boot.hdd;
+				static std::string s_dashChecked;   // once a hard disk a run
+				if (s_dashChecked != libHdd) {
+					s_dashChecked = libHdd;
+					installDashboard(libHdd);
+				}
+				if (dashboardPresent(libHdd)) {
 					entries.push_back({ LibraryEntry::Dashboard, "Xbox dashboard", "none", 0, std::string() });
 				}
 				entries.push_back({ LibraryEntry::Hdd, "Xbox hard disk", std::string(), 0, std::string() });
@@ -10645,8 +10743,12 @@ public:
 					"register the Xbox and wait for the message that it was registered.\n\n"
 					"4. Test the connection: exit the Setup Assistant, turn Xbox dashboard on Insignia on, open the Xbox "
 					"dashboard (Open the Xbox dashboard, here) and run the Connection Test in its Xbox Network Settings." +
-					std::string(dash ? "" : " OGBox doesn't include the dashboard: copy xboxdash.xbe and its folders from your "
-						"own Xbox's C: drive (dashboard 5960) to " + hdd + "/Partition2.") + "\n\n"
+					std::string(!dash ? " No dashboard is on the hard disk: copy xboxdash.xbe and its folders from your "
+						"own Xbox's C: drive (dashboard 5960) to " + hdd + "/Partition2."
+						: dashboardIsOpen(hdd) ? " The dashboard OGBox puts on the hard disk is an open one, with no Xbox Live or "
+						"network pages: for this step and the next, copy xboxdash.xbe and its folders from your own Xbox's C: "
+						"drive (dashboard 5960) over it, to " + hdd + "/Partition2. OGBox never replaces a dashboard that is there."
+						: "") + "\n\n"
 					"5. Your subscription: give your email address in step 6 of insignia.live/connect to get your "
 					"subscription address, then make or recover your account in the dashboard's Xbox Live pages.\n\n"
 					"6. Play: on a game's page press Xbox Live to turn it on, start the game and sign in from its Xbox Live "
@@ -10654,9 +10756,13 @@ public:
 					{ "OK" }, [](int) {});
 			}, rows, acts, ui::Icon::Info);
 		if (dash && library) {
-			actionRow("dash_open", "Open the Xbox dashboard", "start", "Your Xbox dashboard from the hard disk's C: drive, with "
+			actionRow("dash_open", "Open the Xbox dashboard", "start", dashboardIsOpen(hdd)
+				? std::string("The open dashboard OGBox put on the hard disk's C: drive (xemu-dashboard), with no disc: the "
+					"console's information and its settings (language, video modes, region). It has no Xbox Live pages: "
+					"copy your own Xbox's dashboard (5960) over it for those.")
+				: std::string("Your Xbox dashboard from the hard disk's C: drive, with "
 				"no disc: its Xbox Network Settings test the connection, its Xbox Live pages make or recover an account (with "
-				"Xbox dashboard on Insignia on).",
+				"Xbox dashboard on Insignia on)."),
 				[this]() {
 					if (!startPath.empty()) {
 						return;
@@ -10666,7 +10772,8 @@ public:
 					startGame("none", std::string(), 2);   // 1.0.4: with a game's checks
 				}, rows, acts, ui::Icon::Dash);
 		} else if (!dash) {
-			actionRow("dash_open", "Open the Xbox dashboard", "not on the hard disk", "OGBox doesn't include the Xbox dashboard. "
+			actionRow("dash_open", "Open the Xbox dashboard", "not on the hard disk", "No dashboard is on the hard disk "
+				"(OGBox puts its open one there when the game list opens). "
 				"Copy xboxdash.xbe and its folders from your own Xbox's C: drive (dashboard 5960) to " + hdd + "/Partition2; "
 				"this entry starts it then.", nullptr, rows, acts, ui::Icon::Dash);
 		}
@@ -10742,7 +10849,8 @@ public:
 		case SP_LIST:
 			if (!haveDash) {
 				groupRow("The Xbox dashboard", rows, acts);
-				actionRow("dash", "Not on the hard disk", "hidden", "OGBox doesn't include the Xbox dashboard. To use yours, put "
+				actionRow("dash", "Not on the hard disk", "hidden", "No dashboard is on the hard disk (OGBox puts its open one "
+					"there when the game list opens). To use yours, put "
 					"xboxdash.xbe (with its files) on the hard disk's C: drive, " + hdd + "/Partition2; its card shows then.",
 					nullptr, rows, acts, ui::Icon::Dash);
 			}

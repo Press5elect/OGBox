@@ -54,6 +54,10 @@ FORBIDDEN_NAMES = {"boot.txt", "props.txt", "network.cfg", "test-run.txt", ".env
 FORBIDDEN_FOLDERS = {"hdd", "cache", "saves", "states", "logs", "snaps", "games", "hle", "partition0", "partition1",
                      "partition2", "partition3", "partition4", "partition5"}
 ALLOWED_BIN = {"eboot.bin"}
+# The one XBE a package may have: the open dashboard built from source (ps5/tools/build-dashboard.sh;
+# the owner's word, 2026-12-08), and only where the notices' xemu-dashboard part covers it with its
+# sha256. Any other XBE is refused as a game's.
+ALLOWED_XBE = {"dashboard/xboxdash.xbe": "xemu-dashboard"}
 EXECUTABLE_SUFFIXES = {".bin", ".prx", ".elf", ".sprx", ".self", ".so", ".xbe"}
 
 
@@ -122,7 +126,18 @@ def pins() -> dict:
         # RTE: compiled in when the build found it (ps5/cmake/hakux.cmake writes rte-built.txt);
         # None: not in this build, its part left out of the notices
         "@rte": git_revision(Path(read(build / "rte-built.txt", ""))) if read(build / "rte-built.txt", "") else None,
+        # The open dashboard (ps5/tools/build-dashboard.sh): its sources' revisions when the build made
+        # it; None: not in this build, its parts left out of the notices
+        **dashboard_pins(),
     }
+
+
+def dashboard_pins() -> dict:
+    vendor = ROOT / "vendor/dashboard"
+    built = (ROOT / "build/dashboard/default.xbe").is_file()
+    names = {"@dashboard": "xemu-dashboard", "@nxdk": "nxdk", "@mbedtls": "mbedtls", "@llhttp": "llhttp"}
+    return {pin: git_revision(vendor / name) if built and (vendor / name / ".git").exists() else None
+            for pin, name in names.items()}
 
 
 def certifi_version() -> str:
@@ -198,6 +213,17 @@ def stage(app: Path) -> int:
     return 0
 
 
+def dashboard_covered(app: Path, relative: str) -> bool:
+    """An allowed XBE (ALLOWED_XBE) is the one its part's notice names, by sha256."""
+    manifest = app / "licenses/components.json"
+    if not manifest.is_file():
+        return False
+    for component in json.loads(manifest.read_text())["components"]:
+        if component["id"] == ALLOWED_XBE[relative]:
+            return any(a["path"] == relative and a.get("sha256") == sha256(app / relative) for a in component["artifacts"])
+    return False
+
+
 def check(app: Path) -> int:
     problems = []
     for path in sorted(app.rglob("*")):
@@ -209,8 +235,9 @@ def check(app: Path) -> int:
             continue
         name, suffix = parts[-1], path.suffix.lower()
         shipped_text = parts[0] == "licenses" and suffix in {".ini", ".cfg"}
+        open_dashboard = relative.as_posix() in ALLOWED_XBE and dashboard_covered(app, relative.as_posix())
         if name in FORBIDDEN_NAMES or (suffix == ".bin" and name not in ALLOWED_BIN) or \
-                (suffix in FORBIDDEN_SUFFIXES and not shipped_text):
+                (suffix in FORBIDDEN_SUFFIXES and not shipped_text and not open_dashboard):
             problems.append(f"must never be in a package: {relative}")
 
     for required in ("LEGAL.txt", "NOTICE.txt", "README.md", "licenses/README.txt", "licenses/components.json",
