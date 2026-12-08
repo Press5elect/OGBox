@@ -23,7 +23,7 @@ and `ui-nexus`).
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | Main (`ce7d1df`: 1.0.8 + GR, PR #41) merged in + GP's quick menu fix (`0c98885`, confirmed: the owner; not merged yet) + GS (`1b7d2f5`) + this handover. `ps5.patch` is main's (core `wg-glow` `734d3bbf47`) |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | Main (`ce7d1df`: 1.0.8 + GR, PR #41) merged in + GP's quick menu fix (`0c98885`, confirmed: the owner; not merged yet) + GS (`1b7d2f5`) + GT (`8bd28cd`: Mesa patch 0026) + this handover. `ps5.patch` is main's (core `wg-glow` `734d3bbf47`) |
 | `/home/user/hakux-native` | `wg-glow` (local, not pushed: this session's GitHub access is OGBox's; main's `ps5.patch` is made from it) on `0da5553` | `734d3bbf47` (build GR): signed target channels filtered in signed space, the glow rule on by default. Below it `b1d79a904c` (build GQ): `NC_HLE_GLOWRULE`, `target made:` / `target read:` logging above 1x |
 | `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
 | `/home/user/RTE` | `main` (pushed to github.com/Press5elect/RTE, the owner's word) | `5831772` (its `PROVENANCE.md`); OGBox pins `13fefc06f3`, fetched from GitHub by `fetch-rte.sh` (`RTE_MIRROR` for a local clone) |
@@ -41,6 +41,7 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GT (ZIP sha256 starts `bfb1bb3705eab68b`, identity `b8ad63dcfa5100c3`) | GS + Mesa patch `0026`: when OGBox starts itself again at 120 Hz the output's rate is measured first and 119.88 Hz kept, not configured again; the video-out open timed (OGBox `8bd28cd`; section "Build GT") | The owner's idea. At 120 Hz: `55530041` past an XBE switch, a game from the list, back to the list. Shorter black than GS? Send the log: `wsi/videoout: a start again: ... 119.88 Hz kept` (or `configured as at a first start`: the console dropped 120 Hz between runs, and the idea saves nothing) and the `... ms` lines |
 | GS (ZIP sha256 starts `7d7e4a2f6b04e134`, identity `e83e58a7b2fa40f6`) | Main (GR merged) + GP + start-up step lines and no takeover listing on a relaunch (OGBox `1b7d2f5`; section "Build GS") | `55530041` past its first XBE switch (and any game that starts another XBE): is the black between XBEs shorter than in GR? Send the log: its `start-up:` lines time each step to the frozen frame |
 | GR (ZIP sha256 starts `f2bf882092f6a2da`, identity `9a4d5992e2325822`) | GQ's rule on by default (the setting stays, on) + a target's signed channels filtered in signed space (core `wg-glow` `734d3bbf47`, OGBox `044efb4`; section "Build GR") | 1. `4D5300D1` at 1x and at 6x: is the glow right now (no blotches)? The log's `signed targets filtered in signed space: on`. 2. `55530038`, `5443000D`, `4D530051` at 2x and up with no setting touched: the ghosting as small as GQ's with the setting on, nothing worse. 3. Any game with water or lighting effects: anything different from GQ |
 |  | **Answered: works** (log `0a0774a3`, identity `9a4d5992e2325822`, 17 runs: `4D5300D1` at 4x and 6x, `4B4E0004`, `55530041`; no crash, Vulkan error or failed pipeline): **the owner: Fable looks right now, ghosting reduced**. **Merged to main** (the owner's word): PR #41, `ce7d1df` (branch `claude/quirky-clarke-cb739s-gr` from main: the two settings commits and `ps5.patch` from `wg-glow` `734d3bbf47`; GP left out, unconfirmed). Pushing `wg-glow` to hakux-native was refused by this session (its GitHub access is OGBox's): the core changes are in main's `ps5.patch` |
@@ -112,6 +113,25 @@ need the core torn down in process (the guest's window over libc.prx's range): n
 - `prepare()` logs `start-up:` after each step (device shared, swap chain and frame buffers,
   presenter passes, first picture ready): the next build moves the frozen frame before whatever
   the 2.1 s turns out to be.
+- PC: every test passes except `update` (fails on main too). Not run on the console.
+- **Answered** (the owner's log, scratchpad `gs1/`): after a relaunch the takeover ends at 0.46 s
+  (was 2.9), the display is set up at 3.74 s, the frozen frame at 3.86 s (was 5.9), the next XBE's
+  first at 5.1 s. Left: ~2.4 s between `start-up: the device shared with the core` (1.38 s) and
+  `wsi/videoout: 119.88 Hz selected`, inside RADV's video-out open (2.0 s at a first start, 3.1 s
+  back to the list); no `settled after` line, so its settle loop ran one round. Followed in GT.
+
+## Build GT: 119.88 Hz kept at a start again (OGBox `8bd28cd`, Mesa patch `0026`)
+
+The owner's idea: keep the output's mode across OGBox's own relaunches instead of setting it at
+each one. `ps5/src/ogbox_display.cpp` sets `PS5_VIDEOOUT_KEEP_MODE=1` when the run is a relaunch
+and 120 Hz is set. `0026` (PS5_Mesa `crux2-radv` `4277178d279`, archive `radv-crux2`): with it, the
+open measures the vblank period before `sceVideoOutConfigureOutput(HIGH_FRAME_RATE)`, and at
+<= 12.5 ms skips the configure. Unset (first start, 60 Hz) the code is as it was. New lines:
+`wsi/videoout: opened in N ms`, `a start again: the output found at a vblank every X ms ...`,
+`119.88 Hz configured in N ms`, `the rate measured in N round(s), N ms`.
+- Not proven: that the configure is the 2.4 s, and that the console keeps 120 Hz between
+  processes. The log settles both; if neither holds, `0026`'s keep path is taken out again (the
+  timing lines can stay).
 - PC: every test passes except `update` (fails on main too). Not run on the console.
 
 ## Build GR: GQ's rule by default; signed targets filtered signed (core `wg-glow` `734d3bbf47`, OGBox `044efb4`)
