@@ -115,15 +115,6 @@ if [[ -d $ps5/gamedata ]]; then
     mkdir -p "$app/gamedata"
     rsync -a "$ps5/gamedata/" "$app/gamedata/"
 fi
-# The open Xbox dashboard (xemu-dashboard, built from source with nxdk: ps5/tools/build-dashboard.sh)
-# as dashboard/xboxdash.xbe; the front end puts it on C: where there is no dashboard. A build whose
-# sources can't be had goes on without it (its parts then left out of the notices).
-rm -rf "$app/dashboard"
-dashboard_xbe=$(PS5_CLANG="${PS5_CLANG:-}" bash "$ps5/tools/build-dashboard.sh" || true)
-if [[ -n $dashboard_xbe && -f $dashboard_xbe ]]; then
-    mkdir -p "$app/dashboard"
-    cp "$dashboard_xbe" "$app/dashboard/xboxdash.xbe"
-fi
 # The notices beside eboot.bin, once everything else is in: LEGAL.txt, NOTICE.txt and licenses/,
 # each part with its revision and the files it is in.
 PSHAKUX_BUILD_DIR="$build" python3 "$ps5/tools/stage-notices.py" "$app"
