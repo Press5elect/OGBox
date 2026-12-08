@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.0.8.
+This record is current to OGBox 1.0.9.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's and `tiers11` for 1.0.8's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's and `tiers12` for 1.0.9's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -102,6 +102,15 @@ The following components contain OGBox's own PS5 implementation work, written by
     wrong (`native/dev/nv2a.c`);
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
+- **A game's switch between its programs without a restart** (1.0.9), in hakuX-native `tiers12`
+  and the patch: `nc_core_reboot` (`native/core/core.c`) boots the next XBE in the same process,
+  every run's state reset in place (the kernel's files, the devices, the interrupt lines, the
+  code patches, the VM's maps and RAM with the host's entries in page 0 kept, the HLE GPU's
+  decoder and images through `HLE_OP_TITLE_RESET`); OGBox's vCPU thread loops on it
+  (`ps5/src/core/hakux_core.c`), behind Settings > Advanced > Switch programs without restarting.
+- **Glow at Xbox resolution** (1.0.9), in hakuX-native `tiers12` and the patch: swizzled render
+  targets up to 256 x 256 kept at 1x, and a target's signed channels filtered in signed space
+  (`hw/xbox/hle/`).
 - **The Xbox Live Communicator** (1.0.8), in hakuX-native `tiers11` and the patch: the device
   (`native/dev/xblc.c`, written for OGBox from the description of the device in xemu's
   `hw/xbox/xblc.c`: its USB identity, interfaces, endpoints and vendor requests), the OHCI's

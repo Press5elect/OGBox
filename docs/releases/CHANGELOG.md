@@ -4,6 +4,22 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.0.9
+
+Added
+- Settings > Advanced > Switch programs without restarting: when a game starts another of its
+  programs (between its menus and a level, for example), the next one starts in place. The last
+  picture stays on screen, a 120 Hz screen mode is kept, and the next program shows its first
+  frame in under a second instead of about five. On by default.
+
+Changed
+- Glow at Xbox resolution is on by default: less ghosting round bright lights above 1x.
+- OGBox starts again faster after a game's switch between its programs with the setting off.
+
+Fixed
+- The press that closes the quick menu no longer reaches the game (#40).
+- `4D5300D1`: blotches in the glow, from its signed render targets.
+
 ## 1.0.8
 
 Added

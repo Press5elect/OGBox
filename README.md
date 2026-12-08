@@ -9,14 +9,14 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.0.8:**
-- Voice chat: the Xbox Live Communicator, hearing your DualSense's microphone (Settings > Controller).
-- Texture upscaling by RTE, with a choice of filter.
-- Fixes for `4D53004A` (saves: "not enough free blocks"), gamertags lost on loading a save state,
-  and `55530041 v2` (its name, saves and animated textures).
+**What's new in 1.0.9:**
+- Switch programs without restarting (on by default; Settings > Advanced): when a game starts
+  another of its programs, the picture holds and 120 Hz stays, with no black screen.
+- Glow at Xbox resolution on by default: less ghosting round bright lights.
+- The press that closes the quick menu no longer reaches the game.
 
-**Latest release: [v1.0.8](https://github.com/Press5elect/OGBox/releases/tag/v1.0.8).** Download
-`OGBox-v1.0.8.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.0.9](https://github.com/Press5elect/OGBox/releases/tag/v1.0.9).** Download
+`OGBox-v1.0.9.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -32,7 +32,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.0.8 is the seventeenth public release, after a long run of
+This is **experimental** software. 1.0.9 is the eighteenth public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 
