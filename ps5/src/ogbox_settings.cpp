@@ -416,6 +416,12 @@ std::vector<Option> makeOptions()
 	o.push_back({ "stream_zero", Section::Performance, "Fast buffer clearing",
 		"The graphics driver clears new memory with a faster method (it can shorten hitches when large render "
 		"targets are made). On: the default. Off: the usual way. Takes effect the next time OGBox starts.", kOnOff, "1", false });
+	/* 1.0.9 (test build GU): the game's XBE switch in process (hakuX-native's nc_core_reboot) */
+	o.push_back({ "xbe_switch", Section::Console, "Switch programs without restarting",
+		"When a game starts another of its programs (some do between the menus and a level), the next "
+		"one starts in place: the last picture stays on screen and a 120 Hz screen mode is kept. Off: OGBox starts "
+		"again with it and the screen goes black meanwhile, as before. Takes effect at the next start of a game.",
+		kOnOff, "1", true });   // 1.0.9: on by default (the owner's word, after GU)
 	o.push_back({ "console_ram", Section::Console, "Memory",
 		"The Xbox's RAM. Auto: 128 MB only when a patch needs it to run. 64 MB: the Xbox's default.",
 		{ { "auto", "Auto" }, { "64", "64 MB" }, { "128", "128 MB" } }, "auto", true });
@@ -1219,6 +1225,9 @@ std::vector<std::string> Settings::coreArgs() const
 	}
 	if (value("guest_ram_import") == "1") {
 		a.push_back("NC_HLE_GUEST_RAM_IMPORT=1");
+	}
+	if (value("xbe_switch") == "1") {   // 1.0.9: the game's XBE switch in process
+		a.push_back("NC_XBE_INPLACE=1");
 	}
 	// the network (NativeCoreActivity.kt's)
 	const std::string net = value("network");

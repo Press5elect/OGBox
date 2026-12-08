@@ -23,7 +23,9 @@ and `ui-nexus`).
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/vigilant-dijkstra-wadihm` (pushed) | Main `16d03a4` + RTE settings (`237a938`), the saves fix (`fda55a3`), the open-work rows for issue 37 and the gamertag + this handover. GM and GN work (the owner); then build GO's Communicator (front end, settings, link stub) and `ps5.patch` from core `0da5553` |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | Main (`10c30b3`: 1.0.8 + GR, PR #41 + GP, PR #42) merged in + GS (`1b7d2f5`) + GT (`8bd28cd`, keep path taken out again in `aa51b63`; Mesa patch 0026 timing lines only) + GU (`b428a57`: Settings > Advanced > Switch programs without restarting) + this handover. **`ps5.patch` is from core `wg-inplace` `d2dcec7e18`** (GU's `5067261a20` + a log fix): main's is `wg-glow` `734d3bbf47`; take GU's out of a main merge unless GU is confirmed |
+| `/home/user/hakux-native` | `wg-inplace` (local, not pushed: out of this session's GitHub scope; its whole diff is in the work branch's `ps5.patch`) on `wg-glow` `734d3bbf47` | `d2dcec7e18`: the push-buffer line's counts from 0 for a new decoder (GU's log). Below it `5067261a20` (build GU): `nc_core_reboot`, the guest's XBE switch in process behind `NC_XBE_INPLACE=1`; xboxrun loops on it |
+| `/home/user/hakux-native` | `wg-glow` (local, not pushed: this session's GitHub access is OGBox's; main's `ps5.patch` is made from it) on `0da5553` | `734d3bbf47` (build GR): signed target channels filtered in signed space, the glow rule on by default. Below it `b1d79a904c` (build GQ): `NC_HLE_GLOWRULE`, `target made:` / `target read:` logging above 1x |
 | `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
 | `/home/user/RTE` | `main` (pushed to github.com/Press5elect/RTE, the owner's word) | `5831772` (its `PROVENANCE.md`); OGBox pins `13fefc06f3`, fetched from GitHub by `fetch-rte.sh` (`RTE_MIRROR` for a local clone) |
 | `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
@@ -40,6 +42,17 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GU (ZIP sha256 starts `90f49cb3326d4006`, identity `9d86fa630db6bebe`) | GT's front end + core `wg-inplace` `5067261a20`: the guest's XBE switch in process, behind Settings > Advanced > **Switch programs without restarting** (off by default; OGBox `b428a57`; section "Build GU") | With the setting on, at 120 Hz: `55530041` past its XBE switches (start a level, back to its menu). Does the picture hold (no black, no 120 Hz request) and the next XBE run normally: sound, controller, saves? Then a game from the list and back to the list. Send the log: `XBE switch in process: ... in N ms` per switch, or why it relaunched |
+|  | **Log read** (`213b3da4`, identity `9d86fa630db6bebe`, scratchpad `gu1/`; the owner sent it without a word yet): setting on in every run; **6 switches in process, none fell back or failed**: `55530041` twice (383, 432 ms), `584C8014` (593 ms, `forza.xbe`), `5553000C` (184 ms), `5553005E` (645 ms). 120 Hz configured once per OGBox start only (`119.88 Hz configured in` 1922 / 2317 ms at the starts, never at a switch); the next XBE's first new frame 0.5-0.9 s after the switch began (GS: 5.1 s with the relaunch). `55530041`'s 120 fps mod held: 119.9 fps in `sc3.xbe` after the switch. No crash, fatal or Vulkan error; every run ended by the list or a quick-menu state load; states saved after a switch (`584C8014`, `5553005E`) loaded and ran. After `584C8014`'s switch its second XBE (title `4D53006E`) took Partitions 3 and 5 as cache drives and formatted them: the game's own doing (no cache drive of its own; the records read and written are logged), as on an Xbox. Cosmetic: the first push-buffer line after a switch showed wrapped counts (`kicks 4294958842`): fixed in core `d2dcec7e18` (in the work branch's `ps5.patch`; not in a build yet). Waiting on the owner's word on what they saw (picture held, sound, controller) before main |
+| GT (ZIP sha256 starts `bfb1bb3705eab68b`, identity `b8ad63dcfa5100c3`) | GS + Mesa patch `0026`: when OGBox starts itself again at 120 Hz the output's rate is measured first and 119.88 Hz kept, not configured again; the video-out open timed (OGBox `8bd28cd`; section "Build GT") | The owner's idea. At 120 Hz: `55530041` past an XBE switch, a game from the list, back to the list. Shorter black than GS? Send the log: `wsi/videoout: a start again: ... 119.88 Hz kept` (or `configured as at a first start`: the console dropped 120 Hz between runs, and the idea saves nothing) and the `... ms` lines |
+|  | **Answered: no benefit, taken out** (log `9927351c`, identity `b8ad63dcfa5100c3`, `55530041`: first start, its XBE switches, back to the list): at every start again the output was found at 59.94 Hz (16.66-16.68 ms; the console drops 120 Hz when the process ends), so the keep path never acted; it cost 114 ms. `wsi/videoout: 119.88 Hz configured in` 1931 ms (first start), 2164-2242 ms (XBE switches), 2914 ms (back to the list); `opened in` 3-18 ms; settle one round, ~55 ms. So at 120 Hz each start pays ~2.2-2.9 s of mode change. Taken out (`aa51b63`); `0026` is now `0026-wsi-videoout-open-timed` (timing lines only, Mesa `5eb0ec85cbb`). Not a way out: 60 Hz output also limits frame generation (up to 120 fps at 120 Hz; the owner plays `55530041` at 120 fps), so 120 Hz stays; the ~2.2 s is the console's mode change at each process start |
+| GS (ZIP sha256 starts `7d7e4a2f6b04e134`, identity `e83e58a7b2fa40f6`) | Main (GR merged) + GP + start-up step lines and no takeover listing on a relaunch (OGBox `1b7d2f5`; section "Build GS") | `55530041` past its first XBE switch (and any game that starts another XBE): is the black between XBEs shorter than in GR? Send the log: its `start-up:` lines time each step to the frozen frame |
+| GR (ZIP sha256 starts `f2bf882092f6a2da`, identity `9a4d5992e2325822`) | GQ's rule on by default (the setting stays, on) + a target's signed channels filtered in signed space (core `wg-glow` `734d3bbf47`, OGBox `044efb4`; section "Build GR") | 1. `4D5300D1` at 1x and at 6x: is the glow right now (no blotches)? The log's `signed targets filtered in signed space: on`. 2. `55530038`, `5443000D`, `4D530051` at 2x and up with no setting touched: the ghosting as small as GQ's with the setting on, nothing worse. 3. Any game with water or lighting effects: anything different from GQ |
+|  | **Answered: works** (log `0a0774a3`, identity `9a4d5992e2325822`, 17 runs: `4D5300D1` at 4x and 6x, `4B4E0004`, `55530041`; no crash, Vulkan error or failed pipeline): **the owner: Fable looks right now, ghosting reduced**. **Merged to main** (the owner's word): PR #41, `ce7d1df` (branch `claude/quirky-clarke-cb739s-gr` from main: the two settings commits and `ps5.patch` from `wg-glow` `734d3bbf47`; GP left out, unconfirmed). Pushing `wg-glow` to hakux-native was refused by this session (its GitHub access is OGBox's): the core changes are in main's `ps5.patch` |
+| GQ (ZIP sha256 starts `9a82d5898114aed9`, identity `ab318f8b63af91b0`) | GP + core `wg-glow` `b1d79a904c` (on `0da5553`, local) + Settings > Graphics > Lighting and Effects > **Glow at Xbox resolution** (`586e778`, off by default): ghosting round lights above 1x (section "Build GQ") | `55530038`, `5443000D` (or `54430003`) and `4D530051` at 2x, in a spot with a bright light: once with the setting off, once on (per game; restart the game after changing it). Does the ghosting go with it on, and does anything else look worse (reflections, shadows)? Send the boot log: its `target made:` and `target read:` lines name each glow pass's targets and scales |
+|  | **Answered** (log `0bc5e7b4`, identity `ab318f8b63af91b0`, 16 runs, no crash or Vulkan error): **the owner: ghosting less noticeable with it on**. The rule acted in every game: the glow chains' first step is a 256 x 256 swizzled target, scaled before, at 1x with it on. `55530038` in play: the frame -> 256 -> 128 -> 64 -> 32 -> 16 (swizzled) and back (all its runs had it on; its menu draws in 640 x 480 linear targets, untouched); `5443000D` (720 x 480 at 5x when 6x is asked): 720 x 480 -> 256 x 256 -> 256 x 128 -> 128 x 128 (off: the 256 x 256 at 5x); `4D530051`: 640 x 480 -> 256 x 256 -> 128 -> 64 -> 32 (off: 256 scaled); its `colour sign:` lines are a texture, not the chain. **`4D5300D1` glows wrongly, at 1x too (the owner)**: its glow reads 128 x 128 swizzled targets with 3 levels (surfaces 303/304, 94, 170) as signed, as stored (`colour sign: ... surf ... as stored f`), magnified over the 640 x 480 frame: filtered as stored, decoded after (`psh.c` `sgnraw`), texels of each sign blend to about 0x80, -1. Fixed in GR |
+| GP (ZIP sha256 starts `478c050d19b34bfb`, identity `64e4354ad13aed4d`) | Main (1.0.8) + `0c98885`: the press that closes the quick menu no longer reaches the game (#40; section "Build GP") | `4D530064` and `4D530004`: open the quick menu, Resume with X in a cut scene (not skipped) and in play (no jump); close with CIRCLE in play (no melee); hold X through the close, let go, press again: a jump |
+|  | **Answered: works** (the owner, 2026-12-08: "quick menu does work"; tested in GR and GS, which carry it). **Merged to main** (the owner's word): PR #42, main `10c30b3` (branch `claude/quirky-clarke-cb739s-gp` from main: `0c98885` picked as `6a53a30`; pad tests pass) |
 | GO (ZIP sha256 starts `8439e8ff0f8a8552`, identity `793268b2b04f1b08`) | GN + core `0da5553`: the Xbox Live Communicator in each controller's slot A, hearing that player's DualSense microphone; its speaker mixed into the game's sound; Settings > Controller > Voice: **Xbox Communicator** (off by default) and **Microphone volume** (section "Build GO") | Settings > Controller > Xbox Communicator on, then a game with voice chat (a game's own voice options, or Xbox Live through Insignia with another player): does the game see a headset (a voice or Communicator option that was greyed out comes alive), does it hear you (a voice test, a meter, the other player), and do you hear voices through the TV? The log's `microphone: player 1 ... open` line (or `refused` and the code), the `ohci: a Communicator in slot A` line, `communicator 1: N Hz` (the rate the game set) and every 10 s `communicator 1 in 10 s: ... heard, ... given ..., ... from it`. With it off: everything as GN |
 | GN (ZIP sha256 starts `9b4cf21e05c51755`, identity `efabfcac68da3dd6`) | GM (`ps5.patch` from core `f6aba00`) + five libraries moved to their newest master (the owner's word: nightly sources, a test build before 1.0.8): libslirp `8fd8cf0` (was `26be815`, 176 commits: Insignia's NAT), libnfs `03882db` (was `7613236`, 85: NFS shares), dsp56300 `425e1cd` (was `b36db2c`, 14: mostly Rust and CI bumps; OGBox's two patches apply), libchdr `72db197` (was `47d7941`, 7: CHD discs), rapidjson `297637b` (was `24b5e7a`, 1: a write overflow fix) | Before 1.0.8: a game from a CHD; a game with sound (the DSP, e.g. menu music); Insignia (the dashboard signs in, a game online); a game from an NFS share if one is set up; the updater's check (RapidJSON). Anything different from GM |
 | GM (ZIP sha256 starts `16c44c371f17b886`, identity `adc6d25231d4b018`) | GL + core `f6aba00`: a state's load keeps the console's accounts (section "Build GM") | GL's three questions, and: with a gamertag on the console, load a state saved before it was made (a slot, or Continue): the gamertag is still there afterwards. The owner lost a gamertag: the log of that session would show which load took it |
@@ -87,6 +100,129 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GU: the guest's XBE switch in process (core `wg-inplace` `5067261a20`, OGBox `b428a57`)
+
+The owner (2026-12-08): a game at 120 Hz (`55530041` with its 120 fps mod) should never ask for
+120 Hz again while OGBox runs; the relaunch at an XBE switch drops the mode (GT: the console resets
+it per process, 1.9-2.9 s to ask again). Built as planned in `xbe-switch-in-process.md`:
+
+- Core `nc_core_reboot` (`native/core/core.c`), after `nc_core_run` returns with `kernel.relaunch`
+  and `NC_XBE_INPLACE=1` (native CPU only, not after a state load or for the dashboard): the HLE
+  GPU's decoder stopped, `HLE_OP_TITLE_RESET` (the GPU idle, every texture and surface destroyed),
+  the decoder, kelvin, barrier and dirty tables cleared in place, the display's unshown frames
+  dropped (the shown one stays: the picture holds); devices paused and quiesced (5 s), then NV2A,
+  APU (output kept open), ACI, OHCI (hubs and pads reset, still attached), NIC reset; interrupt
+  lines, code patches, every kernel file's run state (`nc_kernel_reset_run`: io drains its writes
+  and readers first); the VM's maps taken back and RAM zeroed, the host's entries in physical page
+  0 kept throughout (`nc_vmhost_low_reset`); then `nc_core_boot` again with the devices, the disc
+  and the memory kept (`g_again`), the relaunch file's XBE and launch page as a relaunch would.
+  Returns 0 (any step before the boot can't: the process relaunches as before), 1, or -1 (the
+  boot failed: the error screen).
+- OGBox: the vCPU thread loops on it (`hakux_core.c`, state stays RUNNING, `pshx_core_switching`,
+  `pshx_core_switches`); the setting adds `NC_XBE_INPLACE=1` to the core's words. With the
+  setting off nothing changes: every new path is first-call guarded or only reached from
+  `nc_core_reboot`.
+- Linux (`xboxrun`, scratchpad `nbuild`, ISO from `tools/mkswitchiso.py`: two XBEs launching each
+  other through the launch data page): 49 switches in one process, 24-40 ms each (median 29),
+  the page's counter carried; with the host entries at 0x80000000 (`NC_TEST_WINDOW_LOW=2`) they
+  are there and callable after all of them; RSS levels at ~220 MB (the zeroing touches guest RAM's
+  pages, bounded). `NC_TEST_WINDOW_LOW=1`'s old self-test fails on the base too (it doesn't skip
+  the entries' call counter). No HLE drawing tested (no title on Linux).
+- PC: every test passes except `update` (fails on main too). Not run on the console.
+- Risks to watch in the log: a device thread not quiescing (`didn't stop; relaunching`), a texture
+  or target of the last XBE drawn in the next (should be none: ids start over after the reset),
+  the pipeline cache's title path (same title ID: fine).
+
+## Build GS: the black between a game's XBEs (OGBox `1b7d2f5`)
+
+The owner: in `55530041` (and others) the screen goes black at an XBE switch until the next XBE
+draws. The front end already keeps the last frame (0.0.2: `saveFrozenFrame`, shown by the new run
+until the next XBE's first). GR's log, run 9 -> 10 (`default.xbe` -> `sc3.xbe`): 26.1 s the core
+stops; 28.2 s the frame saved (2 s for the cache drives' writes, the last frame still shown); 28.4 s
+the title relaunches itself (the console's display goes black); new process: 0.3-2.9 s the takeover
+(its scans 15 ms, about 380 log lines at some 2.5 ms each), 3.75 s RADV's physical device, **2.1 s
+unlogged**, 5.9 s the frozen frame, 7.5 s the next XBE's first. A switch without the relaunch would
+need the core torn down in process (the guest's window over libc.prx's range): not proposed.
+
+- The takeover's per-value lines (`ListHits`, `Rewrite`) not logged on a relaunch (`ListMax`):
+  counts and failures still are. The first start lists them as before.
+- `prepare()` logs `start-up:` after each step (device shared, swap chain and frame buffers,
+  presenter passes, first picture ready): the next build moves the frozen frame before whatever
+  the 2.1 s turns out to be.
+- PC: every test passes except `update` (fails on main too). Not run on the console.
+- **Answered** (the owner's log, scratchpad `gs1/`): after a relaunch the takeover ends at 0.46 s
+  (was 2.9), the display is set up at 3.74 s, the frozen frame at 3.86 s (was 5.9), the next XBE's
+  first at 5.1 s. Left: ~2.4 s between `start-up: the device shared with the core` (1.38 s) and
+  `wsi/videoout: 119.88 Hz selected`, inside RADV's video-out open (2.0 s at a first start, 3.1 s
+  back to the list); no `settled after` line, so its settle loop ran one round. Followed in GT.
+
+## Build GT: 119.88 Hz kept at a start again (OGBox `8bd28cd`, Mesa patch `0026`)
+
+The owner's idea: keep the output's mode across OGBox's own relaunches instead of setting it at
+each one. `ps5/src/ogbox_display.cpp` sets `PS5_VIDEOOUT_KEEP_MODE=1` when the run is a relaunch
+and 120 Hz is set. `0026` (PS5_Mesa `crux2-radv` `4277178d279`, archive `radv-crux2`): with it, the
+open measures the vblank period before `sceVideoOutConfigureOutput(HIGH_FRAME_RATE)`, and at
+<= 12.5 ms skips the configure. Unset (first start, 60 Hz) the code is as it was. New lines:
+`wsi/videoout: opened in N ms`, `a start again: the output found at a vblank every X ms ...`,
+`119.88 Hz configured in N ms`, `the rate measured in N round(s), N ms`.
+- Not proven: that the configure is the 2.4 s, and that the console keeps 120 Hz between
+  processes. The log settles both; if neither holds, `0026`'s keep path is taken out again (the
+  timing lines can stay).
+- PC: every test passes except `update` (fails on main too). Not run on the console.
+
+## Build GR: GQ's rule by default; signed targets filtered signed (core `wg-glow` `734d3bbf47`, OGBox `044efb4`)
+
+- `vk/surf.c` `surf_scale`: swizzled targets up to 256 x 256 at 1x unless `NC_HLE_GLOWRULE=0`
+  (the setting Glow at Xbox resolution, now on by default; off sends the 0). Logged once:
+  `swizzled targets up to 256 x 256 at 1x (NC_HLE_GLOWRULE)`.
+- Signed target channels (`sgn_raw`, colour sign read as stored: render targets, formats not
+  converted at upload): where every such stage magnifies linearly, the key gets `HLE_PSH_SGNF`
+  (`vol` bit 7, free before) and `samp()` passes its texel to `sgnfilt` (`shader/psh.c`): per signed
+  channel, `textureGather` of the bilinear footprint (the sampler's addressing and border), each
+  texel as two's complement, blended with the footprint's fractions, rounded back to the byte
+  `sgnraw()` reads. Minified (LOD > 0): as before. Those stages leave the B-spline (it would blend
+  the bytes again). Keys without the flag keep their shader text (cached SPIR-V stays).
+  `NC_HLE_SGNFILT=0`: as before (no front-end setting: a fix, not an option). Logged once:
+  `signed targets filtered in signed space: on`. The NV2A filters a signed texture in signed space
+  (that is what the filter register's sign bits are for; xemu issue 587, open upstream).
+- PC: `tests/hle/test_psh` (33 cases, `test_sign_filter` new) built with gcc and the deps from
+  `.deps/src`; the generated shader compiles with glslang (Vulkan 1.2). Not run on the console.
+- GQ's logging (`target made:` / `target read:`) stays: it costs nothing below 1x and 160 lines a run.
+
+## Build GQ: ghosting round lights above 1x (core `wg-glow` `b1d79a904c`, OGBox `586e778`)
+
+The owner sees it in `55530038`, Ninja Gaiden (`54430003`/`5443000D`) and `4D530051` (also xemu
+issue 1926, open, no cause found there): above 1x the glow round lights is shifted, a ghost; 1x
+looks right. A glow chain shrinks the frame in steps and blurs each with taps at texel corners and
+half-texel offsets, which blend texels only at 1x; scaled, each tap reads inside one texel. The core
+keeps such targets at 1x (`vk/surf.c` `surf_scale`): swizzled up to 128 x 128, linear up to 360 x 288
+(not for `4B4E0034`). `4D530051`'s bloom target is 256 x 256 (`pb/pbdraw.c` `object_view`'s note),
+so it is scaled. Not known for the other two.
+
+- Candidate rule: `NC_HLE_GLOWRULE=1` (the setting) keeps swizzled targets up to 256 x 256 at 1x
+  too, with their paired depth buffers (same size). Logged once: `swizzled targets up to 256 x 256
+  at 1x`. Risk: a 256 x 256 reflection or render-to-texture target then drawn at 1x (softer).
+- Logging above 1x, both ways: `target made: surface N WxH linear|swizzled fmt ... scale S` (the first
+  96) and `target read: surface A ... into surface B ...: shrinks|grows` (the first 64 distinct
+  pairs, `vk/draw.c` `rt_read_note`). The chain is the run of `shrinks` lines; the scaled ones in it
+  are the suspects.
+- If the rule fixes all three and nothing else looks worse: make it the default (and drop the
+  setting). If not: the logs show which pass is scaled, and the fix follows from that.
+- PC: every PC test passes except `update`, which fails without this change too (it did before).
+  No PC test renders `surf_scale`. Not run on the console.
+- `wg-glow` is local to hakux-native (pushing it needs the owner's word: another repository).
+
+## Build GP: the quick menu's closing press kept from the game (#40; OGBox `0c98885`, 1.0.8's core)
+
+Issue #40 (since the first builds): Resume's X skips a cut scene or jumps, CIRCLE melees. In
+`feedControllers()`, `gameMenuControls()` closes the menu on the press, then the same frame's
+`menu` is false and the controller goes to the game with that button down (and the tap latch can
+hold a tap 50 ms more). Now `quickClose()` arms each player's `ReleaseGate` (`ogbox_pad.h`): the
+buttons down at the close stay kept from the game until let go; buttons not down are free at
+once. Every way the menu closes goes through `quickClose()`. PC: the pad test's new case (with the
+tap latch); every PC test passes. The issue's log couldn't be fetched here (GitHub attachments are
+outside this session's reach); not needed for the cause. Not seen on the console.
 
 ## Build GO: the Xbox Live Communicator (OGBox, core `0da5553`)
 
@@ -421,6 +557,39 @@ gate waits line will say).
 
 ## Open tasks
 
+- **The guest's XBE switch in process** (the owner asked for it, 2026-12-08: the relaunch drops
+  120 Hz and costs 1.9-2.9 s of black, GT). Surveyed; the plan and the map of what the core keeps
+  for one run: `docs/dev/xbe-switch-in-process.md`. **Built: test build GU** (section "Build GU");
+  its log shows 6 switches in process, none failed; waiting on the owner's word.
+- **#34's new comment: `4D530064 v3` doesn't go on after mission 5's end** (the reporter, 1.0.7
+  `67fef0e`, identity `435f2810132f0d0d`, 4x, no mods or patches; log `7ed77b21`, 57,042 lines, one
+  run of 3,690 s started from a state). Read with scripts, not replied to (the owner's word):
+  - The emulator stayed healthy: 30 fps the whole hour; no error, failed read or refused call; all
+    126,674 reads completed; one 508 ms hang at 1807 s (a pipeline compile).
+  - At ~1807 s the game opened its profile, looked for `launch.txt` (not on the disc, as usual) and
+    opened the next mission's `maps\04a_gasgiant.map`; its copy to the cache drives was written
+    behind the game by 2154 s (320 MiB written, 0-1 MiB held). No file was opened after it.
+  - From ~3626 s (the mission's end) the game sits in a steady low state and never leaves it:
+    kernel calls ~2,300 -> ~950 a second, system ops ~30,000 -> 6,000, sound voices down to 7 2D
+    and ~20 multipass, its GPU work a steady 42 ms a second (was 50-90), 370 draws a frame, a frame
+    flipped 117 ms late every few frames. The main thread's loop at `0012b336`-`0012b342` is its
+    usual frame wait (busiest the whole hour), not a hang. Reads go on at ~4 a second.
+  - Not found: what the game waits for. The log has no file opens, read details or the game's
+    state at the end (the read log and the open log stop logging after their first lines; the
+    hang probe only fires on a stalled frame). The reporter's state saved at the blank screen
+    reproduces it, and is the evidence to ask for, with a log from 1.0.8.
+  - With the owner's `default.xbe` (CRC-32 `302E6C4F`, the log's; scratchpad `h2xbe/`, not in any
+    repository): the busy loop is the vblank wait (spins on the 64-bit vblank count at `0x485AB0`,
+    `0x12b330`); `d:\launch.txt` is read by a developer start-up check (`0x138f10`). So 1807 s is
+    Metropolis's start: the game opens the next level's map and copies it to its cache drive in the
+    background (Halo 2's way), through the cache drives' write-back (`wback.c`). At the level's end
+    (3626 s) it loads that copy through handles already open, which is why no open shows.
+  - Suspect, not shown: the next map's cached copy as the game reads it back (the write-back's held
+    bytes, or a state's copy-back of the cache drives: this run began from a state, `18 files on the
+    drives as saved, 728.1 MiB copied back`). It fits the blank save reproducing it (a state carries
+    the cache drives). Against it: no error anywhere, the copy written with 0-1 MiB held. A 1.0.8 log
+    of loading the blank save logs each handle's first reads after the load (`read log`): which cache
+    file and offsets the game reads while stuck; then compare that copy against the disc's map.
 - `4D530004` (#33) and `4D530064` (#34): FQ answers them if the fix holds 30 fps with the gate on.
 - #32 FPS counter in the quick menu: in FP and FQ; awaits the owner's word.
 
