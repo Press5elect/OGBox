@@ -63,6 +63,12 @@ Press5elect), applied after `0019`:
 - `0024-ps5-zombies-freed-before-allocating.patch`: a destroyed buffer's memory, kept until the GPU
   has run what was submitted before, is freed before each allocation, and when an allocation fails
   with such memory left the GPU is waited for (up to 2 s) and it is tried once more. Always on.
+- `0026-wsi-videoout-keep-mode-at-a-start-again.patch`: with `PS5_VIDEOOUT_KEEP_MODE=1` (OGBox
+  sets it when it starts itself again at 120 Hz: a game's next XBE, a game from the list, back to
+  the list; `ps5/src/ogbox_display.cpp`) the output's vblank period is measured before the
+  119.88 Hz mode is configured, and the configure is skipped when the output already runs at it.
+  Unset, the code is as it was. The open, the measure, the configure and the settle loop log their
+  times (`wsi/videoout: ... ms`).
 
 Crux2's `0023-ps5-top-down-direct-memory.patch` is not taken: it changes the same allocation code
 as `0018` and does not apply over it. Crux2's `0020` is OGBox's `0019` (the same content).

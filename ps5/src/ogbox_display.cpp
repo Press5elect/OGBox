@@ -16,6 +16,7 @@
 #include "ogbox_display.h"
 #include "ogbox_settings.h"
 #include "platform/ps5_bootlog.h"
+#include "platform/ps5_relaunch.h"
 
 #include <cstdlib>
 #include <string>
@@ -43,6 +44,10 @@ void configureDisplay()
 		setenv("PS5_VIDEOOUT_VRR", "1", 1);
 		pshakux_log("display: variable refresh is asked for (Settings > Graphics)");
 	}
+	/* GT: a start again (a game's next XBE, a game from the list, back to the list) keeps the
+	 * 119.88 Hz the output already runs at, not configured again (Mesa patch 0026) */
+	if (fast && pshakux_relaunched() && setenv("PS5_VIDEOOUT_KEEP_MODE", "1", 1) == 0)
+		pshakux_log("display: a start again: 119.88 Hz is kept if the output still runs at it (PS5_VIDEOOUT_KEEP_MODE)");
 	std::string file = "/dev/null";
 	bool there = true;
 	if (fast) {
