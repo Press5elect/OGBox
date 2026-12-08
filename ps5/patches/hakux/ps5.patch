@@ -583,6 +583,8 @@ native core's work tree (oldest first; author: subject):
   734d3bbf47 Claude: hle: signed target channels filtered in signed space; swizzled targets up to
              256 x 256 at 1x by default
   5067261a20 Claude: OGBox: the guest's XBE switch in process (NC_XBE_INPLACE=1)
+  d2dcec7e18 Claude: hle: the push-buffer line's per-second counts from 0 for a new decoder (an XBE
+             switch in process)
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -6967,7 +6969,7 @@ index 195825563bf8d594be1f1eaab1d1d919caea7a35..3380f25b92f1139452fd4000afc1bc4d
   * report every pixel passed */
  bool hle_pbd_novis(void);
 diff --git a/hw/xbox/hle/pb/pbmode.c b/hw/xbox/hle/pb/pbmode.c
-index 569f62694b0c5679db990b987ee01b72ecab4e40..ddd043225c2a0a127f139a8e6eff283c46d9e784 100644
+index 569f62694b0c5679db990b987ee01b72ecab4e40..ebb276175410d9d950e544f63985166989f62f21 100644
 --- a/hw/xbox/hle/pb/pbmode.c
 +++ b/hw/xbox/hle/pb/pbmode.c
 @@ -7,6 +7,7 @@
@@ -7557,7 +7559,23 @@ index 569f62694b0c5679db990b987ee01b72ecab4e40..ddd043225c2a0a127f139a8e6eff283c
              consume();
              if (park_due()) {
                  park();
-@@ -1552,12 +1841,22 @@ void hle_pb_start(void)
+@@ -1528,12 +1817,15 @@ void hle_pb_put(void)
+     hle_pb_kick();
+ }
+ 
++static unsigned g_pb_starts;            /* OGBox: the decoders started (an XBE switch in process) */
++
+ void hle_pb_start(void)
+ {
+     if (g_pb.on) {
+         return;
+     }
+     memset(&g_pb, 0, sizeof(g_pb));
++    g_pb_starts++;
+     hle_sem_init(&g_pb.kick, 0);
+     g_pb.on = true;
+     {
+@@ -1552,12 +1844,22 @@ void hle_pb_start(void)
          const char *e = getenv("HAKUX_HLE_PB_CATCHUP");
          hle_barrier_set_catch_up(e && !strcmp(e, "0") ? NULL : catch_up);
      }
@@ -7583,7 +7601,7 @@ index 569f62694b0c5679db990b987ee01b72ecab4e40..ddd043225c2a0a127f139a8e6eff283c
      }
      hle_host_pb_mode(true);
      hle_log("hakuX-hle-pb", "push-buffer mode: the title's D3D runs; its push buffer is decoded");
-@@ -1573,7 +1872,7 @@ void hle_pb_stop(void)
+@@ -1573,7 +1875,7 @@ void hle_pb_stop(void)
      hle_barrier_set_catch_up(NULL);
      g_sc_gate = false;
      __atomic_store_n(&g_sc_on, false, __ATOMIC_RELEASE);
@@ -7592,7 +7610,21 @@ index 569f62694b0c5679db990b987ee01b72ecab4e40..ddd043225c2a0a127f139a8e6eff283c
      g_pb.stop = true;
      hle_sem_post(&g_pb.kick);
      hle_thread_join(&g_pb.th);
-@@ -1636,8 +1935,8 @@ void hle_pb_diag(void)
+@@ -1605,6 +1907,13 @@ void hle_pb_diag(void)
+     static uint32_t prev[8][PB_METHODS];
+     static uint64_t prev_words, prev_heads;
+     static uint32_t prev_kicks;
++    static unsigned prev_starts;
++    if (prev_starts != g_pb_starts) {   /* OGBox: a new decoder's counters start from 0 */
++        prev_starts = g_pb_starts;
++        memset(prev, 0, sizeof(prev));
++        prev_words = prev_heads = 0;
++        prev_kicks = 0;
++    }
+     struct { uint32_t n; uint16_t sm; } top[12] = { { 0 } };
+     uint64_t total = 0;
+     for (unsigned s = 0; s < 8; s++) {
+@@ -1636,8 +1945,8 @@ void hle_pb_diag(void)
      unsigned objs;
      hle_pbd_counts(&clears, &swaps, &objs, &rt_uploads);
      hle_pbd_draw_counts(&draws, &ff, &skipped, &tex_defs);
@@ -7603,7 +7635,7 @@ index 569f62694b0c5679db990b987ee01b72ecab4e40..ddd043225c2a0a127f139a8e6eff283c
      const HleDispStats ds = hle_disp_stats();
      uint64_t vb_place, vb_copied, bnd_kicks, unindexed;
      hle_pbd_vb_counts(&vb_place, &vb_copied, &bnd_kicks, &unindexed);
-@@ -1677,6 +1976,7 @@ void hle_pb_diag(void)
+@@ -1677,6 +1986,7 @@ void hle_pb_diag(void)
      /* where the decoder is: waiting for the ISR (trap), a flip, the FIFO
       * access, arena or ring space in a draw, or decoding */
      const char *ph = hle_pbd_phase(), *state = g_pb.trap_wait ? " (trap)" : g_pb.flip_wait ? " (flip stall)"
@@ -7611,7 +7643,7 @@ index 569f62694b0c5679db990b987ee01b72ecab4e40..ddd043225c2a0a127f139a8e6eff283c
                                                : !fifo_open()      ? " (fifo closed)"
                                                : ph && *ph == 'a'  ? " (arena wait)"
                                                : ph                ? " (ring wait)"
-@@ -1685,7 +1985,7 @@ void hle_pb_diag(void)
+@@ -1685,7 +1995,7 @@ void hle_pb_diag(void)
              "PUT %08x binds %llu semaphores %llu flips %llu traps %llu (%s) runs %llu surfaces %u clears %llu "
              "swaps %llu draws %llu ff %llu skipped %llu (%s) textures %llu rt uploads %llu blits %llu "
              "m2mf %llu copies "
@@ -7620,7 +7652,7 @@ index 569f62694b0c5679db990b987ee01b72ecab4e40..ddd043225c2a0a127f139a8e6eff283c
              "vb in place %llu copied %llu (barrier kicks %llu) unindexed %llu first writes %llu (armed %llu, waits %llu, "
              "%.0f ms, pages%s) cache cleans %llu pages writebacks %llu "
              "display written %llu presented %llu dropped %llu waits %llu%s | top%s", kicks - prev_kicks,
-@@ -1701,6 +2001,7 @@ void hle_pb_diag(void)
+@@ -1701,6 +2011,7 @@ void hle_pb_diag(void)
              (unsigned long long)g_pb.blits,
              (unsigned long long)g_pb.m2mfs, (unsigned long long)g_pb.copies_skipped,
              (unsigned long long)vis_tests, (unsigned long long)vis_kicks,
@@ -7628,7 +7660,7 @@ index 569f62694b0c5679db990b987ee01b72ecab4e40..ddd043225c2a0a127f139a8e6eff283c
              (unsigned long long)hle_pbd_overlays(),
              (unsigned long long)hle_pbd_display_repeats(),
              (unsigned long long)hle_pbd_const_reuses(), (unsigned long long)vb_place,
-@@ -1720,10 +2021,12 @@ void hle_pb_diag(void)
+@@ -1720,10 +2031,12 @@ void hle_pb_diag(void)
          prev_cu = cu;
          hle_log("hakuX-hle-pb", "catch-up: %llu stores waited for the decoder (caught up %llu; it "
                  "waited on the guest at a trap %llu, a flip stall %llu, the FIFO off %llu; for arena "
@@ -7643,7 +7675,7 @@ index 569f62694b0c5679db990b987ee01b72ecab4e40..ddd043225c2a0a127f139a8e6eff283c
                  (double)g_cu.ns / 1e6);
      }
      static uint64_t prev_coh;
-@@ -1737,15 +2040,21 @@ void hle_pb_diag(void)
+@@ -1737,15 +2050,21 @@ void hle_pb_diag(void)
                  (unsigned long long)lands, (unsigned long long)copies, (unsigned long long)cwaits,
                  (unsigned long long)nbr, (unsigned long long)hot);
      }
