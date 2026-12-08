@@ -1324,6 +1324,7 @@ public:
 	uint32_t lightBarPlayers{ 0 };            // the controllers the light bars were set for
 	double buzzUntil{ 0.0 };                  // 0.0.6: the settings' test buzz stops then                 // 0.0.6: Settings > Controller > Rumble strength
 	ogbox::TapLatch tapLatch[PAD_PLAYERS];    // a tap shorter than a frame still reaches the game
+	ogbox::ReleaseGate menuGate[PAD_PLAYERS]; // 1.0.9 (#40): the press that closed the quick menu kept from the game
 	std::string toast;
 	double toastUntil{ 0.0 };
 	/* 0.0.9: an exit (back to the game list, the game's next XBE, a state, a restart, OGBox closing)
@@ -4710,7 +4711,7 @@ public:
 			}
 			if (newest >= 0) {
 				const struct pad_reading &r = readings[newest];
-				const uint32_t buttons = tapLatch[player].update(any, r.buttons, now_seconds());
+				const uint32_t buttons = menuGate[player].filter(tapLatch[player].update(any, r.buttons, now_seconds()));
 				/* the touch pad's click: which half is decided when it goes down (the first reading
 				 * with it down this frame, or the newest) */
 				const bool touch = (buttons & PAD_TOUCH_PAD) != 0;
@@ -7059,6 +7060,9 @@ public:
 		qm.open = false;
 		qm.sub = Quick::Sub::None;
 		prefs.flush();   // 0.0.7: the quick menu's setting rows, written as it closes
+		for (ogbox::ReleaseGate &g : menuGate) {
+			g.arm();   // 1.0.9 (#40): Resume's X or CIRCLE was also the game's jump or melee
+		}
 		pshx_core_pause(false);
 		pshakux_log("quick menu: closed (the game goes on)");
 	}

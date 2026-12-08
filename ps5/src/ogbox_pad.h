@@ -89,6 +89,22 @@ private:
 	double since[32]{};         // when each bit went down
 };
 
+/* 1.0.9 (#40): the buttons down when a menu of the shell's closes are kept from the game until each
+ * is let go, so the press that closed it (Resume's X, CIRCLE) doesn't reach the game as well. */
+class ReleaseGate {
+public:
+	void arm() { blocked = ~0u; }   // every button: those not down are freed at the next filter
+	/* buttons: what the game would get (after the tap latch). What it gets. */
+	uint32_t filter(uint32_t buttons)
+	{
+		blocked &= buttons;
+		return buttons & ~blocked;
+	}
+
+private:
+	uint32_t blocked{ 0 };
+};
+
 } // namespace ogbox
 
 #endif
