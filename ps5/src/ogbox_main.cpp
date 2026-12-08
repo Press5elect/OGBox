@@ -4082,11 +4082,19 @@ public:
 
 	void prepare() override
 	{
+		/* GS: each start-up step's end logged (the log's own times): the black between a game's
+		 * XBEs is the title starting again, some 6 s before the frozen frame showed (GR's log);
+		 * 2 s of it after the GPU was ready said nothing */
+		pshakux_log("start-up: the GPU's device made; preparing");
 		shareDevice();   // (before the template's first submits and the core's start)
+		pshakux_log("start-up: the device shared with the core");
 		VulkanExampleBase::prepare();
+		pshakux_log("start-up: the display's swap chain, render pass and frame buffers made");
 		preparePresenter();
+		pshakux_log("start-up: the presenter's passes made");
 		preparePassTimes();
 		loadLogo();
+		pshakux_log("start-up: the first picture ready");
 		prepared = true;
 		if (configured) {
 			pshakux_log("ogbox: starting the core");

@@ -35,6 +35,7 @@
 // module were thread exits calling +0x200 (4 after a few threads, 101 by the end of the run).
 
 #include "ps5_takeover.h"
+#include "ps5_relaunch.h"
 
 #include "ps5_bootlog.h"
 #include "ps5_modules.h"
@@ -509,6 +510,15 @@ void Scan(const char* when)
 					"below", when, g_hits_lost);
 }
 
+/* GS: the values listed one a line (each line some 2.5 ms; 160 at most a list, three lists and
+ * the rewrites: about 1 s of the start). A relaunch (a game's next XBE, the screen black meanwhile)
+ * lists none: the same values as the first start, which listed them; the counts and anything that
+ * failed are still logged. */
+static int ListMax()
+{
+	return pshakux_relaunched() ? 0 : 160;
+}
+
 void ListHits(int* counts)
 {
 	std::memset(counts, 0, 5 * sizeof(*counts));
@@ -521,7 +531,7 @@ void ListHits(int* counts)
 		Classify(h.value, &to, &what);
 		counts[h.cls]++;
 		const Import* im = ImportAt(h.where);
-		if (i < 160)
+		if (i < ListMax())
 			pshakux_log("takeover:   0x%llx = 0x%llx: libc.prx +0x%llx, %s%s%s; in %s [0x%llx-0x%llx p%x f%x]%s%s%s",
 				static_cast<unsigned long long>(h.where), static_cast<unsigned long long>(h.value),
 				static_cast<unsigned long long>(h.value - kHoleLo), kClassNames[h.cls], what[0] ? ": " : "", what,
@@ -564,7 +574,7 @@ int Rewrite()
 		const bool ok = *p == to;
 		if (made_writable)
 			mprotect(reinterpret_cast<void*>(page), 0x4000, PROT_READ);
-		if (i < 160 || !ok)
+		if (i < ListMax() || !ok)
 			pshakux_log("takeover:   0x%llx: 0x%llx -> 0x%llx (%s)%s", static_cast<unsigned long long>(h.where),
 				static_cast<unsigned long long>(h.value), static_cast<unsigned long long>(to), what, ok ? "" : " FAILED");
 		ok ? done++ : failed++;
