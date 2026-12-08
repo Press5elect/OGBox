@@ -586,6 +586,7 @@ native core's work tree (oldest first; author: subject):
   d2dcec7e18 Claude: hle: the push-buffer line's per-second counts from 0 for a new decoder (an XBE
              switch in process)
   c68e2fc386 Claude: hle: at a render scale, a guest pixel's own sample is its block's first pixel
+  90e967d864 Claude: hle: XBEs with a third entry/thunk key pair load (584C0001, 584C0008)
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -740,11 +741,35 @@ index ee34394dc9b69142d58d1b5ebd92f61aedb365f8..f288eaa3ad1606aa1d8df3c078457a2b
  /* Whether a probe is at va (the host hooks it). */
  bool hle_probe_at(uint32_t va);
  /* Execution reached a probe: the registers at it (eip the probe's VA). */
+diff --git a/hw/xbox/hle/core/xbe.c b/hw/xbox/hle/core/xbe.c
+index 09ca8ab8a600b31ff47847edb55991ec57780ba3..2804acd65d230030dd27ada614566e50fe7d4116 100644
+--- a/hw/xbox/hle/core/xbe.c
++++ b/hw/xbox/hle/core/xbe.c
+@@ -79,6 +79,9 @@ int hle_xbe_parse(const uint8_t *hdr, uint32_t hdr_len, HleXbeInfo *out)
+         out->entry = enc_entry;
+         out->kernel_thunk = enc_thunk;
+         out->plain_entry = true;
++    } else if ((enc_entry ^ HLE_XBE_ENTRY_KEY_ALT) >= lo && (enc_entry ^ HLE_XBE_ENTRY_KEY_ALT) < hi) {
++        out->entry = enc_entry ^ HLE_XBE_ENTRY_KEY_ALT;
++        out->kernel_thunk = enc_thunk ^ HLE_XBE_THUNK_KEY_ALT;
+     } else {
+         return HLE_XBE_ERR_ENTRY;
+     }
 diff --git a/hw/xbox/hle/core/xbe.h b/hw/xbox/hle/core/xbe.h
-index 3e9617f75450f93947e8a14b669ec9392a24ca8f..637c2fd27ced93d87879b7d6ca19b7787645b5b0 100644
+index 3e9617f75450f93947e8a14b669ec9392a24ca8f..488bdc8567112951fd3991e19ecba0c5779252a1 100644
 --- a/hw/xbox/hle/core/xbe.h
 +++ b/hw/xbox/hle/core/xbe.h
-@@ -17,7 +17,7 @@
+@@ -12,12 +12,17 @@
+ #define HLE_XBE_ENTRY_KEY_DEBUG  0x94859D4Bu
+ #define HLE_XBE_THUNK_KEY_RETAIL 0x5B6D40B6u
+ #define HLE_XBE_THUNK_KEY_DEBUG  0xEFB1F152u
++/* OGBox: a third pair, found in a 2002 network-test disc's XBEs (584C0001,
++ * 584C0008): with it both entries land on the XDK startup code, both thunks on
++ * the start of .text. Tried after the others, so no other XBE changes. */
++#define HLE_XBE_ENTRY_KEY_ALT    0xE682F45Bu
++#define HLE_XBE_THUNK_KEY_ALT    0x46437DCDu
+ 
+ #define HLE_XBE_SEC_WRITABLE   0x01u
  #define HLE_XBE_SEC_PRELOAD    0x02u
  #define HLE_XBE_SEC_EXECUTABLE 0x04u
  
@@ -72892,10 +72917,32 @@ index 0000000000000000000000000000000000000000..adfe08ad047ae2f15bc8de37aa81b287
 +    HT_DONE();
 +}
 diff --git a/tests/hle/test_xbe.c b/tests/hle/test_xbe.c
-index 1894970b30430c0e65c2b3e2bb9158a1f31788bf..bd107ad8bd4f5e703f10e32297573f9226538e81 100644
+index 1894970b30430c0e65c2b3e2bb9158a1f31788bf..6b3cf09d5b8120df9155bc0f793720340125646c 100644
 --- a/tests/hle/test_xbe.c
 +++ b/tests/hle/test_xbe.c
-@@ -120,7 +120,7 @@ static void test_lookups(void)
+@@ -87,6 +87,21 @@ static void test_plain_entry(void)
+     HT_EQ_U32(x.title_id, 0x4D530064);
+ }
+ 
++/* The third key pair (xbe.h): tried only after retail, debug and plain. */
++static void test_alt_keys(void)
++{
++    uint32_t len = fx_build_xbe(buf, sizeof(buf), 0x00012345, false,
++                                k_secs, 4, k_libs, 3, 0);
++    fx_w32(buf, 0x128, 0x00020000 ^ HLE_XBE_ENTRY_KEY_ALT);
++    fx_w32(buf, 0x158, 0x00012000 ^ HLE_XBE_THUNK_KEY_ALT);
++    HleXbeInfo x;
++    HT_EQ_INT(hle_xbe_parse(buf, len, &x), HLE_XBE_OK);
++    HT_CHECK(!x.debug_keys);
++    HT_CHECK(!x.plain_entry);
++    HT_EQ_U32(x.entry, 0x00020000);
++    HT_EQ_U32(x.kernel_thunk, 0x00012000);
++}
++
+ static void test_errors(void)
+ {
+     HleXbeInfo x;
+@@ -120,7 +135,7 @@ static void test_lookups(void)
  /* fx_build_xbe() has room for 18 section headers; this moves them to
   * 0x1000 (names after them) so nsec up to HLE_XBE_MAX_SECTIONS + 1 fit.
   * Section i is "S<i>" at 0x11000 + i * 0x1000, the last one "XGRPH". */
@@ -72904,7 +72951,7 @@ index 1894970b30430c0e65c2b3e2bb9158a1f31788bf..bd107ad8bd4f5e703f10e32297573f92
  
  static uint32_t build_many_sections(unsigned nsec)
  {
-@@ -146,7 +146,8 @@ static uint32_t build_many_sections(unsigned nsec)
+@@ -146,7 +161,8 @@ static uint32_t build_many_sections(unsigned nsec)
      return sizeof(big);
  }
  
@@ -72914,7 +72961,7 @@ index 1894970b30430c0e65c2b3e2bb9158a1f31788bf..bd107ad8bd4f5e703f10e32297573f92
  static void test_many_sections(void)
  {
      HleXbeInfo x;
-@@ -169,6 +170,12 @@ static void test_many_sections(void)
+@@ -169,6 +185,12 @@ static void test_many_sections(void)
      HT_EQ_U32(x.nlibs, 3);
      HT_EQ_U32(x.title_id, 0x4D530064);
  
@@ -72927,6 +72974,14 @@ index 1894970b30430c0e65c2b3e2bb9158a1f31788bf..bd107ad8bd4f5e703f10e32297573f92
      len = build_many_sections(HLE_XBE_MAX_SECTIONS);
      HT_EQ_INT(hle_xbe_parse(big, len, &x), HLE_XBE_OK);
      HT_EQ_U32(x.nsections, HLE_XBE_MAX_SECTIONS);
+@@ -185,6 +207,7 @@ int main(void)
+     HT_RUN(test_library_versions);
+     HT_RUN(test_debug_keys);
+     HT_RUN(test_plain_entry);
++    HT_RUN(test_alt_keys);
+     HT_RUN(test_errors);
+     HT_RUN(test_lookups);
+     HT_RUN(test_many_sections);
 diff --git a/tests/hle/test_xdk_res.c b/tests/hle/test_xdk_res.c
 index d1b343d0c4ee5ccb2ce97183ede8e61ff293af06..c1af54d2e999dd578deb853462a0118ef9186377 100644
 --- a/tests/hle/test_xdk_res.c
