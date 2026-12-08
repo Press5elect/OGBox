@@ -27,9 +27,36 @@
 #include "core/ogbox_patches.h"
 #include "ogbox_pad.h"
 
+// libSceSystemService (the SDK's stub): the PS5's settings, parameter 1 its system language
+extern "C" int sceSystemServiceParamGetInt(int param_id, int *value);
+
 namespace ogbox {
 
 namespace {
+
+// The Xbox language (1 English .. 9 Portuguese, the EEPROM's numbers) for the PS5's system
+// language, as PSFlycast follows it. English where the Xbox has no such language, or the
+// PS5 does not answer.
+int systemLanguage()
+{
+	int ps5 = -1;
+	const int result = sceSystemServiceParamGetInt(1, &ps5);
+	pshakux_log("language: Auto, the PS5's system language %d (answer 0x%08x)", ps5, (unsigned)result);
+	if (result != 0) {
+		return 1;
+	}
+	switch (ps5) {
+	case 0: return 2;                   // Japanese
+	case 4: return 3;                   // German
+	case 2: case 22: return 4;          // French, French (Canada)
+	case 3: case 20: return 5;          // Spanish, Spanish (Latin America)
+	case 5: return 6;                   // Italian
+	case 9: return 7;                   // Korean
+	case 10: case 11: return 8;         // Chinese (traditional, simplified)
+	case 7: case 17: return 9;          // Portuguese, Portuguese (Brazil)
+	default: return 1;                  // English and the rest
+	}
+}
 
 constexpr const char *kSettingsFile = "/data/ogbox/settings.txt";
 constexpr const char *kGamesDir = "/data/ogbox/games";
@@ -383,8 +410,8 @@ std::vector<Option> makeOptions()
 		kOnOff, "1", true });
 	// ---- Console: the Xbox itself
 	o.push_back({ "language", Section::Console, "Language",
-		"Affects the in-game language.",
-		{ { "auto", "Auto (English)" }, { "en", "English" }, { "ja", "Japanese" }, { "de", "Deutsch" },
+		"Affects the in-game language. Auto uses the PS5's system language, or English where the Xbox has no such language.",
+		{ { "auto", "Auto (PS5 language)" }, { "en", "English" }, { "ja", "Japanese" }, { "de", "Deutsch" },
 			{ "fr", "Fran\xC3\xA7" "ais" }, { "es", "Espa\xC3\xB1ol" }, { "it", "Italiano" }, { "ko", "Korean" },
 			{ "zh", "Chinese" }, { "pt", "Portugu\xC3\xAAs" } },
 		"auto", true });
@@ -1086,6 +1113,9 @@ std::vector<std::string> Settings::coreArgs() const
 	static const char *const kLanguages[] = { "en", "ja", "de", "fr", "es", "it", "ko", "zh", "pt" };
 	int lang = 1;
 	const std::string l = value("language");
+	if (l == "auto") {
+		lang = systemLanguage();
+	}
 	for (int i = 0; i < 9; i++) {
 		if (l == kLanguages[i]) {
 			lang = i + 1;
