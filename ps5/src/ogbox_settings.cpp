@@ -34,29 +34,6 @@ namespace ogbox {
 
 namespace {
 
-// The Xbox language (1 English .. 9 Portuguese, the EEPROM's numbers) for the PS5's system
-// language, as PSFlycast follows it. English where the Xbox has no such language, or the
-// PS5 does not answer.
-int systemLanguage()
-{
-	int ps5 = -1;
-	const int result = sceSystemServiceParamGetInt(1, &ps5);
-	pshakux_log("language: Auto, the PS5's system language %d (answer 0x%08x)", ps5, (unsigned)result);
-	if (result != 0) {
-		return 1;
-	}
-	switch (ps5) {
-	case 0: return 2;                   // Japanese
-	case 4: return 3;                   // German
-	case 2: case 22: return 4;          // French, French (Canada)
-	case 3: case 20: return 5;          // Spanish, Spanish (Latin America)
-	case 5: return 6;                   // Italian
-	case 9: return 7;                   // Korean
-	case 10: case 11: return 8;         // Chinese (traditional, simplified)
-	case 7: case 17: return 9;          // Portuguese, Portuguese (Brazil)
-	default: return 1;                  // English and the rest
-	}
-}
 
 constexpr const char *kSettingsFile = "/data/ogbox/settings.txt";
 constexpr const char *kGamesDir = "/data/ogbox/games";
@@ -1070,6 +1047,36 @@ unsigned Settings::speedLimit() const
 	return v == "150" ? 150u : v == "200" ? 200u : v == "300" ? 300u : v == "0" ? 0u : 100u;
 }
 
+// The Xbox language (1 English .. 9 Portuguese, the EEPROM's numbers) for the PS5's system
+// language, as PSFlycast follows it. English where the Xbox has no such language, or the
+// PS5 does not answer.
+int Settings::systemLanguage()
+{
+	static int s_lang;   // asked once: the PS5's setting doesn't change while OGBox runs
+	if (s_lang) {
+		return s_lang;
+	}
+	s_lang = 1;
+	int ps5 = -1;
+	const int result = sceSystemServiceParamGetInt(1, &ps5);
+	pshakux_log("language: Auto, the PS5's system language %d (answer 0x%08x)", ps5, (unsigned)result);
+	if (result != 0) {
+		return s_lang;
+	}
+	switch (ps5) {
+	case 0: s_lang = 2; break;                   // Japanese
+	case 4: s_lang = 3; break;                   // German
+	case 2: case 22: s_lang = 4; break;          // French, French (Canada)
+	case 3: case 20: s_lang = 5; break;          // Spanish, Spanish (Latin America)
+	case 5: s_lang = 6; break;                   // Italian
+	case 9: s_lang = 7; break;                   // Korean
+	case 10: case 11: s_lang = 8; break;         // Chinese (traditional, simplified)
+	case 7: case 17: s_lang = 9; break;          // Portuguese, Portuguese (Brazil)
+	default: break;                     // English and the rest
+	}
+	return s_lang;
+}
+
 std::vector<std::string> Settings::coreArgs() const
 {
 	std::vector<std::string> a;
@@ -1114,7 +1121,7 @@ std::vector<std::string> Settings::coreArgs() const
 	int lang = 1;
 	const std::string l = value("language");
 	if (l == "auto") {
-		lang = systemLanguage();
+		lang = Settings::systemLanguage();
 	}
 	for (int i = 0; i < 9; i++) {
 		if (l == kLanguages[i]) {
