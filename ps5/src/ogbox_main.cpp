@@ -10176,7 +10176,7 @@ public:
 	{
 		switch (page) {
 		case SP_PICTURE:
-			return { { "", { "render_scale", "aspect", "upscale", "fsr_sharpness", "fxaa", "ssaa_filter", "aniso", "lod_bias", "tex_role", "sharpen", "dither",
+			return { { "", { "render_scale", "aspect", "upscale", "fsr_sharpness", "fxaa", "msaa", "ssaa_filter", "aniso", "lod_bias", "tex_role", "sharpen", "dither",
 				"deband", "crt", "crop_overscan", "show_fps" } },
 				{ "Display", { "output_refresh", "vrr", "framegen", "framegen_rate", "framegen_quality" } },   // 1.0.4
 				{ "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour" } },
