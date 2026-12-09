@@ -9,5 +9,12 @@ author: Press5elect
 # (2 samples, linear), 4 -> 0x31222 (4 samples, Gaussian). With 2 the game draws its frames at
 # 1280 x 480 and filters them to 640 x 480 with the quincunx kernel: the blur. 1: 640 x 480,
 # no filter.
+# The device is made with no multisampling (mode 1, 0x1783A0), then set to mode 2 at once
+# (0x178613 push ecx = 2, the setter called at 0x178652). With only AAMode at 1, the setter at
+# 0x1797EA reset the device back to mode 1 while the loading thread drew the loading screen
+# (Reset frees the render target first and takes no lock): that thread's Clear read a null
+# target, and the game stopped as the cars loaded. 0x178613 push ebx (0 here) asks for mode 0,
+# which the setter ignores: the device stays as made, and AAMode 1 matches it, so no Reset.
 [default.xbe]
+0x00178613: 51 -> 53
 0x00291A00: 02 -> 01
