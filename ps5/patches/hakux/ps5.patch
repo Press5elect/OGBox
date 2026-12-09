@@ -647,6 +647,8 @@ native core's work tree (oldest first; author: subject):
              frame
   fffb758d64 Claude: io: a cache drive's file is closed without the sync (after xbased)
   9c856c41fa Claude: dirty: a host write counts the bytes it writes on each page, not past them
+  456f39b9f5 Claude: mm: a commit the title's RAM can't hold takes back the pages over the stacks
+             (after xbased)
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -56208,7 +56210,7 @@ index 801f0ffc80a504ef0d0188461ee03a6e184f8f35..7e6be6357908f6deca329088bf94ec6b
 +    return NULL;
 +}
 diff --git a/native/kernel/kernel.h b/native/kernel/kernel.h
-index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..debfb1453464ddeb6afeb470ad711428450af56e 100644
+index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..7c98c39fbed6a11cfccb4ebffd62f275ce281825 100644
 --- a/native/kernel/kernel.h
 +++ b/native/kernel/kernel.h
 @@ -23,13 +23,28 @@
@@ -56385,7 +56387,18 @@ index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..debfb1453464ddeb6afeb470ad711428
  
  bool nc_ps_stack_alloc(NcKernel *k, uint32_t size, uint32_t *base);
  /* The stack at base (size bytes, its pages gone) gives its slot back. */
-@@ -357,23 +422,44 @@ static inline uint32_t nc_ps_frame_top(const NcThread *t)
+@@ -349,6 +414,10 @@ NcThread *nc_ps_kernel_thread(NcKernel *k, uint32_t stack_size, int priority);
+ /* After a state's load: a page over the stacks of threads from a state saved
+  * before the FX save area (their frames sit nearer the top). */
+ void nc_ps_old_stacks(NcKernel *k);
++/* The bytes mapped over the threads' stack tops, and their give-back when the title's RAM ran out
++ * (at least want bytes if there are; the running thread's last); the bytes given back. */
++uint32_t nc_ps_over_bytes(NcKernel *k);
++uint32_t nc_ps_over_give_back(NcKernel *k, uint32_t want);
+ 
+ /* Where a thread's frames begin: under its FX save area and TLS (its stack's
+  * top in a state saved before the save area). */
+@@ -357,23 +426,44 @@ static inline uint32_t nc_ps_frame_top(const NcThread *t)
      return t->frame_top ? t->frame_top : t->stack_base;
  }
  
@@ -56430,7 +56443,7 @@ index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..debfb1453464ddeb6afeb470ad711428
  
  /* ex.c: the console's video settings, as the dashboard keeps them: the
   * EEPROM's video flags (XC_VIDEO_FLAGS: NC_VIDEO_*) and the AV pack the
-@@ -407,6 +493,23 @@ void nc_kernel_apu_spin(NcKernel *k, NcFrame *f);
+@@ -407,6 +497,23 @@ void nc_kernel_apu_spin(NcKernel *k, NcFrame *f);
  /* seh.c: RtlRaiseException and RtlUnwind, and their stubs. */
  void nc_seh_register(NcKernel *k);
  void nc_seh_stub(NcKernel *k, NcFrame *f, unsigned ordinal);
@@ -56454,7 +56467,7 @@ index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..debfb1453464ddeb6afeb470ad711428
  /* After the XBE is loaded: what the kernel exposes about the title. xbe_fd:
   * the XBE's host file when it isn't on the disc (else -1). */
  void nc_kernel_title_loaded(NcKernel *k, const struct NcDisc *disc, const struct NcDiscFile *xbe, int xbe_fd,
-@@ -441,20 +544,64 @@ bool nc_kernel_launch_xbe(const uint8_t page[NC_LAUNCH_PAGE], char *out, size_t
+@@ -441,20 +548,64 @@ bool nc_kernel_launch_xbe(const uint8_t page[NC_LAUNCH_PAGE], char *out, size_t
  /* After title_loaded on a relaunch: a contiguous page with page's contents
   * becomes LaunchDataPage. */
  void nc_kernel_launch_page_restore(NcKernel *k, const uint8_t page[NC_LAUNCH_PAGE]);
@@ -56522,7 +56535,7 @@ index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..debfb1453464ddeb6afeb470ad711428
  
  /* FILE_OBJECT.Event (a KEVENT): what a wait on a file handle waits for, set
   * when an I/O on the file issued without an event of its own completes. */
-@@ -485,6 +632,15 @@ unsigned nc_ke_held(uint64_t *out_ns, uint64_t *max_ns);
+@@ -485,6 +636,15 @@ unsigned nc_ke_held(uint64_t *out_ns, uint64_t *max_ns);
   * wait's deadline): later by the time the emulation was paused or held;
   * while the time stands still, as if it went on now. */
  uint64_t nc_ke_host_ns(uint64_t guest_ns);
@@ -56538,7 +56551,7 @@ index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..debfb1453464ddeb6afeb470ad711428
  /* The activity paused or resumed (NativeCoreActivity): see nc_pause_set. */
  void nc_kernel_set_paused(NcKernel *k, bool on);
  /* The guest's CPU in a kernel entry: blocks while the emulation is paused,
-@@ -526,6 +682,9 @@ void nc_intr_isr_line_set(uint8_t line);
+@@ -526,6 +686,9 @@ void nc_intr_isr_line_set(uint8_t line);
  /* io.c: before a save, paused: the disc reads in flight complete (NULL), or
   * why the state can't be taken now. */
  const char *nc_io_state_drain(NcKernel *k, uint64_t timeout_ns);
@@ -56548,7 +56561,7 @@ index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..debfb1453464ddeb6afeb470ad711428
  /* io.c: the cache partitions (3-5, bit n) the title uses: its utility
   * drive's and any it has a file open on. */
  unsigned nc_io_cache_partitions(void);
-@@ -548,6 +707,10 @@ uint32_t nc_ke_time_refreshes(void);
+@@ -548,6 +711,10 @@ uint32_t nc_ke_time_refreshes(void);
  /* Wakes waiting threads whose waits are satisfied or timed out. Returns the
   * earliest remaining timeout (host ns), or 0 if none. */
  uint64_t nc_ke_check_waits(NcKernel *k);
@@ -56559,7 +56572,7 @@ index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..debfb1453464ddeb6afeb470ad711428
  
  /* timer.c: timers and DPCs. */
  void nc_timer_register(NcKernel *k);
-@@ -583,6 +746,18 @@ void nc_io_close(NcKernel *k, uint32_t object);
+@@ -583,6 +750,18 @@ void nc_io_close(NcKernel *k, uint32_t object);
  /* Completes the overlapped disc reads the reader thread finished (cheap when
   * none did): on every kernel entry and in the scheduler's loop. */
  void nc_io_poll(NcKernel *k);
@@ -56578,7 +56591,7 @@ index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..debfb1453464ddeb6afeb470ad711428
  
  /* What a kernel thunk-table entry for ordinal resolves to, or 0. */
  uint32_t nc_kernel_resolve(const NcKernel *k, unsigned ordinal);
-@@ -597,11 +772,39 @@ void nc_kernel_callout(NcKernel *k, NcFrame *f, uint32_t routine, const uint32_t
+@@ -597,11 +776,39 @@ void nc_kernel_callout(NcKernel *k, NcFrame *f, uint32_t routine, const uint32_t
  void nc_kernel_callout_at_irql(NcKernel *k, NcFrame *f, uint32_t routine, const uint32_t *args, unsigned nargs,
                                 uint8_t irql);
  
@@ -56620,7 +56633,7 @@ index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..debfb1453464ddeb6afeb470ad711428
  /* From an alertable wait of the running thread: run its APCs first, then
   * continue at final_eip/final_esp with STATUS_USER_APC. */
  bool nc_apc_begin_frame(NcKernel *k, NcFrame *f, NcThread *t, uint32_t final_esp, uint32_t final_eip);
-@@ -621,12 +824,18 @@ void nc_intr_return(NcKernel *k);
+@@ -621,12 +828,18 @@ void nc_intr_return(NcKernel *k);
  void nc_kernel_dump_recent(int fd);
  /* Every guest thread: state, wait objects, top of stack (ps.c). */
  void nc_kernel_dump_threads(NcKernel *k, int fd);
@@ -56639,7 +56652,7 @@ index 68d2c9fb346c1e353c053d0073c8ee7ef518bf10..debfb1453464ddeb6afeb470ad711428
  /* In a kernel call, before the kernel reads (or, write, fills) the guest
   * buffer [va, va+len) with host I/O, which fails rather than faults on a
   * page the guest doesn't have: such a page is paged in as for the kernel's
-@@ -649,6 +858,19 @@ void nc_kernel_call_fault(NcKernel *k, uint32_t va, bool write);
+@@ -649,6 +862,19 @@ void nc_kernel_call_fault(NcKernel *k, uint32_t va, bool write);
   * (note, async-signal safe); the next system op makes it a hooked address
   * (flush); is_site answers the JIT's hook query; hook emulates it. */
  void nc_x86mmio_note(uint32_t eip);
@@ -56716,7 +56729,7 @@ index 0d893f53d93f8dd6b8600af46a07e83582d1967a..e03206c5e6f50245f63eab5a84b74b97
 +    g_live_slot = -1;
 +}
 diff --git a/native/kernel/mm.c b/native/kernel/mm.c
-index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e693a4ff3 100644
+index 06879c350fa67b35854e780f0b59d9e4ae2550c5..f6b9febf375dfe60baf82b0eca33776dff56e32e 100644
 --- a/native/kernel/mm.c
 +++ b/native/kernel/mm.c
 @@ -8,7 +8,10 @@
@@ -56869,7 +56882,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
  static Region *region_at(uint32_t va)
  {
      for (unsigned i = 0; i < g_nregions; i++) {
-@@ -196,9 +313,19 @@ static uint32_t find_free(uint32_t size, bool top_down)
+@@ -196,9 +313,31 @@ static uint32_t find_free(uint32_t size, bool top_down)
      return 0;
  }
  
@@ -56883,6 +56896,18 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
  static bool commit(NcKernel *k, uint32_t va, uint32_t size, bool zero)
  {
 -    for (uint32_t p = va; p < va + size;) {
++    /* OGBox 1.1.0 (after xbased #578): pages only the emulation spends, the ones over the threads'
++     * stacks (ps.c nc_ps_over_give_back), go back when they make up what's missing, and only
++     * then: a title sizing its heap by failures (64 MiB, then half...) keeps them for the reads
++     * past a stack's top they are there for. */
++    uint32_t want = 0;
++    for (uint32_t p = va; p < va + size; p += NC_PAGE) {
++        want += nc_vm_phys(k->vm, p) == UINT32_MAX ? NC_PAGE : 0;
++    }
++    const uint32_t free0 = nc_vm_free_bytes(k->vm);
++    if (want > free0 && (uint64_t)free0 + nc_ps_over_bytes(k) >= want) {
++        nc_ps_over_give_back(k, want - free0);
++    }
 +    uint32_t (*got)[2] = NULL;   /* the runs this call mapped: va, length */
 +    unsigned ngot = 0, cap = 0;
 +    bool ok = true;
@@ -56890,7 +56915,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
          if (nc_vm_phys(k->vm, p) != UINT32_MAX) {
              p += NC_PAGE;
              continue;
-@@ -207,21 +334,58 @@ static bool commit(NcKernel *k, uint32_t va, uint32_t size, bool zero)
+@@ -207,21 +346,58 @@ static bool commit(NcKernel *k, uint32_t va, uint32_t size, bool zero)
          while (p + run < va + size && nc_vm_phys(k->vm, p + run) == UINT32_MAX) {
              run += NC_PAGE;
          }
@@ -56960,7 +56985,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
  }
  
  /* One unmap (a syscall) per run of committed pages, then their physical
-@@ -260,6 +424,7 @@ static uint64_t NtAllocateVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t
+@@ -260,6 +436,7 @@ static uint64_t NtAllocateVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t
      }
  
      /* A commit at no address reserves the range too (VirtualAlloc(NULL, n, MEM_COMMIT)). */
@@ -56968,7 +56993,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      if (type & MEM_RESERVE || !base) {
          if (base) {
              uint32_t end = nc_align_up(base + size, NC_PAGE);
-@@ -278,6 +443,7 @@ static uint64_t NtAllocateVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t
+@@ -278,6 +455,7 @@ static uint64_t NtAllocateVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t
          if (!add_region(base, size, a[4], false)) {
              return NC_STATUS_NO_MEMORY;
          }
@@ -56976,7 +57001,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      } else {
          uint32_t end = nc_align_up(base + size, NC_PAGE);
          base &= ~(NC_PAGE - 1);
-@@ -289,11 +455,31 @@ static uint64_t NtAllocateVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t
+@@ -289,11 +467,31 @@ static uint64_t NtAllocateVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t
              return 0xC000002Du; /* STATUS_CONFLICTING_ADDRESSES-ish: not reserved */
          }
      }
@@ -57010,7 +57035,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      nc_vm_wr32(k->vm, a[0], base);
      nc_vm_wr32(k->vm, a[2], size);
      /* Only the big ones: a title's heap commits and decommits pages by the
-@@ -333,6 +519,7 @@ static uint64_t NtFreeVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -333,6 +531,7 @@ static uint64_t NtFreeVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
              return NC_STATUS_NO_MEMORY;
          }
          size = end - base;
@@ -57018,7 +57043,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
          decommit(k, base, size);
          if (base > r->base) {
              r->size = base - r->base;
-@@ -346,6 +533,7 @@ static uint64_t NtFreeVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -346,6 +545,7 @@ static uint64_t NtFreeVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
          uint32_t end = size ? nc_align_up(base + size, NC_PAGE) : r->base + r->size;
          base &= ~(NC_PAGE - 1);
          size = end - base;
@@ -57026,7 +57051,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
          decommit(k, base, size);
      } else {
          return NC_STATUS_INVALID_PARAMETER;
-@@ -355,6 +543,44 @@ static uint64_t NtFreeVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -355,6 +555,44 @@ static uint64_t NtFreeVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
      return NC_STATUS_SUCCESS;
  }
  
@@ -57071,7 +57096,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
  /* NtProtectVirtualMemory(BaseAddress, RegionSize, NewProtect, OldProtect). Guest
   * memory is flat here (no access checks), so the protection is recorded for
   * NtQueryVirtualMemory and the old one returned; the range rounds out to pages
-@@ -363,6 +589,14 @@ static uint64_t NtProtectVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *
+@@ -363,6 +601,14 @@ static uint64_t NtProtectVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *
  {
      uint32_t base = nc_vm_rd32(k->vm, a[0]);
      const uint32_t end = nc_align_up(base + nc_vm_rd32(k->vm, a[1]), NC_PAGE);
@@ -57086,7 +57111,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      base &= ~(NC_PAGE - 1);
      const uint32_t size = end - base;
      if (!size) {
-@@ -378,6 +612,9 @@ static uint64_t NtProtectVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *
+@@ -378,6 +624,9 @@ static uint64_t NtProtectVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *
      if (r && base == r->base && size == r->size) {
          r->protect = a[2];
      }
@@ -57096,7 +57121,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      nc_vm_wr32(k->vm, a[0], base);
      nc_vm_wr32(k->vm, a[1], size);
      nc_vm_wr32(k->vm, a[3], old);
-@@ -418,7 +655,7 @@ static uint64_t NtQueryVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -418,7 +667,7 @@ static uint64_t NtQueryVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
          info[5] = committed ? r->protect : 0;
          info[6] = r->image ? MEM_IMAGE : MEM_PRIVATE;
      }
@@ -57105,7 +57130,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      return NC_STATUS_SUCCESS;
  }
  
-@@ -533,6 +770,65 @@ static void log_phys_map(NcKernel *k)
+@@ -533,6 +782,65 @@ static void log_phys_map(NcKernel *k)
      nc_log("hakuX-native", "%s", line);
  }
  
@@ -57171,7 +57196,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
  static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t hi, uint32_t align,
                               uint32_t protect, uint32_t ra)
  {
-@@ -548,6 +844,18 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
+@@ -548,6 +856,18 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
      if (pa == UINT32_MAX && g_ncontig < MAX_CONTIG && nc_vm_free_bytes(k->vm) >= size) {
          pa = nc_vm_alloc_phys_compact(k->vm, size, lo, hi, align, &moved);
      }
@@ -57190,7 +57215,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      if (pa != UINT32_MAX && moved) {
          static unsigned s_moves;
          const unsigned n = ++s_moves;
-@@ -568,7 +876,10 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
+@@ -568,7 +888,10 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
          if (n <= 4 || !(n & (n - 1))) {
              char runs[400];
              nc_vm_free_runs(k->vm, runs, sizeof(runs));
@@ -57202,7 +57227,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
                     nc_vm_free_bytes(k->vm) >> 10, runs);
              log_splitters(k);
              log_phys_map(k);
-@@ -577,7 +888,7 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
+@@ -577,7 +900,7 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
          return 0;
      }
      s_failed = 0;
@@ -57211,7 +57236,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      /* An aligned block below another leaves the pages its alignment skipped
       * free between them, and virtual memory takes the highest free pages:
       * the block takes them too. On the console the blocks pack: what runs
-@@ -588,12 +899,15 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
+@@ -588,12 +911,15 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
       * pages, and the front end died on a null buffer at car select. */
      uint32_t slack = 0;
      const uint32_t top = pa + size;
@@ -57228,7 +57253,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      return va;
  }
  
-@@ -622,8 +936,11 @@ static void contig_free(NcKernel *k, uint32_t va, uint32_t ra)
+@@ -622,8 +948,11 @@ static void contig_free(NcKernel *k, uint32_t va, uint32_t ra)
  {
      Contig *c = contig_at(va);
      if (c) {
@@ -57240,7 +57265,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      } else if (va) {
          static unsigned s_logged; /* a free that matches no block keeps its memory */
          if (s_logged++ < 16) {
-@@ -670,7 +987,7 @@ static uint64_t MmAllocateContiguousMemory(NcKernel *k, NcFrame *f, const uint32
+@@ -670,7 +999,7 @@ static uint64_t MmAllocateContiguousMemory(NcKernel *k, NcFrame *f, const uint32
   * a hang before the title screen). */
  static uint64_t MmAllocateContiguousMemoryEx(NcKernel *k, NcFrame *f, const uint32_t *a)
  {
@@ -57249,7 +57274,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      return contig_alloc(k, a[0], a[1], hi, a[3] ? a[3] : NC_PAGE, a[4], caller_of(k, f));
  }
  
-@@ -681,9 +998,15 @@ static uint64_t MmFreeContiguousMemory(NcKernel *k, NcFrame *f, const uint32_t *
+@@ -681,9 +1010,15 @@ static uint64_t MmFreeContiguousMemory(NcKernel *k, NcFrame *f, const uint32_t *
      return 0;
  }
  
@@ -57266,7 +57291,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      return contig_alloc(k, a[0], 0, 0, NC_PAGE, a[1], caller_of(k, f));
  }
  
-@@ -707,13 +1030,43 @@ static uint64_t MmQueryAllocationSize(NcKernel *k, NcFrame *f, const uint32_t *a
+@@ -707,13 +1042,43 @@ static uint64_t MmQueryAllocationSize(NcKernel *k, NcFrame *f, const uint32_t *a
      return r ? r->size : 0;
  }
  
@@ -57310,7 +57335,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      nc_vm_pin(k->vm, pa, true, 0); /* the title may keep it: the page stays put */
      return pa;
  }
-@@ -725,7 +1078,10 @@ static uint64_t MmIsAddressValid(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -725,7 +1090,10 @@ static uint64_t MmIsAddressValid(NcKernel *k, NcFrame *f, const uint32_t *a)
  }
  
  /* MmLockUnlockBufferPages(BaseAddress, NumberOfBytes, UnlockPages): locked
@@ -57322,7 +57347,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
  static uint64_t MmLockUnlockBufferPages(NcKernel *k, NcFrame *f, const uint32_t *a)
  {
      if (!a[1]) {
-@@ -733,9 +1089,13 @@ static uint64_t MmLockUnlockBufferPages(NcKernel *k, NcFrame *f, const uint32_t
+@@ -733,9 +1101,13 @@ static uint64_t MmLockUnlockBufferPages(NcKernel *k, NcFrame *f, const uint32_t
      }
      const uint64_t end = (uint64_t)a[0] + a[1];
      for (uint64_t va = a[0] & ~(NC_PAGE - 1); va < end; va += NC_PAGE) {
@@ -57338,7 +57363,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
          }
      }
      return 0;
-@@ -872,14 +1232,19 @@ uint32_t nc_mm_keep_restore(NcKernel *k)
+@@ -872,14 +1244,19 @@ uint32_t nc_mm_keep_restore(NcKernel *k)
          const uint32_t size = nc_align_up(len ? len : 1, NC_PAGE);
          const bool fits = (va & NC_CONTIG_WINDOW) && pa < k->vm->ram_size && size <= k->vm->ram_size - pa &&
                            g_ncontig < MAX_CONTIG;
@@ -57359,7 +57384,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
          g_kept[g_nkept].va = va;
          g_kept[g_nkept++].len = len;
          nc_log("hakuX-native-mm", "kept memory %08x+%u restored", va, len);
-@@ -929,17 +1294,30 @@ static uint64_t MmSetAddressProtect(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -929,17 +1306,30 @@ static uint64_t MmSetAddressProtect(NcKernel *k, NcFrame *f, const uint32_t *a)
  
  /* MmClaimGpuInstanceMemory(NumberOfBytes, NumberOfPaddingBytes): the GPU's
   * instance memory sits at the top of RAM below a 64 KiB pad; the result is
@@ -57396,7 +57421,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      }
      return NC_CONTIG_WINDOW | g_gpu_instance_end;
  }
-@@ -958,12 +1336,14 @@ static uint64_t MmCreateKernelStack(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -958,12 +1348,14 @@ static uint64_t MmCreateKernelStack(NcKernel *k, NcFrame *f, const uint32_t *a)
      if (!nc_ps_stack_alloc(k, nc_align_up(a[0], NC_PAGE), &base)) {
          return 0;
      }
@@ -57411,7 +57436,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      decommit(k, a[1], a[0] - a[1]);
      if (a[0] > a[1]) {
          nc_ps_stack_free(k, a[1], a[0] - a[1]);
-@@ -979,31 +1359,64 @@ static uint64_t MmQueryStatistics(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -979,31 +1371,64 @@ static uint64_t MmQueryStatistics(NcKernel *k, NcFrame *f, const uint32_t *a)
      if (nc_vm_rd32(k->vm, a[0]) != 0x24) {
          return NC_STATUS_INVALID_PARAMETER;
      }
@@ -57490,7 +57515,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
      nc_kernel_impl(k, "NtAllocateVirtualMemory", NtAllocateVirtualMemory);
      nc_kernel_impl(k, "NtFreeVirtualMemory", NtFreeVirtualMemory);
      nc_kernel_impl(k, "NtQueryVirtualMemory", NtQueryVirtualMemory);
-@@ -1050,6 +1463,22 @@ bool nc_mm_state_save(NcBuf *b)
+@@ -1050,6 +1475,22 @@ bool nc_mm_state_save(NcBuf *b)
      return true;
  }
  
@@ -57513,7 +57538,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..e43d35466a5b60034316c9bb7038413e
  bool nc_mm_state_load(NcRd *r, unsigned v)
  {
      NcMmState st = {0};
-@@ -1058,14 +1487,21 @@ bool nc_mm_state_load(NcRd *r, unsigned v)
+@@ -1058,14 +1499,21 @@ bool nc_mm_state_load(NcRd *r, unsigned v)
          return false;
      }
      memset(g_regions, 0, sizeof(g_regions));
@@ -59292,7 +59317,7 @@ index 2b6706aa8f5570e400daeeff05802b54e3a5ee8e..dcb85336797c9bcee4af0481999f9c8a
      }
      if (pool_grow(k, size)) {
 diff --git a/native/kernel/ps.c b/native/kernel/ps.c
-index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f18a0627b7 100644
+index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..682c0fd8a95dc483302c562321f7e072e7b6817f 100644
 --- a/native/kernel/ps.c
 +++ b/native/kernel/ps.c
 @@ -18,6 +18,7 @@
@@ -59366,9 +59391,58 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
              n++;
          }
      }
-@@ -255,8 +270,13 @@ void nc_ps_old_stacks(NcKernel *k)
+@@ -254,9 +269,62 @@ void nc_ps_old_stacks(NcKernel *k)
+     }
  }
  
++/* OGBox 1.1.0 (after xbased #578): the title's RAM ran out (mm.c commit): the pages over the
++ * threads' stack tops (thread_create) go back, the running thread's last, at least want bytes if
++ * there are; the console spends no RAM there. 4D530021 relaunches itself after a mission's review
++ * and its second boot commits 28 KiB with 24 free; refused, it read through the null its
++ * allocator returned and stopped. A thread whose pages went keeps its slot's addresses up to its
++ * stack's top (nc_ps_schedule gives back the pages it finds mapped). */
++uint32_t nc_ps_over_bytes(NcKernel *k)
++{
++    uint32_t n = 0;
++    for (unsigned i = 0; i < NC_MAX_THREADS; i++) {
++        const NcThread *t = &k->threads[i];
++        if (t->state == NC_T_FREE || t->stack_base >= NC_GPU_WINDOW) {
++            continue;
++        }
++        for (uint32_t p = t->stack_base; p < t->stack_base + STACK_OVER; p += NC_PAGE) {
++            n += nc_vm_phys(k->vm, p) != UINT32_MAX ? NC_PAGE : 0;
++        }
++    }
++    return n;
++}
++
++uint32_t nc_ps_over_give_back(NcKernel *k, uint32_t want)
++{
++    uint32_t freed = 0;
++    for (unsigned pass = 0; pass < 2 && freed < want; pass++) {
++        for (unsigned i = 0; i < NC_MAX_THREADS && freed < want; i++) {
++            const NcThread *t = &k->threads[i];
++            if (t->state == NC_T_FREE || t->stack_base >= NC_GPU_WINDOW || (t == k->current) != (pass == 1)) {
++                continue;
++            }
++            for (uint32_t p = t->stack_base; p < t->stack_base + STACK_OVER; p += NC_PAGE) {
++                const uint32_t pa = nc_vm_phys(k->vm, p);
++                if (pa != UINT32_MAX) {
++                    nc_vm_unmap(k->vm, p, NC_PAGE);
++                    nc_vm_free_phys(k->vm, pa & ~(NC_PAGE - 1), NC_PAGE);
++                    freed += NC_PAGE;
++                }
++            }
++        }
++    }
++    static unsigned s_logged;
++    if (freed && s_logged++ < 8) {
++        nc_log("hakuX-native", "ps: the title's RAM ran out: the %u KiB over the threads' stacks given back "
++               "(first 8 logged)", freed >> 10);
++    }
++    return freed;
++}
++
  /* KPCR fields that follow the running thread. */
 +/* OGBox 0.0.2: the guest thread running (its id: t8...), for the host's samplers (which thread a
 + * busy guest is busy in); written at each switch */
@@ -59380,7 +59454,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
      nc_vm_wr32(k->vm, k->kpcr_va + PCR_EXCEPTION_LIST, t->exception_list);
      nc_vm_wr32(k->vm, k->kpcr_va + PCR_STACK_BASE, t->tib_base ? t->tib_base : t->stack_base);
      nc_vm_wr32(k->vm, k->kpcr_va + PCR_STACK_LIMIT, t->stack_limit);
-@@ -295,7 +315,7 @@ NcThread *nc_ps_kernel_thread(NcKernel *k, uint32_t stack_size, int priority)
+@@ -295,7 +363,7 @@ NcThread *nc_ps_kernel_thread(NcKernel *k, uint32_t stack_size, int priority)
  {
      NcThread *t = thread_create(k, stack_size, 0, 0);
      if (t) {
@@ -59389,7 +59463,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
          nc_log("hakuX-native", "ps: kernel thread %u, priority %d, stack %08x-%08x", t->id, priority,
                 t->stack_limit, t->stack_base);
      }
-@@ -320,6 +340,7 @@ void nc_ps_slice_end(NcKernel *k, uint64_t now)
+@@ -320,6 +388,7 @@ void nc_ps_slice_end(NcKernel *k, uint64_t now)
      if (!cur || cur != k->slice_thread || cur->state != NC_T_RUNNING) {
          return; /* an ISR or a DPC runs: the slice ends once its thread is back */
      }
@@ -59397,7 +59471,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
      for (unsigned i = 0; i < k->threads_hi; i++) {
          const NcThread *t = &k->threads[i];
          if (t != cur && t->state == NC_T_READY && !t->suspend && t->priority >= cur->priority) {
-@@ -336,14 +357,86 @@ void nc_ps_slice_end(NcKernel *k, uint64_t now)
+@@ -336,14 +405,86 @@ void nc_ps_slice_end(NcKernel *k, uint64_t now)
      k->slice_due_ns = now + quantum_ns(k);
  }
  
@@ -59486,7 +59560,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
  void nc_ps_schedule(NcKernel *k, NcFrame *f)
  {
      g_nc_sched.schedules++;
-@@ -414,7 +507,7 @@ void nc_ps_schedule(NcKernel *k, NcFrame *f)
+@@ -414,7 +555,7 @@ void nc_ps_schedule(NcKernel *k, NcFrame *f)
          } else {
              for (unsigned n = 0; n < NC_MAX_THREADS; n++) {
                  NcThread *t = &k->threads[(start + n) % NC_MAX_THREADS];
@@ -59495,7 +59569,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
                      continue;
                  }
                  if (!t->ready_seq) {
-@@ -426,6 +519,9 @@ void nc_ps_schedule(NcKernel *k, NcFrame *f)
+@@ -426,6 +567,9 @@ void nc_ps_schedule(NcKernel *k, NcFrame *f)
                  }
              }
          }
@@ -59505,7 +59579,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
          if (next) {
              break;
          }
-@@ -442,9 +538,20 @@ void nc_ps_schedule(NcKernel *k, NcFrame *f)
+@@ -442,9 +586,20 @@ void nc_ps_schedule(NcKernel *k, NcFrame *f)
              return;
          }
          g_nc_sched.idles++;
@@ -59527,7 +59601,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
      if (next == k->resume_first) {
          k->resume_first = NULL;
      }
-@@ -454,8 +561,19 @@ void nc_ps_schedule(NcKernel *k, NcFrame *f)
+@@ -454,8 +609,19 @@ void nc_ps_schedule(NcKernel *k, NcFrame *f)
      if (cur && cur != next && cur->state == NC_T_TERMINATED) {
          /* Off its stack for good: the pages go back (titles start threads per
           * movie and load), the slot can hold a new thread. Its ETHREAD stays,
@@ -59549,7 +59623,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
          for (uint32_t p = cur->stack_limit; p < end; p += NC_PAGE) {
              const uint32_t pa = nc_vm_phys(k->vm, p);
              if (pa != UINT32_MAX) {
-@@ -463,8 +581,9 @@ void nc_ps_schedule(NcKernel *k, NcFrame *f)
+@@ -463,8 +629,9 @@ void nc_ps_schedule(NcKernel *k, NcFrame *f)
                  nc_vm_free_phys(k->vm, pa & ~(NC_PAGE - 1), NC_PAGE);
              }
          }
@@ -59560,7 +59634,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
      }
      nc_frame_load(f, &next->ctx);
      next->fresh = false;
-@@ -492,9 +611,96 @@ void nc_ps_terminate_current(NcKernel *k, uint32_t status)
+@@ -492,9 +659,96 @@ void nc_ps_terminate_current(NcKernel *k, uint32_t status)
      t->state = NC_T_TERMINATED;
      nc_vm_wr32(k->vm, t->ethread + ET_EXIT_STATUS, status);
      nc_vm_wr32(k->vm, t->ethread + KT_SIGNAL_STATE, 1); /* the thread object is signaled */
@@ -59657,7 +59731,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
  /* PsCreateSystemThreadEx(ThreadHandle, ThreadExtensionSize, KernelStackSize, TlsDataSize,
   *   ThreadId, StartRoutine, StartContext, CreateSuspended, DebuggerThread, SystemRoutine).
   * TLS data sits at the top of the stack. With a SystemRoutine the thread starts in
-@@ -531,12 +737,26 @@ static uint64_t PsCreateSystemThreadEx(NcKernel *k, NcFrame *f, const uint32_t *
+@@ -531,12 +785,26 @@ static uint64_t PsCreateSystemThreadEx(NcKernel *k, NcFrame *f, const uint32_t *
      }
      t->state = NC_T_READY;
      t->suspend = (a[7] & 0xff) ? 1 : 0;
@@ -59684,7 +59758,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
  /* The thread a handle names (NtCurrentThread is -2). */
  static NcThread *thread_of_handle(NcKernel *k, uint32_t handle)
  {
-@@ -584,6 +804,11 @@ static uint64_t NtSuspendThread(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -584,6 +852,11 @@ static uint64_t NtSuspendThread(NcKernel *k, NcFrame *f, const uint32_t *a)
      if (!t) {
          return NC_STATUS_INVALID_HANDLE;
      }
@@ -59696,7 +59770,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
      uint32_t prev = suspend(k, t);
      if (a[1]) {
          nc_vm_wr32(k->vm, a[1], prev);
-@@ -612,10 +837,16 @@ static uint64_t NtResumeThread(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -612,10 +885,16 @@ static uint64_t NtResumeThread(NcKernel *k, NcFrame *f, const uint32_t *a)
      return NC_STATUS_SUCCESS;
  }
  
@@ -59714,7 +59788,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
      return t ? suspend(k, t) : 0;
  }
  
-@@ -625,30 +856,126 @@ static uint64_t KeResumeThread(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -625,30 +904,126 @@ static uint64_t KeResumeThread(NcKernel *k, NcFrame *f, const uint32_t *a)
      return t ? resume(k, t) : 0;
  }
  
@@ -59843,7 +59917,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
      const uint64_t now = nc_ke_now_ns();
      for (unsigned i = 0; i < NC_MAX_THREADS; i++) {
          const NcThread *t = &k->threads[i];
-@@ -658,8 +985,15 @@ void nc_kernel_dump_threads(NcKernel *k, int fd)
+@@ -658,8 +1033,15 @@ void nc_kernel_dump_threads(NcKernel *k, int fd)
          const bool cur = t == k->current;
          const uint32_t eip = cur && k->frame ? nc_frame_eip(k->frame) : nc_context_eip(&t->ctx);
          const uint32_t esp = cur && k->frame ? nc_frame_gpr(k->frame, NC_ESP) : nc_context_gpr(&t->ctx, NC_ESP);
@@ -59861,7 +59935,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
          if (t->state == NC_T_WAITING) {
              n += snprintf(line + n, sizeof(line) - (size_t)n, " | wait%s%s", t->wait.wait_all ? " all" : "",
                            t->wait.alertable ? " alertable" : "");
-@@ -667,11 +1001,25 @@ void nc_kernel_dump_threads(NcKernel *k, int fd)
+@@ -667,11 +1049,25 @@ void nc_kernel_dump_threads(NcKernel *k, int fd)
                  n += snprintf(line + n, sizeof(line) - (size_t)n, " in %lld ms",
                                (long long)((int64_t)(t->wait.deadline_ns - now) / 1000000));
              }
@@ -59890,7 +59964,7 @@ index e9f43c1f789f07c646fc44cc1090e8b3eeab73e3..2a12b3294a0dc45ea96379ee631968f1
              }
              if (t->wait.cs) {
                  n += snprintf(line + n, sizeof(line) - (size_t)n, " cs %08x", t->wait.cs);
-@@ -693,7 +1041,39 @@ void nc_kernel_dump_threads(NcKernel *k, int fd)
+@@ -693,7 +1089,39 @@ void nc_kernel_dump_threads(NcKernel *k, int fd)
                  }
              }
          }
