@@ -10,6 +10,8 @@
 #
 #   PS5_CLANG        the host clang the SDK's compiler wrappers drive. LLVM 20's
 #                    (/usr/lib/llvm-20/bin/clang): with clang 18, RADV's weak imports do not link.
+#   PSHAKUX_LTO      1 (default): full LTO, the title's own code at -O3 optimised as one program at
+#                    the link (ps5/CMakeLists.txt, tools/link-title.sh); 0: -O2 objects, as before
 #   HAKUX_SRC        the hakuX tree to build (default vendor/hakuX: upstream at the pin of
 #                    tools/fetch-hakux.sh). HAKUX_SRC=../hakuX-native builds the native CPU
 #                    backend's work tree as it is (read, never written: tools/prepare-hakux.sh)
@@ -35,7 +37,13 @@ vulkan=$(cd -- "${PS5_VULKAN_DIR:-$root/../PS5_Vulkan}" && pwd)
 sdk=$(bash "$ps5/tools/setup-sdk.sh")
 build="$root/build/ps5"
 ninja=$(command -v ninja || echo "$HOME/.local/bin/ninja")
+# LLVM 20's clang when it is installed (the link's lld is LLVM 20's; full LTO reads the bitcode
+# there), else the PATH's
+if [[ -z ${PS5_CLANG:-} && -x /usr/lib/llvm-20/bin/clang ]]; then
+    PS5_CLANG=/usr/lib/llvm-20/bin/clang
+fi
 export PS5_CLANG=${PS5_CLANG:-$(command -v clang || true)}
+lto=${PSHAKUX_LTO:-1}
 case $("$PS5_CLANG" --version 2>/dev/null | sed -n 's/.*clang version \([0-9]*\).*/\1/p' | head -1) in
     1[0-9]) echo "build.sh: $PS5_CLANG is older than LLVM 20: RADV's weak imports will not link (PS5_CLANG=/usr/lib/llvm-20/bin/clang)" >&2 ;;
 esac
@@ -52,7 +60,7 @@ cpu=${NC_CPU:-native}
 hole=${PSHAKUX_WINDOW_HOLE_END:-0x80120000u}
 
 # (Configured again when what it is configured with changes.)
-configure="$ps5|$hakux_tree|$cpu|$hole|$vulkan|$sdk|$rte_dir"
+configure="$ps5|$hakux_tree|$cpu|$hole|$vulkan|$sdk|$rte_dir|$PS5_CLANG|lto=$lto"
 if [[ -f $build/build.ninja && $(cat "$build/configure-flags.txt" 2>/dev/null) != "$configure" ]]; then
     rm -f "$build/CMakeCache.txt" "$build/build.ninja"
 fi
@@ -63,6 +71,7 @@ if [[ ! -f $build/build.ninja ]]; then
         -DCMAKE_TOOLCHAIN_FILE="$sdk/toolchain/prospero.cmake" \
         -DPS5_VULKAN_DIR="$vulkan" -DHAKUX_DIR="$hakux_dir" -DHAKUX_SOURCE_TREE="$hakux_tree" -DNC_CPU="$cpu" \
         -DPSHAKUX_WINDOW_HOLE_END="$hole" -DPSHAKUX_RTE_DIR="$rte_dir" \
+        -DPSHAKUX_LTO="$([[ $lto == 0 ]] && echo OFF || echo ON)" \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_VERBOSE_MAKEFILE=OFF > "$build.configure.log" 2>&1 \
         || { cat "$build.configure.log" >&2; exit 1; }
     grep 'OGBox:' "$build.configure.log" | sed 's/^-- /    /' >&2 || true

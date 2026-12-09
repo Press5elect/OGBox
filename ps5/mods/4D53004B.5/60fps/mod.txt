@@ -1,0 +1,12 @@
+name: 60 fps
+description: Races at 60 frames a second instead of 30. A race steps one vblank's time each frame, so if the console can't keep up at your internal resolution the race slows down instead of skipping: lower the resolution then. The menus already run at 60.
+author: hakuX
+
+# hakuX's 60 fps mod for 4D53004B version 2 (its mods/4D53004B.2/60fps), for version 5: this
+# XBE has the same code at every address it names (checked against the disc's default.xbe).
+# The vblanks a race frame takes: the PresentInterval setting (0x291A04, 2), which the race's
+# start (0xEBD3A, 0xF5A49, 0xF5C29) gives the present interval setter (0x177C70:
+# TWO_OR_IMMEDIATE -> ONE_OR_IMMEDIATE, D3D's 0x1D093C). The menus already take one. The game
+# steps by the vblanks a frame takes / the refresh rate: 2/60 -> 1/60 s.
+[default.xbe]
+0x00291A04: 02 -> 01

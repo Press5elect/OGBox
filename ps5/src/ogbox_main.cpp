@@ -1522,6 +1522,8 @@ public:
 	VkPipeline smaaEdge{ VK_NULL_HANDLE }, smaaWeight{ VK_NULL_HANDLE }, smaaBlend{ VK_NULL_HANDLE },
 		pipelineSsaa{ VK_NULL_HANDLE };
 	double fpsSince{ -1.0 };
+	double lastPictureAt{ 0.0 };   // when the last game frame was taken (the frame rate's clock)
+	bool holdSaid{ false };
 	uint64_t fpsPictures{ 0 }, fpsDraws{ 0 };
 	float fps{ 0.0f }, drawRate{ 0.0f };
 	std::vector<std::string> bootLines;
@@ -4213,6 +4215,14 @@ public:
 		}
 		uint32_t fw = 0, fh = 0;
 		pshx_core_display_pickup();   // 0.0.4: the guest's vblank keeps clear of it
+		/* a 60 Hz game on a 120 Hz screen: a new frame only at its vblank's last pickup, so that one the game
+		 * flipped a little late is not shown a refresh late (hakuX nv2a.c nc_dev_nv2a_display_hold); frame
+		 * generation paces its own pictures */
+		const bool hold = (fgWanted == ogbox::FgMethod::Off || fgFailed) && pshx_core_display_hold();
+		if (hold && !holdSaid) {
+			holdSaid = true;
+			pshakux_log("presenter: the game's vblank spans refreshes: a new frame is taken at its last pickup");
+		}
 		// 0.0.4: the HLE GPU copies the frame straight into the staging buffer where it can
 		const double takeFrom = now_seconds();
 		/* one device: the HLE GPU's display image itself, copied into the staging buffer on the GPU in
@@ -4230,7 +4240,7 @@ public:
 		uint32_t rowW = w;             // its rows' pitch in pixels
 		if (slot) {
 			Staging &s = staging[currentBuffer];
-			if (!pshx_core_take_slot(&frameSeen, &slotFrame)) {
+			if (hold || !pshx_core_take_slot(&frameSeen, &slotFrame)) {
 				return;
 			}
 			slotHeld = true;
@@ -4240,7 +4250,7 @@ public:
 		} else if (presentWait) {
 			Staging &s = staging[currentBuffer];
 			ensureStaging(s, VkDeviceSize(w) * h * 4);
-			if (!pshx_core_take_frame_into(&frameSeen, s.mapped, static_cast<size_t>(s.size), w * 4, w, h, &fw, &fh)) {
+			if (hold || !pshx_core_take_frame_into(&frameSeen, s.mapped, static_cast<size_t>(s.size), w * 4, w, h, &fw, &fh)) {
 				return;
 			}
 		} else {
@@ -4249,6 +4259,9 @@ public:
 			const int got = take.pass(++takePass, takeFrom, pictureBuffer, static_cast<int>(currentBuffer),
 				[&]() { return pshx_core_take_poll(&frameSeen, &fw, &fh); },
 				[&](size_t i) {
+					if (hold) {
+						return static_cast<int>(ogbox::kTakeNone);   // a copy in flight is still picked up
+					}
 					Staging &t = staging[i];
 					ensureStaging(t, VkDeviceSize(w) * h * 4);
 					takeRowW = w;
@@ -4287,6 +4300,7 @@ public:
 		uploadFrom = static_cast<int>(into);
 		showingLogo = false;
 		showingFrozen = false;
+		lastPictureAt = now_seconds();
 		if (!picturesTaken++) {
 			pshakux_log("presenter: the first frame, %ux%u, after %llu display frames%s", fw, fh,
 				static_cast<unsigned long long>(framesDrawn), slot ? " (one device: the HLE GPU's display image, copied on the GPU)" : "");
@@ -6095,14 +6109,18 @@ public:
 	void drawGame()
 	{
 		const int state = pshx_core_state();
-		// the frame rate: the game's frames that reached the screen, each half second
+		/* the frame rate: the game's frames that reached the screen, each half second; timed from frame to frame
+		 * (a half second's whole frames over the half second read 58 or 62 for a steady 60) */
 		const double now = now_seconds();
-		if (fpsSince < 0.0) {
-			fpsSince = now;
+		if (fpsSince < 0.0 || now - lastPictureAt >= 1.0) {
+			if (fpsSince >= 0.0 && now - fpsSince >= 0.5) {
+				fps = 0.0f;   // no frame for a second
+			}
+			fpsSince = picturesTaken ? lastPictureAt : now;
 			fpsPictures = picturesTaken;
-		} else if (now - fpsSince >= 0.5) {
-			fps = static_cast<float>(static_cast<double>(picturesTaken - fpsPictures) / (now - fpsSince));
-			fpsSince = now;
+		} else if (now - fpsSince >= 0.5 && lastPictureAt > fpsSince) {
+			fps = static_cast<float>(static_cast<double>(picturesTaken - fpsPictures) / (lastPictureAt - fpsSince));
+			fpsSince = lastPictureAt;
 			fpsPictures = picturesTaken;
 		}
 		pollTrainer();
@@ -10176,7 +10194,7 @@ public:
 	{
 		switch (page) {
 		case SP_PICTURE:
-			return { { "", { "render_scale", "aspect", "upscale", "fsr_sharpness", "fxaa", "ssaa_filter", "aniso", "lod_bias", "tex_role", "sharpen", "dither",
+			return { { "", { "render_scale", "aspect", "upscale", "fsr_sharpness", "fxaa", "msaa", "ssaa_filter", "aniso", "lod_bias", "tex_role", "sharpen", "dither",
 				"deband", "crt", "crop_overscan", "show_fps" } },
 				{ "Display", { "output_refresh", "vrr", "framegen", "framegen_rate", "framegen_quality" } },   // 1.0.4
 				{ "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour" } },

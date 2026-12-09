@@ -120,6 +120,9 @@ int pshx_core_take_poll(uint64_t *seen, uint32_t *w, uint32_t *h);
  * beside the panel and now and then landing on a pickup (a frame shown twice, the next never). */
 void pshx_core_display_vsync(void);
 void pshx_core_display_pickup(void);
+/* OGBox: this pickup leaves a new frame for the next one (a 60 Hz game on a 120 Hz screen: each frame
+ * taken at its vblank's last pickup, so one flipped a little late is not shown a refresh late) */
+bool pshx_core_display_hold(void);
 /* The size the next frame has (the HLE GPU's display; 0 x 0 before the first). */
 void pshx_core_frame_size(uint32_t *w, uint32_t *h);
 

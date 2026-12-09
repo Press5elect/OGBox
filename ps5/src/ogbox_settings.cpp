@@ -125,6 +125,13 @@ std::vector<Option> makeOptions()
 		"Sharpening brings back detail).",
 		{ { "0", "Off" }, { "1", "FXAA" }, { "smaa", "SMAA" }, { "ssaa", "SSAA" }, { "ssaa_smaa", "SSAA + SMAA" },
 			{ "quincunx", "Quincunx" } }, "0", true });
+	/* MSAA: the game's 3D drawn with the GPU's multisampling at the internal resolution (hakuX-native's
+	 * vk/back.c, NC_HLE_MSAA 2 or 4); with Anti-aliasing's filters or without */
+	o.push_back({ "msaa", Section::Graphics, "MSAA",
+		"Multisample anti-aliasing: the edges of 3D shapes drawn smooth by the GPU, at any internal resolution, "
+		"without blurring textures. 4x is smoother than 2x and costs more. Uses more video memory, the more at "
+		"higher internal resolutions.",
+		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" } }, "0", true });
 	/* 0.0.9: SSAA's down-sampling filter (ssaa.frag: the box average, or Lanczos-2) */
 	o.push_back({ "ssaa_filter", Section::Graphics, "SSAA down-sampling",
 		"For SSAA: Soft: default. Sharp: a Lanczos filter, crisper edges and less shimmer on fine patterns, with a "
@@ -1226,6 +1233,9 @@ std::vector<std::string> Settings::coreArgs() const
 				a.push_back(std::string("NC_HLE_RTE_SHARPNESS=") + (s == "low" ? "2" : s == "high" ? "0.5" : "1"));
 			}
 		}
+	}
+	if (value("msaa") == "2" || value("msaa") == "4") {
+		a.push_back("NC_HLE_MSAA=" + value("msaa"));
 	}
 	if (value("alpha_aa") == "1" || value("alpha_aa") == "2") {
 		a.push_back("NC_HLE_ALPHA_AA=" + value("alpha_aa"));

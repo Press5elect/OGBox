@@ -179,8 +179,19 @@ printf '%s\n' "${extra_names[@]}" > "$work/link/bound-by-title.txt"
     printf '};\n'
 } > "$work/link/ogbox-local.map"
 
+# ---- full LTO (PSHAKUX_LTO=1, ps5/CMakeLists.txt) ---------------------------------------------------
+# The objects are bitcode: the link optimises them as one program at -O3 and generates its code
+# with the PS5's settings that live in the code generator, not in the bitcode (the compiler's
+# -femulated-tls, -fno-use-init-array and its jump-table sizes section): without them the link
+# made native TLS (a TLS segment the title cannot have) and .init_array.
+lto_flags=()
+if [[ ${PSHAKUX_LTO:-0} == 1 ]]; then
+    lto_flags=(--lto-O3 -mllvm -emulated-tls -mllvm -use-ctors -mllvm -emit-jump-table-sizes-section)
+fi
+
 # ---- the link -------------------------------------------------------------------------------------
 "$sdk/bin/prospero-lld" "${radv_linker_script[@]}" --eh-frame-hdr "${radv_link_flags[@]}" "${extra_flags[@]}" \
+    "${lto_flags[@]}" \
     --version-script "$native/app-symbols.map" \
     --version-script "$work/link/ogbox-local.map" --exclude-libs=ALL -Map="$work/link/llvm-pie.map" \
     -e _start -o "$work/link/llvm-pie.elf" \
@@ -192,6 +203,13 @@ printf '%s\n' "${extra_names[@]}" > "$work/link/bound-by-title.txt"
 if grep -qx localeconv "$work/link/platform-names.txt" &&
         grep -q " U localeconv$" <<<"$("$nm" "$work/link/llvm-pie.elf" 2>/dev/null)"; then
     echo "link-title.sh: localeconv is not bound to the platform layer's ps5_localeconv" >&2
+    exit 1
+fi
+# Thread-locals are emulated (__emutls): a TLS segment means the code generator made native ones.
+readelf="$("$sdk/bin/prospero-llvm-config" --bindir)/llvm-readelf"
+[[ -x $readelf ]] || { echo "missing: $readelf" >&2; exit 2; }
+if "$readelf" -l "$work/link/llvm-pie.elf" | grep -q '^ *TLS '; then
+    echo "link-title.sh: the title has a TLS segment (native thread-locals): the link's code generation lacks -emulated-tls" >&2
     exit 1
 fi
 # The fast clock must be the one linked.

@@ -56,7 +56,7 @@ set(hakux_common_includes
 	${CMAKE_CURRENT_SOURCE_DIR}/third_party/volk
 	${ROOT}/external)
 set(hakux_common_options
-	-O2 -g1 -ffunction-sections -fdata-sections -fno-omit-frame-pointer -fno-stack-protector
+	${PSHAKUX_OPT} -g1 -ffunction-sections -fdata-sections -fno-omit-frame-pointer -fno-stack-protector
 	-Wno-unused-parameter -Wno-unused-function -Wno-sign-compare
 	# the console's math.h classifies with _Generic over qualified types: a warning at every isnan()
 	-Wno-unreachable-code-generic-assoc
@@ -188,7 +188,7 @@ add_library(hakux_chdr OBJECT
 set_target_properties(hakux_chdr PROPERTIES C_STANDARD 11)
 target_include_directories(hakux_chdr PRIVATE ${NC_CHDR}/include ${NC_CHDR_LZMA}/include ${ROOT}/.deps/ports/include)
 target_compile_definitions(hakux_chdr PRIVATE CHDR_SYSTEM_ZLIB)
-target_compile_options(hakux_chdr PRIVATE -w)
+target_compile_options(hakux_chdr PRIVATE ${PSHAKUX_OPT} -w)
 
 add_library(hakux_core OBJECT ${hakux_core_sources})
 hakux_target(hakux_core)
@@ -247,7 +247,7 @@ if(PSHAKUX_RTE_DIR AND EXISTS ${PSHAKUX_RTE_DIR}/src/vk_backend.cpp)
 	set_target_properties(hakux_rte PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 	target_include_directories(hakux_rte PRIVATE ${rte}/include ${rte}/src ${ROOT}/external)
 	target_compile_definitions(hakux_rte PRIVATE VK_NO_PROTOTYPES)
-	target_compile_options(hakux_rte PRIVATE -O2 -g1 -ffunction-sections -fdata-sections -fno-omit-frame-pointer)
+	target_compile_options(hakux_rte PRIVATE ${PSHAKUX_OPT} -g1 -ffunction-sections -fdata-sections -fno-omit-frame-pointer)
 	# (the CPU references round as written, as RTE builds them)
 	set_source_files_properties(${rte}/src/reference.cpp ${rte}/src/reference_fsr.cpp PROPERTIES
 		COMPILE_OPTIONS "-ffp-contract=off")
