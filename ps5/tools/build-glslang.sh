@@ -32,7 +32,15 @@ src="$deps/src"
 prefix="$deps/$kind"
 build="$deps/build-$kind"
 
-if [[ -f $prefix/.done ]]; then
+# OGBox: the console's build as LLVM bitcode at -O3 (Release) for the title's link-time optimisation,
+# with PSHAKUX_LTO (1 by default, as ps5/tools/build.sh); .done records it, a change builds again
+lto_flags=""
+stamp=""
+if [[ $kind == ps5 && ${PSHAKUX_LTO:-1} == 1 ]]; then
+    lto_flags=" -flto=full"
+    stamp="lto"
+fi
+if [[ -f $prefix/.done && $(cat "$prefix/.done") == "$stamp" ]]; then
     echo "$prefix"
     exit 0
 fi
@@ -50,8 +58,8 @@ ps5)
     sdk=$(bash "$ps5/tools/setup-sdk.sh")
     export PS5_CLANG=${PS5_CLANG:-$(command -v clang || true)}
     cmake -S "$src" -B "$build" "${common[@]}" -DCMAKE_TOOLCHAIN_FILE="$sdk/toolchain/prospero.cmake" \
-        "-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections -fno-omit-frame-pointer" \
-        "-DCMAKE_CXX_FLAGS=-ffunction-sections -fdata-sections -fno-omit-frame-pointer" > "$deps/$kind.log" 2>&1
+        "-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections -fno-omit-frame-pointer$lto_flags" \
+        "-DCMAKE_CXX_FLAGS=-ffunction-sections -fdata-sections -fno-omit-frame-pointer$lto_flags" > "$deps/$kind.log" 2>&1
     ;;
 host | host-libcxx)
     # host-libcxx: against the libc++ ps5/tools/host-reference.sh unpacks (it must be there)
@@ -73,5 +81,5 @@ esac
 cmake --build "$build" >> "$deps/$kind.log" 2>&1 || { tail -30 "$deps/$kind.log" >&2; exit 1; }
 cmake --install "$build" >> "$deps/$kind.log" 2>&1
 git -C "$src" rev-parse HEAD > "$prefix/REVISION"
-touch "$prefix/.done"
+echo "$stamp" > "$prefix/.done"
 echo "$prefix"

@@ -188,7 +188,7 @@ add_library(hakux_chdr OBJECT
 set_target_properties(hakux_chdr PROPERTIES C_STANDARD 11)
 target_include_directories(hakux_chdr PRIVATE ${NC_CHDR}/include ${NC_CHDR_LZMA}/include ${ROOT}/.deps/ports/include)
 target_compile_definitions(hakux_chdr PRIVATE CHDR_SYSTEM_ZLIB)
-target_compile_options(hakux_chdr PRIVATE -w)
+target_compile_options(hakux_chdr PRIVATE ${PSHAKUX_OPT} -w)
 
 add_library(hakux_core OBJECT ${hakux_core_sources})
 hakux_target(hakux_core)

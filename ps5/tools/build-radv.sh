@@ -67,6 +67,17 @@ trap restore EXIT
 #  - it passes -Damd-use-llvm=false, which this Mesa deprecates in favour of the amd-options array;
 #    Meson 1.12 hands the old boolean's "false" to the array and refuses it: -Damd-options=[]
 #    instead (LLVM is disabled anyway).
+# OGBox: with PSHAKUX_LTO (1 by default, as ps5/tools/build.sh) the console's RADV is LLVM bitcode at
+# -O3 (PS5_Vulkan's debugoptimized is -O2 -g: debug info kept), optimised with the title at its link
+# (ps5/tools/link-title.sh); the wrapper below asks Meson for it, and a tree configured the other way
+# is set up again. Mesa refuses LTO unless allow-broken-lto is set (its developers take no bug reports
+# from LTO builds): set here, a test build's to show; the archive without it is the fallback.
+radv_lto=${PSHAKUX_LTO:-1}
+radv_tree="$vulkan/.deps/work/radv-build-ps5-release"
+if [[ -d $radv_tree && $(cat "$radv_tree/.ogbox-lto" 2>/dev/null) != "$radv_lto" ]]; then
+	# (all of it: a --wipe setup takes its first setup's options again, and a whole new build is due)
+	rm -rf "$radv_tree"
+fi
 if [[ -z ${MESON:-} ]]; then
 	wrap=$(mktemp -d)
 	real=$(command -v meson || echo "$HOME/.local/bin/meson")
@@ -83,6 +94,10 @@ clc=0
 for a in "\$@"; do
 	[[ \$a == -Damd-use-llvm=false ]] && grep -q "'amd-options'" "$mesa/meson.options" && a=-Damd-options=[]
 	[[ \$a == */radv-clc-build ]] && clc=1
+	if [[ \$a == -Dbuildtype=debugoptimized && $radv_lto == 1 ]]; then
+		args+=(-Ddebug=true -Doptimization=3 -Db_lto=true -Db_lto_mode=default -Dallow-broken-lto=true)
+		continue
+	fi
 	args+=("\$a")
 done
 [[ \${args[0]:-} == setup && \$clc == 1 && -n "$native_file" ]] && args+=(--native-file "$native_file")
@@ -92,10 +107,12 @@ WRAP
 	export MESON="$wrap/meson"
 fi
 (cd "$vulkan" && PS5_MESA_REVISION="$revision" bash tools/build-radv.sh release)
+echo "$radv_lto" > "$radv_tree/.ogbox-lto"
 rm -rf "$native/radv-crux2"
 mv "$native/radv-release" "$native/radv-crux2"
 {
 	echo
+	[[ $radv_lto == 1 ]] && echo "OGBox: LLVM bitcode at -O3 (Meson b_lto, full), for the title's link-time optimisation"
 	echo "Crux2: PS5 Mesa $pin with $patches_name:"
 	for patch in "$patches"/*.patch; do echo "  $(basename "$patch")"; done
 } >> "$native/radv-crux2/PROVENANCE.txt"

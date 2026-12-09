@@ -415,8 +415,8 @@
     "eboot.bin"
    ],
    "source": {
-    "url": "https://github.com/ps5-payload-dev/pacbrew-repo (release v0.40.2, prebuilt for the console)",
-    "revision": "v0.40.2"
+    "url": "https://github.com/sahlberg/libsmb2 (tag libsmb2-6.2; built with the configure options of pacbrew-repo v0.40.2)",
+    "revision": "d67e213a5c4e7e4969fd81f0b95e4ca5831fbba1"
    }
   },
   {
@@ -677,8 +677,8 @@
    "licence": "curl",
    "modifications": "none",
    "source": {
-    "revision": "v0.40.2",
-    "url": "https://github.com/ps5-payload-dev/pacbrew-repo (release v0.40.2, prebuilt for the console)"
+    "url": "https://curl.se/download/curl-8.18.0.tar.xz (built with the configure options of pacbrew-repo v0.40.2)",
+    "revision": "curl-8.18.0"
    },
    "artifacts": [
     "eboot.bin"
@@ -694,8 +694,8 @@
    "licence": "Apache-2.0",
    "modifications": "none",
    "source": {
-    "revision": "v0.40.2",
-    "url": "https://github.com/ps5-payload-dev/pacbrew-repo (release v0.40.2, prebuilt for the console)"
+    "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.2/openssl-3.5.2.tar.gz (built with the configure options of pacbrew-repo v0.40.2)",
+    "revision": "openssl-3.5.2"
    },
    "artifacts": [
     "eboot.bin"
@@ -712,8 +712,8 @@
    "licence": "MIT",
    "modifications": "none",
    "source": {
-    "revision": "v0.40.2",
-    "url": "https://github.com/ps5-payload-dev/pacbrew-repo (release v0.40.2, prebuilt for the console)"
+    "url": "https://github.com/rockdaboot/libpsl/releases/download/0.21.5/libpsl-0.21.5.tar.gz (built with the configure options of pacbrew-repo v0.40.2)",
+    "revision": "0.21.5"
    },
    "artifacts": [
     "eboot.bin"
@@ -729,8 +729,8 @@
    "licence": "BSD-3-Clause",
    "modifications": "none",
    "source": {
-    "revision": "v0.40.2",
-    "url": "https://github.com/ps5-payload-dev/pacbrew-repo (release v0.40.2, prebuilt for the console)"
+    "url": "https://chromium.googlesource.com/webm/libvpx (tag v1.14.1; built with the configure options of pacbrew-repo v0.40.2)",
+    "revision": "12f3a2ac603e8f10742105519e0cd03c3b8f71dd"
    },
    "artifacts": [
     "eboot.bin"
