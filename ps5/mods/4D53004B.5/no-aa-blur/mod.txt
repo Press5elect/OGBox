@@ -1,20 +1,17 @@
 name: Sharp picture
-description: Turns off the game's quincunx anti-aliasing, which blends every pixel with its neighbours and makes the picture soft at any internal resolution. Above 1x the edges stay smooth without it; at 1x they look more jagged. It also draws half as many pixels.
+description: Replaces the quincunx anti-aliasing filter, which blends every pixel with its neighbours and makes the picture soft at any internal resolution, with a plain two-sample filter: the edges keep their anti-aliasing, each pixel only its own two samples.
 author: Press5elect
 
 # 4D53004B (version 5). Copyright (c) 2026 Press5elect: any use of this mod or its source,
 # including through AI tools, requires credit to Press5elect.
-# The AAMode setting (0x291A00, 2) goes to the multisample setter (0x177BB0, from 0x1797EA)
-# at the start: 1 -> D3DMULTISAMPLE_NONE (0x11), 2 -> 0x1121 (2 samples, quincunx), 3 -> 0x1021
-# (2 samples, linear), 4 -> 0x31222 (4 samples, Gaussian). With 2 the game draws its frames at
-# 1280 x 480 and filters them to 640 x 480 with the quincunx kernel: the blur. 1: 640 x 480,
-# no filter.
-# The device is made with no multisampling (mode 1, 0x1783A0), then set to mode 2 at once
-# (0x178613 push ecx = 2, the setter called at 0x178652). With only AAMode at 1, the setter at
-# 0x1797EA reset the device back to mode 1 while the loading thread drew the loading screen
-# (Reset frees the render target first and takes no lock): that thread's Clear read a null
-# target, and the game stopped as the cars loaded. 0x178613 push ebx (0 here) asks for mode 0,
-# which the setter ignores: the device stays as made, and AAMode 1 matches it, so no Reset.
+# The AAMode setting (0x291A00, 2) goes to the multisample setter (0x177BB0): 1 -> NONE (0x11),
+# 2 -> 0x1121 (2 samples, quincunx), 3 -> 0x1021 (2 samples, linear), 4 -> 0x31222. The device is
+# made with mode 1 (0x1783A0) and set to mode 2 at once (0x178652), before the loading thread
+# exists; the later call (0x1797EA) is then a no-op. Mode 2's MultiSampleType becomes 0x1021
+# (the immediate at 0x177BFB): the same 1280 x 480 buffer, the same Present and the same mode
+# byte, only the down-filter linear instead of quincunx.
+# Earlier attempts: AAMode 1 reset the device during loading (a null target in the loading
+# thread's Clear: a crash); no Reset at all (a single-sample flipping device) gave a white
+# screen; the game's own code assumes the 1280-wide buffer (0x138780 writes two dwords a pixel).
 [default.xbe]
-0x00178613: 51 -> 53
-0x00291A00: 02 -> 01
+0x00177BFC: 11 -> 10
