@@ -586,6 +586,8 @@ native core's work tree (oldest first; author: subject):
   d2dcec7e18 Claude: hle: the push-buffer line's per-second counts from 0 for a new decoder (an XBE
              switch in process)
   c68e2fc386 Claude: hle: at a render scale, a guest pixel's own sample is its block's first pixel
+  90e967d864 Claude: hle: XBEs with a third entry/thunk key pair load (584C0001, 584C0008)
+  89950c0abc Claude: OGBox: an XBE switch in process gives up after 3 s of GPU wait and relaunches
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -740,11 +742,35 @@ index ee34394dc9b69142d58d1b5ebd92f61aedb365f8..f288eaa3ad1606aa1d8df3c078457a2b
  /* Whether a probe is at va (the host hooks it). */
  bool hle_probe_at(uint32_t va);
  /* Execution reached a probe: the registers at it (eip the probe's VA). */
+diff --git a/hw/xbox/hle/core/xbe.c b/hw/xbox/hle/core/xbe.c
+index 09ca8ab8a600b31ff47847edb55991ec57780ba3..2804acd65d230030dd27ada614566e50fe7d4116 100644
+--- a/hw/xbox/hle/core/xbe.c
++++ b/hw/xbox/hle/core/xbe.c
+@@ -79,6 +79,9 @@ int hle_xbe_parse(const uint8_t *hdr, uint32_t hdr_len, HleXbeInfo *out)
+         out->entry = enc_entry;
+         out->kernel_thunk = enc_thunk;
+         out->plain_entry = true;
++    } else if ((enc_entry ^ HLE_XBE_ENTRY_KEY_ALT) >= lo && (enc_entry ^ HLE_XBE_ENTRY_KEY_ALT) < hi) {
++        out->entry = enc_entry ^ HLE_XBE_ENTRY_KEY_ALT;
++        out->kernel_thunk = enc_thunk ^ HLE_XBE_THUNK_KEY_ALT;
+     } else {
+         return HLE_XBE_ERR_ENTRY;
+     }
 diff --git a/hw/xbox/hle/core/xbe.h b/hw/xbox/hle/core/xbe.h
-index 3e9617f75450f93947e8a14b669ec9392a24ca8f..637c2fd27ced93d87879b7d6ca19b7787645b5b0 100644
+index 3e9617f75450f93947e8a14b669ec9392a24ca8f..488bdc8567112951fd3991e19ecba0c5779252a1 100644
 --- a/hw/xbox/hle/core/xbe.h
 +++ b/hw/xbox/hle/core/xbe.h
-@@ -17,7 +17,7 @@
+@@ -12,12 +12,17 @@
+ #define HLE_XBE_ENTRY_KEY_DEBUG  0x94859D4Bu
+ #define HLE_XBE_THUNK_KEY_RETAIL 0x5B6D40B6u
+ #define HLE_XBE_THUNK_KEY_DEBUG  0xEFB1F152u
++/* OGBox: a third pair, found in a 2002 network-test disc's XBEs (584C0001,
++ * 584C0008): with it both entries land on the XDK startup code, both thunks on
++ * the start of .text. Tried after the others, so no other XBE changes. */
++#define HLE_XBE_ENTRY_KEY_ALT    0xE682F45Bu
++#define HLE_XBE_THUNK_KEY_ALT    0x46437DCDu
+ 
+ #define HLE_XBE_SEC_WRITABLE   0x01u
  #define HLE_XBE_SEC_PRELOAD    0x02u
  #define HLE_XBE_SEC_EXECUTABLE 0x04u
  
@@ -2353,7 +2379,7 @@ index 0000000000000000000000000000000000000000..90e2a0c0c29c3d6a2c795ca9a25197a6
 +
 +#endif
 diff --git a/hw/xbox/hle/pb/pbdraw.c b/hw/xbox/hle/pb/pbdraw.c
-index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95716040cc 100644
+index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..a928befb3788197826e4192905ebc37ca385b716 100644
 --- a/hw/xbox/hle/pb/pbdraw.c
 +++ b/hw/xbox/hle/pb/pbdraw.c
 @@ -4,17 +4,22 @@
@@ -4289,7 +4315,7 @@ index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95
 +/* A swizzled colour target whose memory is exactly a level of a 2D texture
 + * (w x h texels of bytes each at pa) */
 +static bool level_target(const PbObj *o, uint32_t pa, uint32_t w, uint32_t h, uint32_t bytes)
-+{
+ {
 +    const HleFmtInfo *oi = o->id && !o->owner && !o->d.parent && !o->d.pitch && o->d.pa == pa &&
 +                           o->d.w == w && o->d.h == h ? hle_fmt_info(o->d.xfmt) : NULL;
 +    return oi && !(oi->flags & (HLE_FI_DEPTH | HLE_FI_DXT)) && oi->bpp / 8 == bytes;
@@ -4301,7 +4327,7 @@ index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95
 + * (coh_mem_newer: the title's data there now, as texture() takes it); NULL
 + * if none */
 +static PbObj *level_target_at(uint32_t pa, uint32_t w, uint32_t h, uint32_t bytes)
- {
++{
 +    PbObj *best = NULL;
      for (unsigned i = 0; i < g_pd.nobjs; i++) {
 +        PbObj *o = &g_pd.objs[i];
@@ -5417,15 +5443,17 @@ index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95
          hle_res_rb_land(rb, fb, len, v);
          hle_barrier_arm_landing(next->d.pa, len, v);
          hle_fe_commit();
-@@ -3034,131 +4817,496 @@ static void keep_serve(void)
-     if (r == g_keep.done) {
-         return;
-     }
--    unsigned n = 0;
--    uint64_t lv = 0;                                /* what they land with (the kick below sends it) */
--    for (uint32_t q = g_keep.done; g_pd.on && g_pd.device && q != r; q++) {
--        const uint32_t pa = g_keep.pa[q % KEEP_MAX], end = pa + g_keep.len[q % KEEP_MAX];
--        n += writeback_range(pa, end, false, "kept memory", &lv);
+@@ -3028,137 +4811,502 @@ static unsigned writeback_range(uint32_t pa, uint32_t end, bool gpu_newer, const
+     return n;
+ }
+ 
+-static void keep_serve(void)
++static void keep_serve(void)
++{
++    const uint32_t r = __atomic_load_n(&g_keep.req, __ATOMIC_ACQUIRE);
++    if (r == g_keep.done) {
++        return;
++    }
 +    unsigned n = 0;
 +    uint64_t lv = 0;                                /* what they land with (the kick below sends it) */
 +    for (uint32_t q = g_keep.done; g_pd.on && g_pd.device && q != r; q++) {
@@ -5719,36 +5747,18 @@ index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95
 +    }
 +    if (!R(0x02A4)) {                   /* FOG_ENABLE off: the carried value isn't read */
 +        return;
-     }
--    if (n) {
--        kick();
++    }
 +    if (!g_fc.wanted) {
 +        g_fc.wanted = true;
 +        hle_log("hakuX-hle-pb", "fog carryover: a program writing no oFog draws with fog on "
 +                "(program at %u): the last program's oFog is carried from here", start);
-     }
--    g_keep.value = lv;
--    __atomic_store_n(&g_keep.done, r, __ATOMIC_RELEASE);
++    }
 +    fc_settle();
- }
- 
--bool hle_pbd_keep_wait(uint64_t timeout_ns)
++}
++
 +/* A savestate: the carried value is the reset's (it isn't in the state, as xemu's before v5) */
 +static void fc_reset(void)
- {
--    const uint32_t r = __atomic_load_n(&g_keep.req, __ATOMIC_ACQUIRE);
--    const int64_t t0 = hle_now_ns();
--    while (__atomic_load_n(&g_keep.done, __ATOMIC_ACQUIRE) != r) {
--        if ((uint64_t)(hle_now_ns() - t0) > timeout_ns) {
--            hle_log("hakuX-hle-pb", "kept memory: the decoder did not get to it in %llu ms",
--                    (unsigned long long)(timeout_ns / 1000000));
--            return false;
--        }
--        hle_pb_kick();                  /* the decoder serves it when it is idle */
--        g_usleep(1000);
--    }
--    if (g_keep.value) {
--        hle_tl_wait(g_keep.value);
++{
 +    g_fc.pending = false;
 +    g_fc.fog[0] = g_fc.fog[1] = g_fc.fog[2] = 0.0f;
 +    g_fc.fog[3] = 1.0f;
@@ -5775,11 +5785,50 @@ index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95
 +}
 +
 +void hle_pbd_prof(uint64_t t[7])
-+{
+ {
+-    const uint32_t r = __atomic_load_n(&g_keep.req, __ATOMIC_ACQUIRE);
+-    if (r == g_keep.done) {
+-        return;
+-    }
+-    unsigned n = 0;
+-    uint64_t lv = 0;                                /* what they land with (the kick below sends it) */
+-    for (uint32_t q = g_keep.done; g_pd.on && g_pd.device && q != r; q++) {
+-        const uint32_t pa = g_keep.pa[q % KEEP_MAX], end = pa + g_keep.len[q % KEEP_MAX];
+-        n += writeback_range(pa, end, false, "kept memory", &lv);
+-    }
+-    if (n) {
+-        kick();
 +    for (unsigned i = 0; i < DP_N; i++) {
 +        t[i] = __atomic_load_n(&g_dprof[i], __ATOMIC_RELAXED);
      }
+-    g_keep.value = lv;
+-    __atomic_store_n(&g_keep.done, r, __ATOMIC_RELEASE);
+ }
+ 
+-bool hle_pbd_keep_wait(uint64_t timeout_ns)
++/* OGBox: ambient occlusion (NC_HLE_AO=1; vk/gamma.c reads it too): the HLE_OP_AO_MARKs */
++static bool zpair_ao(void)
+ {
+-    const uint32_t r = __atomic_load_n(&g_keep.req, __ATOMIC_ACQUIRE);
+-    const int64_t t0 = hle_now_ns();
+-    while (__atomic_load_n(&g_keep.done, __ATOMIC_ACQUIRE) != r) {
+-        if ((uint64_t)(hle_now_ns() - t0) > timeout_ns) {
+-            hle_log("hakuX-hle-pb", "kept memory: the decoder did not get to it in %llu ms",
+-                    (unsigned long long)(timeout_ns / 1000000));
+-            return false;
+-        }
+-        hle_pb_kick();                  /* the decoder serves it when it is idle */
+-        g_usleep(1000);
+-    }
+-    if (g_keep.value) {
+-        hle_tl_wait(g_keep.value);
++    static int s_on = -1;
++    if (s_on < 0) {
++        const char *e = getenv("NC_HLE_AO");
++        s_on = e && atoi(e) > 0;
+     }
 -    return true;
++    return s_on;
  }
  
 -/* front_stale's copy: the guest's thread asks at its first write, the
@@ -5791,17 +5840,7 @@ index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95
 -    uint32_t req, done;                 /* requests made, served (atomics) */
 -} g_front;
 -static __thread bool t_decoder;         /* the decode thread (hle_pbd_front_serve) */
-+/* OGBox: ambient occlusion (NC_HLE_AO=1; vk/gamma.c reads it too): the HLE_OP_AO_MARKs */
-+static bool zpair_ao(void)
-+{
-+    static int s_on = -1;
-+    if (s_on < 0) {
-+        const char *e = getenv("NC_HLE_AO");
-+        s_on = e && atoi(e) > 0;
-+    }
-+    return s_on;
-+}
- 
+-
 -static void front_fill(uint32_t pa, uint32_t len)
 +/* A perspective transform's projection from fixed function's composite matrix m (rows x, y,
 + * z, w: window pixels and depth units, the viewport's scale included) and viewport offset off
@@ -5959,14 +5998,14 @@ index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95
 -    g_pd.rt_fresh = true;                   /* the CPU may write the target now (rt_first_write) */
 -    hle_pbd_fence();                        /* the guest may read the targets now */
 -    keep_serve();
- }
- 
+-}
+-
 -void hle_pbd_vis_counts(uint64_t *tests, uint64_t *kicks)
 -{
 -    *tests = g_pd.vis_tests;
 -    *kicks = g_pd.vis_kicks;
--}
--
+ }
+ 
 -/* The rest of a draw whose vertices and indices d holds: the stages'
 - * textures, the constants (a program's, or the fixed-function stage's from
 - * its methods) and the attributes' current values after them, the state
@@ -6864,7 +6903,7 @@ index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95
      g_pd.cgen++;
      g_pd.ffgen++;
      g_pd.st_sent = false;
-@@ -5017,3 +7642,57 @@ bool hle_pbd_state_set(const HlePbdState *s, const float *imm, const uint32_t *i
+@@ -5017,3 +7642,63 @@ bool hle_pbd_state_set(const HlePbdState *s, const float *imm, const uint32_t *i
      g_saved_disp.moded = ok && s->disp_moded;
      return true;
  }
@@ -6874,7 +6913,7 @@ index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95
 + * the back end's textures and surfaces gone (HLE_OP_TITLE_RESET) before the
 + * object ids start from 1 again. The decoder is stopped (hle_pbd_stop) and no
 + * guest thread runs. */
-+void hle_pbd_title_reset(void)
++bool hle_pbd_title_reset(void)
 +{
 +    if (hle_back_running()) {
 +        hle_fe_begin(HLE_OP_TITLE_RESET, 0);
@@ -6883,7 +6922,12 @@ index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95
 +        const uint64_t v = f->value = hle_fe_next_value();
 +        hle_fe_commit();
 +        hle_back_urgent();
-+        hle_tl_wait(v);
++        /* at most 3 s: past that the switch is given up and the process relaunched */
++        if (!hle_tl_wait_until(v, 3000000000ull)) {
++            hle_log("hakuX-hle-pb", "title reset: the GPU didn't reach it in 3 s (value %llu, done %llu)",
++                    (unsigned long long)v, (unsigned long long)hle_tl_completed());
++            return false;
++        }
 +    }
 +    hle_disp_title_reset();
 +    hle_kelvin_title_reset();
@@ -6921,9 +6965,10 @@ index 4cbc8136eb2e3d65ebf073f16437b82c8a44787b..43a443549b1009feb3819cac3811ad95
 +    memset(&g_coh, 0, sizeof(g_coh));
 +    memset(&g_fill, 0, sizeof(g_fill));
 +    hle_log("hakuX-hle-pb", "title reset: the decoder's state cleared");
++    return true;
 +}
 diff --git a/hw/xbox/hle/pb/pbdraw.h b/hw/xbox/hle/pb/pbdraw.h
-index 195825563bf8d594be1f1eaab1d1d919caea7a35..3380f25b92f1139452fd4000afc1bc4d806cb293 100644
+index 195825563bf8d594be1f1eaab1d1d919caea7a35..c81a846e9b340cc18bcaa778bae1dc199370bf5d 100644
 --- a/hw/xbox/hle/pb/pbdraw.h
 +++ b/hw/xbox/hle/pb/pbdraw.h
 @@ -16,7 +16,12 @@
@@ -6935,7 +6980,7 @@ index 195825563bf8d594be1f1eaab1d1d919caea7a35..3380f25b92f1139452fd4000afc1bc4d
 + * from the first draw delay_ms from now on; from any thread. */
 +void hle_pbd_drawlog(int n, unsigned delay_ms);
  void hle_pbd_stop(void);
-+void hle_pbd_title_reset(void);       /* OGBox: an XBE switch in process */
++bool hle_pbd_title_reset(void);       /* OGBox: an XBE switch in process (false: the GPU never got there) */
  /* A Kelvin method (after the decoder's own handling). */
  void hle_pbd_method(uint32_t m, uint32_t v);
  /* n data words of one packet (method m, then +4 each unless noninc). */
@@ -14585,10 +14630,19 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..f777f204e9c27fb272ac848cf1b03bce
      return false;
  #endif
 diff --git a/hw/xbox/hle/vk/back.h b/hw/xbox/hle/vk/back.h
-index 247e79935195bfb2cfd984d282f8fef7929b5257..d358bca3e03e9a2c86fe93dab48a89a863c97988 100644
+index 247e79935195bfb2cfd984d282f8fef7929b5257..7ccfa5de37550efb3ee12fd66c02cbd78663f9ee 100644
 --- a/hw/xbox/hle/vk/back.h
 +++ b/hw/xbox/hle/vk/back.h
-@@ -56,6 +56,17 @@ bool hle_tl_land_swz(uint64_t value, uint32_t off, uint32_t pa, uint32_t w, uint
+@@ -21,6 +21,8 @@ void hle_back_urgent(void);
+ uint64_t hle_tl_completed(void);
+ uint64_t hle_tl_submitted(void);
+ void hle_tl_wait(uint64_t value);
++/* OGBox: hle_tl_wait for at most timeout_ns; false: the value not reached by then */
++bool hle_tl_wait_until(uint64_t value, uint64_t timeout_ns);
+ /* The device lost (hle_vk_lose): every value counts as reached, so no
+  * thread waits on the GPU any more. */
+ void hle_tl_lose(void);
+@@ -56,6 +58,17 @@ bool hle_tl_land_swz(uint64_t value, uint32_t off, uint32_t pa, uint32_t w, uint
  bool hle_tl_land_copy(uint64_t value, uint32_t spa, uint32_t spitch, uint32_t dpa, uint32_t dpitch,
                        uint32_t row, uint32_t rows, HleLandDone done, uint32_t token);
  bool hle_tl_land_note(uint64_t value, HleLandDone done, uint32_t token);
@@ -21077,7 +21131,7 @@ index fb8d5a54f5395fb85bff2cbb182176427a35481f..ae46106014c94a759102934b7e59a1cf
      if (!g_ps.surf) {
          return false;
 diff --git a/hw/xbox/hle/vk/timeline.c b/hw/xbox/hle/vk/timeline.c
-index d01aca2bd000519fd46f171050a1165b2d52cde0..61c64f55128256fa22d601896f1f987859901480 100644
+index d01aca2bd000519fd46f171050a1165b2d52cde0..929075861af9f9734c5ec98773163ac09e566863 100644
 --- a/hw/xbox/hle/vk/timeline.c
 +++ b/hw/xbox/hle/vk/timeline.c
 @@ -46,6 +46,7 @@ typedef struct LandEnt {
@@ -21227,6 +21281,52 @@ index d01aca2bd000519fd46f171050a1165b2d52cde0..61c64f55128256fa22d601896f1f9878
          if (r != VK_SUCCESS && r != VK_TIMEOUT) {
              wait_failed(r, "vkWaitSemaphores", value);  /* completed: all (hle_tl_lose) */
          }
+@@ -428,3 +533,45 @@ void hle_tl_wait(uint64_t value)
+     hle_hitch_leave(pa);
+ }
+ 
++/* OGBox: as hle_tl_wait, given up after timeout_ns (an XBE switch in process
++ * waited forever on 584C0001's jump to the online dashboard: the title reset's
++ * fence never reached the queue). Waited in slices of at most 100 ms. */
++bool hle_tl_wait_until(uint64_t value, uint64_t timeout_ns)
++{
++    if (hle_tl_completed() >= value) {
++        return true;
++    }
++    struct timespec t;
++    clock_gettime(CLOCK_MONOTONIC, &t);
++    const uint64_t end = (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec + timeout_ns;
++    uint32_t pa = hle_hitch_enter(HLE_ACT_GPU);
++    bool hurried = false;
++    bool ok = true;
++    while (hle_tl_completed() < value) {
++        clock_gettime(CLOCK_MONOTONIC, &t);
++        const uint64_t now = (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
++        if (now >= end) {
++            ok = false;
++            break;
++        }
++        const bool queued = hle_atomic_read(&g_tl.submitted) >= value;
++        if (!queued && !hurried) {
++            hle_back_urgent();
++            hurried = true;
++        }
++        uint64_t slice = queued ? 100 * 1000 * 1000ull : 1000 * 1000ull;
++        if (slice > end - now) {
++            slice = end - now;
++        }
++        const VkResult r = hle_tl_sem_wait(g_tl.sem, value, slice);
++        if (r != VK_SUCCESS && r != VK_TIMEOUT) {
++            wait_failed(r, "vkWaitSemaphores", value);  /* completed: all (hle_tl_lose) */
++        }
++        uint64_t v = 0;
++        T.vkGetSemaphoreCounterValue(g_hvk.dev, g_tl.sem, &v);
++        publish(v);
++    }
++    hle_hitch_leave(pa);
++    return ok;
++}
++
 diff --git a/hw/xbox/hle/vk/vkdev.c b/hw/xbox/hle/vk/vkdev.c
 index 63ad06ec947cca9c947f14d3fb9b9342160cc39a..a944516debe82c528785ef961df58334781fd343 100644
 --- a/hw/xbox/hle/vk/vkdev.c
@@ -22936,7 +23036,7 @@ index fc4055973a837bf64aa851ac98f2502eb23b8c7e..aa80495b26cad98f84891ac701212caa
  bool nc_cheat_on(int index);
  unsigned nc_cheat_count(void);
 diff --git a/native/core/core.c b/native/core/core.c
-index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..6a46f740c910a4fca6353b3eb93b19d20e8d1aab 100644
+index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..9107e0a3e609d96435a3d9cbf7b64e941ce3892a 100644
 --- a/native/core/core.c
 +++ b/native/core/core.c
 @@ -2,18 +2,28 @@
@@ -23108,7 +23208,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..6a46f740c910a4fca6353b3eb93b19d2
      const NcKernel *k = &c->kernel;
      if (k->stop) {
          nc_log("hakuX-native-frontier", "stop: %s", k->stop_reason);
-@@ -274,6 +351,67 @@ void nc_core_run(NcCore *c)
+@@ -274,6 +351,70 @@ void nc_core_run(NcCore *c)
             first ? first->name : "-", threads);
  }
  
@@ -23129,7 +23229,10 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..6a46f740c910a4fca6353b3eb93b19d2
 +    struct timespec t0, t1;
 +    clock_gettime(CLOCK_MONOTONIC, &t0);
 +    /* the GPU first: its decoder stopped, its last landings in memory, its images gone */
-+    nc_hle_title_end();
++    if (!nc_hle_title_end()) {
++        nc_log("hakuX-native-frontier", "XBE switch in process: the GPU didn't finish the last XBE's work; relaunching");
++        return 0;
++    }
 +    nc_pause_set(true);
 +    const char *who = NULL;
 +    if (!nc_pause_quiesce(5000000000ull, &who)) {
@@ -23176,7 +23279,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..6a46f740c910a4fca6353b3eb93b19d2
  /* Hooked guest addresses: the HLE GPU's functions and device-access sites. */
  static bool core_hook_query(void *opaque, uint32_t eip)
  {
-@@ -296,15 +434,27 @@ static bool fault_report(NcCore *c, uintptr_t pc, uint64_t va, const char *what)
+@@ -296,15 +437,27 @@ static bool fault_report(NcCore *c, uintptr_t pc, uint64_t va, const char *what)
      nc_log("hakuX-native-frontier", "host fault: %s at guest %08llx, eip %08x (host pc %p)", what,
             (unsigned long long)va, eip, (void *)pc);
      nc_kernel_dump_recent(-1);
@@ -23205,7 +23308,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..6a46f740c910a4fca6353b3eb93b19d2
  } g_mfs[16];
  
  static void mmio_fault_sample(uint32_t eip)
-@@ -319,6 +469,36 @@ static void mmio_fault_sample(uint32_t eip)
+@@ -319,6 +472,36 @@ static void mmio_fault_sample(uint32_t eip)
      if (k < 16) {
          g_mfs[k].eip = eip;
          g_mfs[k].n++;
@@ -23242,7 +23345,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..6a46f740c910a4fca6353b3eb93b19d2
      }
  }
  
-@@ -368,7 +548,7 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
+@@ -368,7 +551,7 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
      if (sig == SIGILL) {
          return false;
      }
@@ -23251,7 +23354,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..6a46f740c910a4fca6353b3eb93b19d2
      if (sig == SIGBUS && nc_cpu_unaligned_fault(c->cpu, info->si_code, ucontext)) {
          /* Doom 3 keeps a critical section at 0x00BFD88E: RtlEnterCriticalSection's
           * lock inc of its LockCount (0x00BFD89E) took the core down */
-@@ -409,6 +589,49 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
+@@ -409,6 +592,49 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
              }
          }
      }
@@ -23301,7 +23404,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..6a46f740c910a4fca6353b3eb93b19d2
      if (nc_hle_dirty_fault(info, ucontext)) {
          __atomic_fetch_add(&g_nc_faults_dirty, 1, __ATOMIC_RELAXED);
          return true;
-@@ -416,8 +639,15 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
+@@ -416,8 +642,15 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
      if (nc_mmio_fault(&c->vm, info, ucontext)) {
          __atomic_fetch_add(&g_nc_faults_mmio, 1, __ATOMIC_RELAXED);
          mmio_fault_sample(nc_cpu_guest_eip_at(c->cpu, pc));
@@ -23318,7 +23421,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..6a46f740c910a4fca6353b3eb93b19d2
          return true;
      }
      /* A guest page the guest doesn't have: the title's page tables may map
-@@ -431,7 +661,12 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
+@@ -431,7 +664,12 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
      if (wrapped != UINT64_MAX) {
          va = wrapped;
      }
@@ -23331,7 +23434,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..6a46f740c910a4fca6353b3eb93b19d2
          return fault_report(c, pc, (uint64_t)(uintptr_t)info->si_addr, "outside the guest");
      }
      if (nc_vm_phys(&c->vm, (uint32_t)va) != UINT32_MAX) {
-@@ -450,8 +685,55 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
+@@ -450,8 +688,55 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
          nc_log("hakuX-native-frontier", "guest fault at %08x (wrapped address), eip %08x", (uint32_t)va,
                 nc_frame_eip(f));
      }
@@ -43739,7 +43842,7 @@ index 7418aad1ff7021de9749a965a1d23313f46df161..2dcaf29379c4d58af0f6da98d70c320a
      if (wp == NC_WP_WRITTEN) {
          open_view(pa, info->si_addr);   /* written through another view already */
 diff --git a/native/hle/glue.c b/native/hle/glue.c
-index f9211ddebec9e00ba19d869bbb4c2e0a7e207b82..bae88362cf7d55ef237c8c4a230f357d3aa09da3 100644
+index f9211ddebec9e00ba19d869bbb4c2e0a7e207b82..61df8551d48f26145e858be3130413f13c6b3293 100644
 --- a/native/hle/glue.c
 +++ b/native/hle/glue.c
 @@ -17,6 +17,9 @@
@@ -43769,7 +43872,7 @@ index f9211ddebec9e00ba19d869bbb4c2e0a7e207b82..bae88362cf7d55ef237c8c4a230f357d
      nc_hle_host_flush_discard(); /* nothing translated yet */
      if (hle_pb_active()) {
          nc_log("hakuX-native-hle", "title %08x in push-buffer mode", g_hle.title.xbe.title_id);
-@@ -125,6 +138,21 @@ void nc_hle_boot(NcKernel *k, NcVm *vm, NcCpu *cpu, const NcCpuContext *boot)
+@@ -125,6 +138,24 @@ void nc_hle_boot(NcKernel *k, NcVm *vm, NcCpu *cpu, const NcCpuContext *boot)
      }
  }
  
@@ -43777,21 +43880,24 @@ index f9211ddebec9e00ba19d869bbb4c2e0a7e207b82..bae88362cf7d55ef237c8c4a230f357d
 + * thread with the devices paused: the last XBE's push-buffer decoder
 + * stopped, the GPU idle, its images and the decoder's state gone. The device,
 + * its pipelines and the frame on screen stay; nc_hle_boot starts the next. */
-+void nc_hle_title_end(void)
++bool nc_hle_title_end(void)
 +{
 +    if (g_active) {
 +        hle_title_stop();
-+        hle_pbd_title_reset();
++        if (!hle_pbd_title_reset()) {
++            return false;   /* the GPU didn't finish: the caller relaunches */
++        }
 +    }
 +    g_active = false;
 +    g_fatal_kind = NC_FATAL_NONE;
 +    __atomic_store_n(&g_fatal[0], 0, __ATOMIC_RELEASE);
++    return true;
 +}
 +
  const char *nc_hle_fatal(void)
  {
      return __atomic_load_n(&g_fatal[0], __ATOMIC_ACQUIRE) ? g_fatal : NULL;
-@@ -149,7 +177,12 @@ bool nc_hle_pb_active(void)
+@@ -149,7 +180,12 @@ bool nc_hle_pb_active(void)
   * at, a guest EIP in JIT code (FEX's block RIP table) or the offset in this
   * library in host code (addr2line on the unstripped libhakuxcore.so). */
  #define SMP_SIGNAL SIGPROF
@@ -43805,7 +43911,7 @@ index f9211ddebec9e00ba19d869bbb4c2e0a7e207b82..bae88362cf7d55ef237c8c4a230f357d
  
  static pthread_t g_smp_thread;
  static bool g_smp_ready;
-@@ -160,7 +193,7 @@ static pthread_mutex_t g_smp_mu = PTHREAD_MUTEX_INITIALIZER;
+@@ -160,7 +196,7 @@ static pthread_mutex_t g_smp_mu = PTHREAD_MUTEX_INITIALIZER;
  
  static void smp_signal(int sig, siginfo_t *si, void *uc)
  {
@@ -43814,7 +43920,7 @@ index f9211ddebec9e00ba19d869bbb4c2e0a7e207b82..bae88362cf7d55ef237c8c4a230f357d
      uint32_t eip;
      uint32_t v;
      if (g_nc_idle_waiting) {
-@@ -200,9 +233,55 @@ static bool smp_sample(uint32_t *pc)
+@@ -200,9 +236,55 @@ static bool smp_sample(uint32_t *pc)
      return ok;
  }
  
@@ -43871,14 +43977,14 @@ index f9211ddebec9e00ba19d869bbb4c2e0a7e207b82..bae88362cf7d55ef237c8c4a230f357d
      if (!dladdr((void *)smp_setup, &info) || !info.dli_fbase) {
          return;
 diff --git a/native/hle/hle_native.h b/native/hle/hle_native.h
-index da8343703e058b449bfdd2d05aff521afad04a4f..d7152109e7ce9f424448a2dbf652dbdb85fadc93 100644
+index da8343703e058b449bfdd2d05aff521afad04a4f..9f587ab2b891443fb2c1b91e9d75226e1e7ed6e9 100644
 --- a/native/hle/hle_native.h
 +++ b/native/hle/hle_native.h
 @@ -17,6 +17,7 @@ extern "C" {
  /* Before the guest runs: the HLE layer's init (posture from HAKUX_HLE_MODE;
   * off unless set) and, if active, its title start (push-buffer mode). */
  void nc_hle_boot(NcKernel *k, NcVm *vm, NcCpu *cpu, const NcCpuContext *boot);
-+void nc_hle_title_end(void);    /* OGBox: an XBE switch in process */
++bool nc_hle_title_end(void);    /* OGBox: an XBE switch in process (false: relaunch instead) */
  
  /* Why the title can't run on this device (the HLE GPU did not start), or
   * NULL. */
@@ -72892,10 +72998,32 @@ index 0000000000000000000000000000000000000000..adfe08ad047ae2f15bc8de37aa81b287
 +    HT_DONE();
 +}
 diff --git a/tests/hle/test_xbe.c b/tests/hle/test_xbe.c
-index 1894970b30430c0e65c2b3e2bb9158a1f31788bf..bd107ad8bd4f5e703f10e32297573f9226538e81 100644
+index 1894970b30430c0e65c2b3e2bb9158a1f31788bf..6b3cf09d5b8120df9155bc0f793720340125646c 100644
 --- a/tests/hle/test_xbe.c
 +++ b/tests/hle/test_xbe.c
-@@ -120,7 +120,7 @@ static void test_lookups(void)
+@@ -87,6 +87,21 @@ static void test_plain_entry(void)
+     HT_EQ_U32(x.title_id, 0x4D530064);
+ }
+ 
++/* The third key pair (xbe.h): tried only after retail, debug and plain. */
++static void test_alt_keys(void)
++{
++    uint32_t len = fx_build_xbe(buf, sizeof(buf), 0x00012345, false,
++                                k_secs, 4, k_libs, 3, 0);
++    fx_w32(buf, 0x128, 0x00020000 ^ HLE_XBE_ENTRY_KEY_ALT);
++    fx_w32(buf, 0x158, 0x00012000 ^ HLE_XBE_THUNK_KEY_ALT);
++    HleXbeInfo x;
++    HT_EQ_INT(hle_xbe_parse(buf, len, &x), HLE_XBE_OK);
++    HT_CHECK(!x.debug_keys);
++    HT_CHECK(!x.plain_entry);
++    HT_EQ_U32(x.entry, 0x00020000);
++    HT_EQ_U32(x.kernel_thunk, 0x00012000);
++}
++
+ static void test_errors(void)
+ {
+     HleXbeInfo x;
+@@ -120,7 +135,7 @@ static void test_lookups(void)
  /* fx_build_xbe() has room for 18 section headers; this moves them to
   * 0x1000 (names after them) so nsec up to HLE_XBE_MAX_SECTIONS + 1 fit.
   * Section i is "S<i>" at 0x11000 + i * 0x1000, the last one "XGRPH". */
@@ -72904,7 +73032,7 @@ index 1894970b30430c0e65c2b3e2bb9158a1f31788bf..bd107ad8bd4f5e703f10e32297573f92
  
  static uint32_t build_many_sections(unsigned nsec)
  {
-@@ -146,7 +146,8 @@ static uint32_t build_many_sections(unsigned nsec)
+@@ -146,7 +161,8 @@ static uint32_t build_many_sections(unsigned nsec)
      return sizeof(big);
  }
  
@@ -72914,7 +73042,7 @@ index 1894970b30430c0e65c2b3e2bb9158a1f31788bf..bd107ad8bd4f5e703f10e32297573f92
  static void test_many_sections(void)
  {
      HleXbeInfo x;
-@@ -169,6 +170,12 @@ static void test_many_sections(void)
+@@ -169,6 +185,12 @@ static void test_many_sections(void)
      HT_EQ_U32(x.nlibs, 3);
      HT_EQ_U32(x.title_id, 0x4D530064);
  
@@ -72927,6 +73055,14 @@ index 1894970b30430c0e65c2b3e2bb9158a1f31788bf..bd107ad8bd4f5e703f10e32297573f92
      len = build_many_sections(HLE_XBE_MAX_SECTIONS);
      HT_EQ_INT(hle_xbe_parse(big, len, &x), HLE_XBE_OK);
      HT_EQ_U32(x.nsections, HLE_XBE_MAX_SECTIONS);
+@@ -185,6 +207,7 @@ int main(void)
+     HT_RUN(test_library_versions);
+     HT_RUN(test_debug_keys);
+     HT_RUN(test_plain_entry);
++    HT_RUN(test_alt_keys);
+     HT_RUN(test_errors);
+     HT_RUN(test_lookups);
+     HT_RUN(test_many_sections);
 diff --git a/tests/hle/test_xdk_res.c b/tests/hle/test_xdk_res.c
 index d1b343d0c4ee5ccb2ce97183ede8e61ff293af06..c1af54d2e999dd578deb853462a0118ef9186377 100644
 --- a/tests/hle/test_xdk_res.c
