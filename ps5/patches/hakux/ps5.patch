@@ -646,6 +646,7 @@ native core's work tree (oldest first; author: subject):
   06ea993574 Claude: nv2a: a pickup within (k - 1) panel periods of a locked vblank holds a new
              frame
   fffb758d64 Claude: io: a cache drive's file is closed without the sync (after xbased)
+  9c856c41fa Claude: dirty: a host write counts the bytes it writes on each page, not past them
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -46390,7 +46391,7 @@ index 0000000000000000000000000000000000000000..365e453a7a496552fb1396497b26560e
 +    pthread_mutex_unlock(&x->lock);
 +}
 diff --git a/native/hle/dirty.c b/native/hle/dirty.c
-index 7418aad1ff7021de9749a965a1d23313f46df161..2dcaf29379c4d58af0f6da98d70c320adb498b8b 100644
+index 7418aad1ff7021de9749a965a1d23313f46df161..d50dd1f3d8a267817d481cf855e2f1b4de2bf58e 100644
 --- a/native/hle/dirty.c
 +++ b/native/hle/dirty.c
 @@ -16,6 +16,7 @@
@@ -46535,24 +46536,33 @@ index 7418aad1ff7021de9749a965a1d23313f46df161..2dcaf29379c4d58af0f6da98d70c320a
      }
  }
  
-@@ -392,6 +462,16 @@ void hle_va_store(uint32_t va, uint32_t len)
+@@ -392,8 +462,24 @@ void hle_va_store(uint32_t va, uint32_t len)
           * reads failed and its scope reticle sampled the frame buffer's
           * leftover bytes. */
          stale_open(pa, true);
++        /* the bytes it writes on this page: [lo, hi) */
++        const uint32_t lo = va > a ? va : a, hi = va + len < a + NC_PAGE ? va + len : a + NC_PAGE;
 +        {
 +            /* OGBox 1.0.2: the landings still queued into the bytes it writes on this page land
 +             * first (a read into memory a target's image was to land in: the image then went over
-+             * the data). Their bytes on this page: [lo, hi). */
-+            const uint32_t lo = va > a ? va : a, hi = va + len < a + NC_PAGE ? va + len : a + NC_PAGE;
++             * the data). */
 +            const uint64_t v = hle_mem_write_fence(pa + (lo - a), hi - lo);
 +            if (v) {
 +                hle_mem_wait_fence(v);
 +            }
 +        }
          if (g_vm->wp[pa / NC_PAGE] == NC_WP_CLEAN) {
-             first_write(pa, len);
+-            first_write(pa, len);
++            /* OGBox: this page's bytes alone. The whole write's length from the page counted the
++             * pages after the write as written too: a ring of file reads ending 2 KiB short of
++             * a 256 x 256 target's page (4D53004B's ambient sound, 18 KiB reads) counted its first
++             * pages written at each read, and the target's image took its stale memory for a frame
++             * (the road's lighting flickered a few times a second). */
++            first_write(pa + (lo - a), hi - lo);
          } else if (g_vm->wp[pa / NC_PAGE] == NC_WP_WRITTEN) {
-@@ -469,18 +549,76 @@ bool nc_hle_dirty_fault(const siginfo_t *info, void *ucontext)
+             make_dirty(pa);             /* written already: its other views opened for the host */
+         }
+@@ -469,18 +555,76 @@ bool nc_hle_dirty_fault(const siginfo_t *info, void *ucontext)
              return true;                    /* (2: the page given back, the access runs again) */
          }
          hle_mem_stale_access_rw(pa, !known || store);
@@ -65363,10 +65373,10 @@ index 0000000000000000000000000000000000000000..813c5f30688d49bb12548256ebd8a433
 +#endif
 diff --git a/tests/coh16k/coh16k.c b/tests/coh16k/coh16k.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..fbd3fba2b402bdfcaa8bebbfbb8aa4a120ef1f2f
+index 0000000000000000000000000000000000000000..4d5701b07577e44ff5206b5fff1ae22abebf36ca
 --- /dev/null
 +++ b/tests/coh16k/coh16k.c
-@@ -0,0 +1,696 @@
+@@ -0,0 +1,717 @@
 +/*
 + * coh16k: render-target guards and write tracking with 16 KiB host pages, on Linux x86-64.
 + *
@@ -65944,6 +65954,25 @@ index 0000000000000000000000000000000000000000..fbd3fba2b402bdfcaa8bebbfbb8aa4a1
 +    return ok;
 +}
 +
++/* W1: a host write by system call (a file read into a guest buffer: nc_vm_will_write) that ends
++ * short of a target's first page counts the pages it writes and none after them. 4D53004B's ambient
++ * sound reads 18 KiB into 0x83f21000..0x83f25800, a 256 x 256 target at 0x03f26000: each read's last
++ * pages were counted for the whole read's length from their start, the target's first pages too, and
++ * its image took its stale memory for a frame. */
++static bool host_write_short(void)
++{
++    const Tgt buf = {"B", 0x02601000u, 0x4800u}, tgt = {"T", 0x02606000u, 0x10000u};
++    reset();
++    const uint64_t b0 = wsum(&buf), t0 = wsum(&tgt);
++    nc_vm_will_write(WIN(buf.pa), buf.len);
++    memset(g_vm.phys + buf.pa, 0x11, buf.len);
++    const uint64_t b1 = wsum(&buf), t1 = wsum(&tgt);
++    const bool ok = b1 > b0 && t1 == t0;
++    printf("W1: host write %08x+%x before a target at %08x: its pages' counts +%llu, the target's +%llu: %s\n",
++           buf.pa, buf.len, tgt.pa, (unsigned long long)(b1 - b0), (unsigned long long)(t1 - t0), ok ? "ok" : "FAIL");
++    return ok;
++}
++
 +int main(int argc, char **argv)
 +{
 +    g_quiet_log = !(argc > 1 && !strcmp(argv[1], "-v"));
@@ -66058,6 +66087,8 @@ index 0000000000000000000000000000000000000000..fbd3fba2b402bdfcaa8bebbfbb8aa4a1
 +    printf("\nR1, R2: an access beside a shut report page on its host block\n");
 +    loops &= report_beside("R1", 1);
 +    loops &= report_beside("R2", 2);
++    printf("\nW1: a host write's counts\n");
++    loops &= host_write_short();
 +    printf("\ncoh16k: %u stores; HOLE %u, HASH-ONLY %u, STALE-GUARD %u, stores that moved no count %u (host pages %u "
 +           "KiB)\n", g_rows, g_holes, g_hashonly, g_staleg, g_uncounted, nc_vm_host_page() >> 10);
 +    printf("coh16k: stores in a loop beside a target: %s\n", loops ? "ok" : "FAIL");
