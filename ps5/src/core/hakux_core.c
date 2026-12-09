@@ -880,6 +880,11 @@ void pshx_core_display_pickup(void)
     nc_dev_nv2a_display_pickup(display_now_ns());
 }
 
+bool pshx_core_display_hold(void)
+{
+    return nc_dev_nv2a_display_hold(display_now_ns());
+}
+
 bool pshx_core_take_frame_into(uint64_t *seen, void *dst, size_t dst_bytes, uint32_t pitch, uint32_t max_w,
                                uint32_t max_h, uint32_t *w, uint32_t *h)
 {

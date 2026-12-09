@@ -643,6 +643,8 @@ native core's work tree (oldest first; author: subject):
   23dbbca670 Claude: hle: scaled surfaces read into 1x targets as at 1x
   e10d638af7 Claude: wback: past 64 files, hold them by path instead of waiting
   52f72ad12f Claude: hle: MSAA (NC_HLE_MSAA=2 or 4)
+  06ea993574 Claude: nv2a: a pickup within (k - 1) panel periods of a locked vblank holds a new
+             frame
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -45116,7 +45118,7 @@ index bc96610e9f894eebce6568da853649b93b18c2df..d2798f5170d6705e06d26a88827733da
  void mcpx_apu_vp_reset(MCPXAPUState *d);
  void mcpx_apu_vp_refresh_voice_cache(MCPXAPUState *d, uint32_t new_base);
 diff --git a/native/dev/dev.h b/native/dev/dev.h
-index 2c037046da911ad326b08dec6cbc21f5f673af79..a0835340388ace7865d9c15e5601bbb2b264debb 100644
+index 2c037046da911ad326b08dec6cbc21f5f673af79..6aff761724d2772fc32017220f18e4b4f4d3e63d 100644
 --- a/native/dev/dev.h
 +++ b/native/dev/dev.h
 @@ -15,6 +15,8 @@ void nc_dev_nv2a_init(void);
@@ -45128,7 +45130,17 @@ index 2c037046da911ad326b08dec6cbc21f5f673af79..a0835340388ace7865d9c15e5601bbb2
  /* The video mode's frame buffer pitch and format (AvSetDisplayMode): the
   * push-buffer decoder's display size; fb, the frame buffer it shows (a title
   * drawing it with the CPU). */
-@@ -57,6 +59,15 @@ uint32_t nc_dev_nvnet_link_state(void);
+@@ -27,6 +29,9 @@ void nc_dev_nv2a_display_vsync(uint64_t ns);
+ /* The presenter looked for a new front image (host monotonic ns): the vblank
+  * keeps half a panel period from its pickups. */
+ void nc_dev_nv2a_display_pickup(uint64_t ns);
++/* OGBox: whether a pickup now (host monotonic ns) should leave a new frame for the next one: the
++ * vblank locked to every k-th vsync (k >= 2) and less than k - 1 periods since it. */
++bool nc_dev_nv2a_display_hold(uint64_t ns);
+ /* The panel's next vsync after `after` (host monotonic ns); 0 if not known. */
+ uint64_t nc_dev_nv2a_next_vsync(uint64_t after);
+ /* Register files for the remaining windows (0xFE000000-0xFFFFFFFF). */
+@@ -57,6 +62,15 @@ uint32_t nc_dev_nvnet_link_state(void);
  uint32_t nc_port_in(uint16_t port, unsigned bytes);
  void nc_port_out(uint16_t port, unsigned bytes, uint32_t value);
  
@@ -45145,7 +45157,7 @@ index 2c037046da911ad326b08dec6cbc21f5f673af79..a0835340388ace7865d9c15e5601bbb2
  }
  #endif
 diff --git a/native/dev/nv2a.c b/native/dev/nv2a.c
-index a1c3a46edc58f44edd3f232bb86ce5b403498322..3edf702726912b608884c8a3d19b704474d9eec7 100644
+index a1c3a46edc58f44edd3f232bb86ce5b403498322..40a3d080cc78b7ac6015f25f20de79b1023baa97 100644
 --- a/native/dev/nv2a.c
 +++ b/native/dev/nv2a.c
 @@ -31,12 +31,15 @@
@@ -45285,16 +45297,58 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..3edf702726912b608884c8a3d19b7044
              __atomic_store_n(&g_disp_period_ns, p, __ATOMIC_RELAXED);
          }
      }
-@@ -674,7 +742,7 @@ void nc_dev_nv2a_display_pickup(uint64_t ns)
+@@ -672,11 +740,16 @@ void nc_dev_nv2a_display_pickup(uint64_t ns)
+ /* The next vblank after one at prev: a frame later, or locked to the panel
+  * (its period times the vsyncs per frame, the phase nudged at most 0.5 ms a
   * vblank so the guest's clock never jumps). */
++/* OGBox: the panel's vsyncs a vblank spans while locked to it (next_vblank), 0 free running or
++ * uncapped: nc_dev_nv2a_display_hold reads it (the vblank thread writes) */
++static unsigned g_vb_lock_k;
++
  static uint64_t next_vblank(uint64_t prev)
  {
 -    const uint64_t frame = __atomic_load_n(&g_frame_ns, __ATOMIC_RELAXED);
 +    const uint64_t frame = frame_host_ns();
      const uint64_t vs = __atomic_load_n(&g_disp_vsync_ns, __ATOMIC_ACQUIRE);
      const uint64_t pd = __atomic_load_n(&g_disp_period_ns, __ATOMIC_RELAXED);
++    __atomic_store_n(&g_vb_lock_k, 0u, __ATOMIC_RELAXED);
      if (!vs || !pd || now_ns() - vs > VSYNC_STALE) {
-@@ -741,6 +809,30 @@ static uint64_t wait_vblank(uint64_t next, uint64_t last)
+         return prev + frame;                /* no panel (the app in the background) */
+     }
+@@ -684,6 +757,7 @@ static uint64_t next_vblank(uint64_t prev)
+     if (k < 1 || k > 4 || llabs((int64_t)(k * pd) - (int64_t)frame) > (int64_t)(frame / 20)) {
+         return prev + frame;                /* 90 Hz and the like: free running */
+     }
++    __atomic_store_n(&g_vb_lock_k, (unsigned)k, __ATOMIC_RELAXED);
+     const uint64_t next = prev + k * pd;
+     const int64_t pick = __atomic_load_n(&g_pick_off_ns, __ATOMIC_RELAXED);
+     const int64_t at = pick < 0 ? -VSYNC_LEAD : pick + (int64_t)pd / 2;  /* after a vsync */
+@@ -711,6 +785,24 @@ static bool uncapped(void)
+     return on;
+ }
+ 
++/* OGBox: a vblank every k panel vsyncs (a 60 Hz guest on a 120 Hz panel: k 2), the presenter picks
++ * frames up k times a frame, half a period after a vblank and then a period apart. A frame the guest
++ * flipped a little late (its vblank interrupt taken 8-12 ms after it rose, behind the USB ISR: the
++ * PS5 logs) missed the first pickup and was shown one refresh late, the one before it one refresh
++ * longer: 25 ms, then 8. While locked, a pickup less than (k - 1) periods after the last vblank takes
++ * no new frame: each one is taken at the last pickup of its frame, up to (k - 1.5) periods after the
++ * vblank, at the cost of (k - 1) refreshes' latency. */
++bool nc_dev_nv2a_display_hold(uint64_t ns)
++{
++    const unsigned k = __atomic_load_n(&g_vb_lock_k, __ATOMIC_RELAXED);
++    const uint64_t pd = __atomic_load_n(&g_disp_period_ns, __ATOMIC_RELAXED);
++    const uint64_t vb = __atomic_load_n(&g_last_vblank_ns, __ATOMIC_ACQUIRE);
++    if (k < 2 || !pd || !vb || ns < vb) {
++        return false;
++    }
++    return ns - vb < (uint64_t)(k - 1) * pd;
++}
++
+ #define EARLY_GAP_NS 1000000ull     /* uncapped: early vblanks at most this often */
+ #define EARLY_POLL_NS 250000ull
+ 
+@@ -741,6 +833,30 @@ static uint64_t wait_vblank(uint64_t next, uint64_t last)
      return next;
  }
  
@@ -45325,7 +45379,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..3edf702726912b608884c8a3d19b7044
  static void *vblank_thread(void *arg)
  {
      nc_pause_register("vblank");
-@@ -752,8 +844,11 @@ static void *vblank_thread(void *arg)
+@@ -752,8 +868,14 @@ static void *vblank_thread(void *arg)
              nc_pause_wait();
              next = now_ns();
          }
@@ -45336,10 +45390,13 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..3edf702726912b608884c8a3d19b7044
 +        /* (OGBox 0.0.8 tried nc_irq_expect here: an idle guest CPU awake for the vblank. Off again:
 +         * never shown to help, and NFS Carbon's sound broke in the builds that had it) */
 +        next = wait_vblank(due, prev);
++        if (g_pbmode && uncapped()) {
++            __atomic_store_n(&g_vb_lock_k, 0u, __ATOMIC_RELAXED);   /* early vblanks: no pickup held */
++        }
          __atomic_store_n(&g_last_vblank_ns, next, __ATOMIC_RELEASE);
          __atomic_fetch_or(reg(NV_PCRTC_INTR_0), PCRTC_VBLANK, __ATOMIC_ACQ_REL);
          __atomic_fetch_add(&g_vblanks, 1, __ATOMIC_RELAXED);
-@@ -766,15 +861,32 @@ static void *vblank_thread(void *arg)
+@@ -766,15 +888,32 @@ static void *vblank_thread(void *arg)
              g_census.t_log = next;
              census_log();
          }
@@ -45374,7 +45431,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..3edf702726912b608884c8a3d19b7044
      char v[PROP_VALUE_MAX] = "";
      hle_prop_get("debug.hakux.nvcensus", v);
      const char *e = getenv("NC_NV2A_CENSUS");
-@@ -803,6 +915,17 @@ void nc_dev_nv2a_refresh(unsigned hz)
+@@ -803,6 +942,17 @@ void nc_dev_nv2a_refresh(unsigned hz)
      }
  }
  
@@ -45392,7 +45449,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..3edf702726912b608884c8a3d19b7044
  void nc_dev_nv2a_display_mode(uint32_t pitch, uint32_t xfmt, unsigned hz, uint32_t fb)
  {
      hle_pb_display_mode(pitch, xfmt, hz);
-@@ -824,7 +947,12 @@ uint64_t hle_host_vblank_count(void)
+@@ -824,7 +974,12 @@ uint64_t hle_host_vblank_count(void)
  
  int64_t hle_host_vblank_period_ns(void)
  {
@@ -45406,7 +45463,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..3edf702726912b608884c8a3d19b7044
  }
  
  uint32_t hle_host_gpu_reg(uint32_t off)
-@@ -886,6 +1014,43 @@ static void misc_write(void *opaque, uint32_t off, uint64_t value, unsigned size
+@@ -886,6 +1041,43 @@ static void misc_write(void *opaque, uint32_t off, uint64_t value, unsigned size
      memcpy(g_misc + off, &value, size);
  }
  
