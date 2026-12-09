@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.0.9.
+This record is current to OGBox 1.1.0.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's and `tiers12` for 1.0.9's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's and `tiers13` for 1.1.0's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -102,6 +102,16 @@ The following components contain OGBox's own PS5 implementation work, written by
     wrong (`native/dev/nv2a.c`);
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
+- **MSAA** (1.1.0), in hakuX-native `tiers13` and the patch: a pass with a colour target renders
+  to multisampled images of its target and depth buffer and resolves into them at its end
+  (`hw/xbox/hle/vk/back.c`, `surf.c`, `draw.c`), behind Settings > Picture > MSAA.
+- **Memory after a game's relaunch of itself** (1.1.0), in hakuX-native `tiers13` and the patch:
+  the pages mapped over the threads' stack tops go back when the title's RAM runs short
+  (`native/kernel/ps.c` `nc_ps_over_give_back`, after xbased), and a thread's stack goes without
+  them when RAM is short (`thread_create`).
+- **Frame pacing on a 120 Hz screen** (1.1.0), in hakuX-native `tiers13` and the patch: a frame
+  picked up within (k - 1) panel periods of a locked vblank is held for the next
+  (`native/dev/nv2a.c`).
 - **A game's switch between its programs without a restart** (1.0.9), in hakuX-native `tiers12`
   and the patch: `nc_core_reboot` (`native/core/core.c`) boots the next XBE in the same process,
   every run's state reset in place (the kernel's files, the devices, the interrupt lines, the

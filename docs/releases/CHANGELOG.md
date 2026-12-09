@@ -4,6 +4,32 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.0
+
+Added
+- Settings > Picture > MSAA (Off, 2x, 4x; per game too): the edges of 3D shapes drawn smooth by
+  the GPU at any internal resolution, without blurring textures.
+- Settings > Console > Language: Auto follows the PS5's system language (it was always English),
+  and a game's page has a Language row (Auto or a language its disc lists).
+- Two mods for `4D53004B` version 5: 60 fps, and Sharp picture (a two-sample filter in place of
+  the soft quincunx one).
+
+Changed
+- The whole title, its libraries included, is built with full link-time optimisation at -O3.
+- Smoother frame pacing on a 120 Hz screen: the frame-rate counter times each frame, and a frame
+  that would have waited a refresh is shown on time.
+- An XBE switch in place waits at most 3 s for the GPU, then OGBox starts again instead.
+- Fixes from xbased 1.2.15 to 1.3.0: kernel, disc and graphics (about 45 changes).
+
+Fixed
+- `4D530021` stopped after it relaunched itself (out of memory).
+- `4D53004B`: the road's lighting flickered; its first start ran out of files while copying to
+  the cache drive and showed the dirty disc screen.
+- `584C0001` didn't start (its XBE's third key pair).
+- `53450030`'s boot-time memory; `4C41000D`'s level loads and discs whose folder entries the
+  links miss.
+- Images read back or sampled at 2x and up took the wrong pixel of each block.
+
 ## 1.0.9
 
 Added

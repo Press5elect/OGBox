@@ -9,14 +9,14 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.0.9:**
-- Switch programs without restarting (on by default; Settings > Advanced): when a game starts
-  another of its programs, the picture holds and 120 Hz stays, with no black screen.
-- Glow at Xbox resolution on by default: less ghosting round bright lights.
-- The press that closes the quick menu no longer reaches the game.
+**What's new in 1.1.0:**
+- MSAA (Settings > Picture): smooth edges at any internal resolution, without blurring textures.
+- Language Auto follows the PS5's system language; a game's page has a Language row.
+- Full link-time optimisation, smoother frame pacing at 120 Hz, and fixes for games that
+  relaunch themselves.
 
-**Latest release: [v1.0.9](https://github.com/Press5elect/OGBox/releases/tag/v1.0.9).** Download
-`OGBox-v1.0.9.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.1.0](https://github.com/Press5elect/OGBox/releases/tag/v1.1.0).** Download
+`OGBox-v1.1.0.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -32,7 +32,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.0.9 is the eighteenth public release, after a long run of
+This is **experimental** software. 1.1.0 is the nineteenth public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 

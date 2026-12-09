@@ -647,9 +647,9 @@ native core's work tree (oldest first; author: subject):
              frame
   fffb758d64 Claude: io: a cache drive's file is closed without the sync (after xbased)
   9c856c41fa Claude: dirty: a host write counts the bytes it writes on each page, not past them
-  456f39b9f5 Claude: mm: a commit the title's RAM can't hold takes back the pages over the stacks
+  e82139f5d2 Claude: mm: a commit the title's RAM can't hold takes back the pages over the stacks
              (after xbased)
-  141f1e8e6d Claude: ps: a thread's stack with the title's RAM short goes without the pages over it
+  f80d7c1695 Claude: ps: a thread's stack with the title's RAM short goes without the pages over it
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
