@@ -641,6 +641,7 @@ native core's work tree (oldest first; author: subject):
   aab4971355 Claude: disc, io: a folder's entries its table's links miss, and listings past 2048
   31418f022e Claude: wback: hold at most 64 cache-drive files open at once
   23dbbca670 Claude: hle: scaled surfaces read into 1x targets as at 1x
+  e10d638af7 Claude: wback: past 64 files, hold them by path instead of waiting
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -61450,10 +61451,10 @@ index 2dc6503c49590608d53cb9307610738c29cf9fc9..742c265cff99ef2e3875eb118a9cb58e
 +}
 diff --git a/native/kernel/wback.c b/native/kernel/wback.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..6afa4dbc5e01da4d832615c91d7bcd06a83a9bb7
+index 0000000000000000000000000000000000000000..4739f1b2c40456640832dda8fcd14d0bde8788a1
 --- /dev/null
 +++ b/native/kernel/wback.c
-@@ -0,0 +1,1282 @@
+@@ -0,0 +1,1320 @@
 +/*
 + * Copyright (C) 2026 Press5elect
 + * SPDX-License-Identifier: GPL-3.0-or-later
@@ -61511,11 +61512,15 @@ index 0000000000000000000000000000000000000000..6afa4dbc5e01da4d832615c91d7bcd06
 +#define WB_REPLY_MS 120000           /* an answer waited for this long: then the helper has failed */
 +#define WB_PING_S 60                 /* nothing sent for this long: a ping (the helper ends idle at 10 min) */
 +#define WB_RTT_KEEP 4096             /* round trips kept for a 10 s line's percentiles */
-+/* OGBox 1.1: files with held bytes at most (NC_WB_FILES): each keeps its host file open here (a
-+ * duplicate, and an open at the helper), and a title holds about 249 open at once (the platform
-+ * layer's docs/PROBE.md, "Open files"). 4D53004B copies some 330 sound files of 20-500 KiB to its
-+ * cache drive at its first start, faster than the console writes them: some 250 were held (38.9
-+ * MiB) when its next open failed ("Too many open files"), and it showed its dirty-disc screen. */
++/* OGBox 1.1: files with held bytes that keep their host file open here, at most (NC_WB_FILES; a
++ * duplicate of the game's descriptor, which holds the file open once the game closes it). A title
++ * holds about 249 files open at once (the platform layer's docs/PROBE.md, "Open files"). 4D53004B
++ * copies some 390 sound files of 20-500 KiB to its cache drive at its first start, faster than the
++ * console writes them: some 250 were held (38.9 MiB) when its next open failed ("Too many open
++ * files"), and it showed its dirty-disc screen. Past these, a file keeps no descriptor here: the
++ * helper opens it by path anyway, and a write of OGBox's own opens it by path then (the same file:
++ * its inode checked). Never a wait: a game held up here stops whole (4D53004B's intro movie froze
++ * for good when its copy waited for a file to be written). */
 +#define WB_FILES 64
 +
 +typedef struct WbItem WbItem;
@@ -61566,6 +61571,7 @@ index 0000000000000000000000000000000000000000..6afa4dbc5e01da4d832615c91d7bcd06
 +    WbItem *head, *tail;
 +    WbFile *files;
 +    unsigned nfiles;
++    unsigned nfds;                   /* OGBox 1.1: of them with a descriptor here (WB_FILES) */
 +    uint64_t promote;                /* a file drained: its items first (0: none) */
 +    uint64_t logged_64m;
 +    bool told_clear;
@@ -61802,6 +61808,7 @@ index 0000000000000000000000000000000000000000..6afa4dbc5e01da4d832615c91d7bcd06
 +    }
 +    if (f->fd >= 0) {
 +        close(f->fd);
++        g.nfds--;
 +    }
 +    g.nfiles--;
 +    free(f);
@@ -61854,10 +61861,33 @@ index 0000000000000000000000000000000000000000..6afa4dbc5e01da4d832615c91d7bcd06
 +    }
 +}
 +
++/* OGBox 1.1: a descriptor for a write of the thread's own (mu let go): the file's own, else its
++ * path opened (closed by the caller: *opened), -1 when the path no longer names the file. */
++static int file_fd(int fd, uint64_t ino, const char *path, bool *opened)
++{
++    *opened = false;
++    if (fd >= 0) {
++        return fd;
++    }
++    fd = open(path, O_WRONLY | O_CLOEXEC);
++    struct stat st;
++    if (fd >= 0 && (fstat(fd, &st) != 0 || (uint64_t)st.st_ino != ino)) {
++        close(fd);
++        fd = -1;
++        errno = ESTALE;
++    }
++    *opened = fd >= 0;
++    return fd;
++}
++
 +/* What a write of the thread's own takes (mu let go meanwhile): false, an error (logged). */
 +static bool write_local(WbItem *it, const char *path)
 +{
 +    WbFile *f = it->f;
++    const int own = f->fd;
++    const uint64_t ino = f->ino;
++    char fpath[WB_PATH];
++    snprintf(fpath, sizeof(fpath), "%s", f->path);
 +    pthread_mutex_unlock(&g.mu);
 +#ifdef NC_WB_TEST
 +    if (nc_wb_test_delay_us) {
@@ -61865,7 +61895,12 @@ index 0000000000000000000000000000000000000000..6afa4dbc5e01da4d832615c91d7bcd06
 +    }
 +#endif
 +    const double t0 = now_s();
-+    const bool ok = write_all(f->fd, it->buf, it->len, it->off);
++    bool opened;
++    const int wfd = file_fd(own, ino, fpath, &opened);
++    const bool ok = wfd >= 0 && write_all(wfd, it->buf, it->len, it->off);
++    if (opened) {
++        close(wfd);
++    }
 +    const double dt = now_s() - t0;
 +    pthread_mutex_lock(&g.mu);
 +    g.st.written += it->len;
@@ -62239,8 +62274,19 @@ index 0000000000000000000000000000000000000000..6afa4dbc5e01da4d832615c91d7bcd06
 +        } else if (it->kind == IT_DATA && !dead && it->len) {
 +            write_local(it, path);
 +        } else if (it->kind == IT_TIMES && !dead) {
++            const int own = f->fd;
++            const uint64_t ino = f->ino;
++            char fpath[WB_PATH];
++            snprintf(fpath, sizeof(fpath), "%s", f->path);
 +            pthread_mutex_unlock(&g.mu);
-+            futimes(f->fd, it->tv);
++            bool opened;
++            const int tfd = file_fd(own, ino, fpath, &opened);
++            if (tfd >= 0) {
++                futimes(tfd, it->tv);
++            }
++            if (opened) {
++                close(tfd);
++            }
 +            pthread_mutex_lock(&g.mu);
 +        }
 +
@@ -62362,26 +62408,19 @@ index 0000000000000000000000000000000000000000..6afa4dbc5e01da4d832615c91d7bcd06
 +        g.st.drain_s += now_s() - t0;
 +    }
 +    WbFile *f = file_find(ino);
-+    if (!f && g.nfiles >= files_max()) {
-+        const double t0 = now_s();
-+        if (!g.st.waits_files++) {
-+            nc_log("hakuX-native-wb", "%u files held: the next waits until one is written (first time)", g.nfiles);
-+        }
-+        while (!(f = file_find(ino)) && g.nfiles >= files_max()) {
-+            pthread_cond_wait(&g.done, &g.mu);
-+        }
-+        g.st.drain_s += now_s() - t0;
-+    }
 +    if (!f) {
 +        f = calloc(1, sizeof(*f));
-+        const int dup_fd = f ? dup(fd) : -1;
-+        if (dup_fd < 0) {
-+            free(f);
++        if (!f) {
 +            pthread_mutex_unlock(&g.mu);
 +            return false;
 +        }
++        f->fd = g.nfds < files_max() ? dup(fd) : -1;
++        if (f->fd >= 0) {
++            g.nfds++;
++        } else if (!g.st.files_by_path++) {
++            nc_log("hakuX-native-wb", "%u files held open here: the next ones by their paths (first time)", g.nfds);
++        }
 +        f->ino = ino;
-+        f->fd = dup_fd;
 +        snprintf(f->path, sizeof(f->path), "%s", host);
 +        f->next = g.files;
 +        g.files = f;
@@ -62738,7 +62777,7 @@ index 0000000000000000000000000000000000000000..6afa4dbc5e01da4d832615c91d7bcd06
 +}
 diff --git a/native/kernel/wback.h b/native/kernel/wback.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..423fb9697431f64586abad12b0ab7de4246e22ec
+index 0000000000000000000000000000000000000000..e4b505e63313641d548dca46143c84fffd26964d
 --- /dev/null
 +++ b/native/kernel/wback.h
 @@ -0,0 +1,114 @@
@@ -62845,7 +62884,7 @@ index 0000000000000000000000000000000000000000..423fb9697431f64586abad12b0ab7de4
 +     * requests in flight, the times it failed (0 or 1) */
 +    uint64_t remote_bytes, local_bytes, remote_requests;
 +    unsigned inflight_max, fallbacks;
-+    uint64_t waits_files;       /* OGBox 1.1: writes that waited for a held file to be written (WB_FILES) */
++    uint64_t files_by_path;     /* OGBox 1.1: files held without a descriptor here (past WB_FILES) */
 +} NcWbStats;
 +void nc_wb_stats(NcWbStats *s);
 +/* OGBox 0.0.9: the host file the held bytes now go to ("" when none are held). */
@@ -77479,10 +77518,10 @@ index 0000000000000000000000000000000000000000..233a7aa8429afdb2f70074d8603e0865
 +"$work/wback_remote" "${1:-40}"
 diff --git a/tests/native/linux/wback.c b/tests/native/linux/wback.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..7a3052925b6e08167a159f6395aa9fd991c03c9c
+index 0000000000000000000000000000000000000000..968b89dfb5afaec67d9f067020403ef0802bad48
 --- /dev/null
 +++ b/tests/native/linux/wback.c
-@@ -0,0 +1,435 @@
+@@ -0,0 +1,461 @@
 +/*
 + * Copyright (C) 2026 Press5elect
 + * SPDX-License-Identifier: GPL-3.0-or-later
@@ -77831,8 +77870,10 @@ index 0000000000000000000000000000000000000000..7a3052925b6e08167a159f6395aa9fd9
 +}
 +
 +/* OGBox 1.1: a copy of many small files, each closed by the game once written (4D53004B's sound
-+ * files at its first start): the write-back keeps no more than WB_FILES of them open, and every
-+ * file is whole at the end. Before, 248 were open at once here (a PS5 title fails at 249). */
++ * files at its first start): the write-back keeps no more than WB_FILES of them open, the game
++ * never waits for one (more than that are still held when its copy is done), the files past them
++ * are written by their paths (one renamed while held: written at its new path), and every file is
++ * whole at the end. Before, 248 were open at once here (a PS5 title fails at 249). */
 +static int open_fds(void)
 +{
 +    int n = 0;
@@ -77842,38 +77883,62 @@ index 0000000000000000000000000000000000000000..7a3052925b6e08167a159f6395aa9fd9
 +    return n;
 +}
 +
++#define MANY 300
++
++static void many_path(char *p, size_t n, int i, bool moved)
++{
++    char name[40];
++    snprintf(name, sizeof(name), moved ? "many%03d.moved" : "many%03d.wav", i);
++    path_of(p, n, name);
++}
++
 +static void t_many_files(void)
 +{
-+    const int base = open_fds(), files = 300;
++    const int base = open_fds();
 +    int most = 0;
++    static uint64_t inos[MANY];
 +    uint8_t buf[20000];
-+    for (int i = 0; i < files; i++) {
-+        char p[300], name[32];
-+        snprintf(name, sizeof(name), "many%03d.wav", i);
-+        path_of(p, sizeof(p), name);
++    for (int i = 0; i < MANY; i++) {
++        char p[300];
++        many_path(p, sizeof(p), i, false);
 +        const int fd = open(p, O_RDWR | O_CREAT | O_TRUNC, 0644);
++        inos[i] = ino_of(fd);
 +        memset(buf, i & 0xFF, sizeof(buf));
-+        nc_wb_write(fd, ino_of(fd), p, 0, buf, sizeof(buf));
-+        close(fd);      /* the game's handle closed: the write-back's duplicate alone */
++        nc_wb_write(fd, inos[i], p, 0, buf, sizeof(buf));
++        close(fd);      /* the game's handle closed: the write-back's duplicate alone, if any */
 +        const int n = open_fds() - base;
 +        most = n > most ? n : most;
 +    }
++    unsigned held = 0;
++    for (int i = 0; i < MANY; i++) {
++        held += nc_wb_holds(inos[i]);
++    }
++    /* the last file, past the cap, renamed while held (io.c renames, then tells the write-back) */
++    const bool last_held = nc_wb_holds(inos[MANY - 1]);
++    char from[300], to[300];
++    many_path(from, sizeof(from), MANY - 1, false);
++    many_path(to, sizeof(to), MANY - 1, true);
++    rename(from, to);
++    nc_wb_renamed(from, to);
 +    nc_wb_drain_all();
 +    bool whole = true;
-+    for (int i = 0; i < files; i++) {
-+        char p[300], name[32];
-+        snprintf(name, sizeof(name), "many%03d.wav", i);
-+        path_of(p, sizeof(p), name);
++    for (int i = 0; i < MANY; i++) {
++        char p[300];
++        many_path(p, sizeof(p), i, i == MANY - 1);
 +        const int fd = open(p, O_RDONLY);
 +        whole &= fd >= 0 && pread(fd, buf, sizeof(buf), 0) == (ssize_t)sizeof(buf) && buf[0] == (i & 0xFF) &&
 +                 buf[sizeof(buf) - 1] == (i & 0xFF) && disk_size(fd) == sizeof(buf);
-+        close(fd);
++        if (fd >= 0) {
++            close(fd);
++        }
 +    }
 +    NcWbStats st;
 +    nc_wb_stats(&st);
-+    printf("  many files: %d open at most (%llu waits)\n", most, (unsigned long long)st.waits_files);
-+    check(most <= 64 && st.waits_files > 0, "many files: no more than 64 held open by the slow writer");
-+    check(whole && open_fds() == base, "many files: each whole at the end, none left open");
++    printf("  many files: %d open at most, %u still held when the copy was done, %llu by path\n", most, held,
++           (unsigned long long)st.files_by_path);
++    check(most <= 64, "many files: no more than 64 held open by the slow writer");
++    check(held > 64 && last_held && st.files_by_path > 0, "many files: the game never waits (more held than open)");
++    check(whole && open_fds() == base, "many files: each whole at the end (the renamed one too), none left open");
 +}
 +
 +int main(void)
