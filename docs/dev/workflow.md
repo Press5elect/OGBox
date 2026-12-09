@@ -27,6 +27,8 @@ was checked and what was not.
   title IDs only (`4D530039`, with the version where it matters: `4D530039 v1`). Chat with the owner
   may name games.
 - **No model identifiers** in commits, pull requests, code comments or anything pushed.
+- **Never quote the owner**: not in the handover, commits, pull requests or anywhere in the
+  repository. Say what the owner decided or reported in your own words.
 - Release notes say what was tested; they don't list what wasn't.
 - Commit messages: a subject that says what changed for whom, then why, with the evidence.
   No links to chats or sessions (no `Claude-Session` lines), in commits or anywhere in the
