@@ -42,7 +42,7 @@ the pin).
    ```
 
    The build identity it prints, and the ZIP's SHA-256, go into the notes. Check the ZIP has the
-   startup video (`assets/intro.ivf`, `intro.wav`) and no mod folder that was withdrawn.
+   startup video (`assets/intro_a.ivf` to `intro_d.ivf`, `intro.wav`) and no mod folder that was withdrawn.
 6. **The notes**: `docs/releases/vX.Y.Z.md`, in the form of the last release's page:
    Added, Fixed, Tested (on a PS5, from test builds: what the owner confirmed and what the logs
    measured; nothing about what wasn't tested), Installation, Reporting problems, Source and

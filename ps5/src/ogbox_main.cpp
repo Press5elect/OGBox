@@ -4134,13 +4134,27 @@ public:
 
 	/* 0.0.9: the startup video's frame for now into this frame's staging buffer (true: a new one
 	 * to upload). It starts at OGBox's start into the game list (Settings > Interface > Startup
-	 * video), and its clock with its first decoded frame. */
+	 * video), and its clock with its first decoded frame.
+	 * After 1.1.0: the video is one of four (assets/intro_a.ivf .. intro_d.ivf: the same eight seconds
+	 * seen along four camera paths, one sound), drawn by the clock at each start; a path whose
+	 * file is missing or unreadable gives way to the next. */
 	bool introFrame()
 	{
 		if (!introTried) {
 			introTried = true;
-			introOn = prefs.global("startup_video") != "0" &&
-				intro.open(getAssetPath() + "intro.ivf", getAssetPath() + "intro.wav");
+			if (prefs.global("startup_video") != "0") {
+				static const char kPaths[] = { 'a', 'b', 'c', 'd' };
+				const size_t count = sizeof kPaths;
+				std::mt19937_64 rng(static_cast<uint64_t>(now_seconds() * 1e6));
+				const size_t first = rng() % count;
+				for (size_t i = 0; i < count && !introOn; ++i) {
+					const char path = kPaths[(first + i) % count];
+					introOn = intro.open(getAssetPath() + "intro_" + path + ".ivf", getAssetPath() + "intro.wav");
+					if (introOn) {
+						pshakux_log("intro: camera path %c", path);
+					}
+				}
+			}
 		}
 		if (!introOn) {
 			return false;

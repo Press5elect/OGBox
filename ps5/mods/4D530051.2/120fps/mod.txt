@@ -1,0 +1,55 @@
+name: 120 fps
+description: The game at 120 frames a second (on a 120 Hz screen) instead of 30. The game steps by the time each frame took, so it keeps its speed when the device can't hold 120; what it counts in whole sixtieths of a second (many timers and countdowns) still moves 60 times a second. Use it instead of the 60 fps mod, not with it.
+author: hakuX (fixed by Press5elect)
+refresh: 120
+
+# Title 4D530051 v2. hakuX's 120fps mod (its mods/4D530051.2/120fps) with a crash fixed: this
+# file replaces it in the build and, through the game-fixes download, on consoles that have it.
+# Copyright (c) 2026 Press5elect for the fix: any use of it, including through AI tools,
+# requires credit to Press5elect.
+#
+# The crash (build HS's log, SIGFPE): with hakuX's mod the count of sixtieths a frame took
+# (0x7FA20C, and ecx from the second hook on) is 0 and 1 in turn at 120 fps. The frame
+# timing then sets its frame length in thirtieths (0x7FA24C, the count times 0.5 at
+# 0x2A7E89) from that count: 0 every other frame. A character's update (0x2D37F4) makes
+# its divisor 0x7FDD28 = 100 x that length x its own factor, and 0x2DA316 divides by it:
+# an integer divide by 0 minutes into play. Now the length is the vblanks the frame took
+# times 0.25 (a 120 Hz vblank is a quarter of a thirtieth): the first hook goes on to code
+# at 0x10EA0 that keeps it at 0x10E4C (0.25 at 0x10E48), and 0x2A7E89 loads it. The game
+# reads 0x7FA24C as before, never 0 now, and at an even 0.25 rather than 0 and 0.5 in turn.
+# The other branches at 0x2A7DC3 (0x7FA204 not 0) are the game's as before.
+#
+# hakuX's notes:
+# The vblanks a frame takes, as the 60 fps mod: the present interval setter
+# (0x2A78D0) always takes 1, and so does the device's creation (0x6C0268).
+# The frame timing (0x2A7B60) gets the vblanks the frame took (the interval
+# plus the ones the swap missed, 0x2A8020), at 120 Hz now. The game reads
+# them in 402 places as sixtieths of a second (countdowns, timers): the
+# count it keeps (0x7FA20C, 0x7FA208) is in sixtieths again, the half one
+# carried to the next frame (0 and 1 in turn at 120 fps). Its time step
+# (0x7FA21C) is the vblanks times 1/120 (0x2A7BCB loads it from 0x10E44,
+# not 1/60 from 0x7F9F58). The code is in the header page (sizeof_headers
+# raised to 0x1000).
+
+[default.xbe]
+0x00010108: 40 0E 00 00 -> 00 10 00 00
+0x002A78D3: 84 C0 88 15 68 02 6C 00 74 06 81 CA 00 00 00 80 -> BA 01 00 00 00 88 15 68 02 6C 00 0F 1F 44 00 00
+0x006C0268: 02 -> 01
+0x00010E40: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 -> 00 00 00 00 89 88 08 3C 00 00 80 3E 00 00 00 00
+# the first hook (count of sixtieths, carry), then on to 0x10EA0 instead of back to 0x2A7CDB
+0x00010E50: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 -> 9C 50 A1 40 0E 01 00 03 C1 A3 0C A2 7F 00 83 E0 01 A3 40 0E 01 00 D1 2D 0C A2 7F 00 58 9D E9 2D 00 00 00
+0x00010E80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 -> 8B 0D 0C A2 7F 00 89 0D 08 A2 7F 00 E9 32 6F 29 00
+# cvtsi2ss xmm1,ecx / mulss xmm1,[0x10E48] / movss [0x10E4C],xmm1 / jmp 0x2A7CDB
+# (xmm1 is loaded again at 0x2A7CEB or 0x2A7CF5 before it is read; no flags change)
+0x00010EA0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 -> F3 0F 2A C9 F3 0F 59 0D 48 0E 01 00 F3 0F 11 0D 4C 0E 01 00 E9 22 6E 29 00
+0x002A7BCF: 58 9F 7F 00 -> 44 0E 01 00
+0x002A7CD5: 89 0D 0C A2 7F 00 -> E9 76 91 D6 FF 90
+0x002A7DBD: 89 0D 08 A2 7F 00 -> E9 BE 90 D6 FF 90
+# 0x2A7E89: movss xmm1,[0x10E4C] and a 4-byte nop, for cvtsi2ss xmm1,ecx / mulss xmm1,[0x648D10]
+0x002A7E89: F3 0F 2A C9 F3 0F 59 0D 10 8D 64 00 -> F3 0F 10 0D 4C 0E 01 00 0F 1F 40 00
+# Movies (XMV) time their frames by the vblanks (the D3D field status)
+# times a vblank's length, set from the mode's refresh rate (0x4E22E8):
+# 16.683 ms at 60 Hz (16.16 fixed point), 1000 ms / the rate otherwise. At
+# 120 Hz a vblank lasts half that: 8.342 ms, 500 ms / the rate.
+0x004E2301: F0 AE 10 00 -> 78 57 08 00
+0x004E2308: 00 00 E8 03 -> 00 00 F4 01
