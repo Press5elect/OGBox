@@ -662,6 +662,7 @@ native core's work tree (oldest first; author: subject):
              logged
   ba8c5dd5b2 Claude: mm: a failed contiguous allocation says why
   afc075b4fe Claude: vp: an SSL entry of length 0 plays nothing this frame
+  446f202854 Claude: apu: a scatter-gather page past the guest's table is skipped
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -40031,7 +40032,7 @@ index 899ac0740c1c73a810c1f0b96784cb3b95d0ab68..d7114ef35c38029560faff208a3d5536
  
  #endif /* DSP_STATE_H */
 diff --git a/native/dev/apu/dsp/gp_ep.c b/native/dev/apu/dsp/gp_ep.c
-index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e3f8130a0 100644
+index 0d749c07b2447c1d9e9bcff534612db710e91ea6..ed5658e2fe469620ae6cadc2239e3fc14b2601c8 100644
 --- a/native/dev/apu/dsp/gp_ep.c
 +++ b/native/dev/apu/dsp/gp_ep.c
 @@ -20,18 +20,226 @@
@@ -40080,8 +40081,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
 +static unsigned g_gp_unfinished;
 +
 +void mcpx_apu_dsp_reset_output(void)
- {
--    static int last_known_preference = -1;
++{
 +    g_gp_out_started = false;
 +    g_gp_out_failed = false;
 +    g_gp_unfinished = 0;
@@ -40107,8 +40107,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
 +    nc_log("hakuX-apu", "the game's own mix: the voices made sound and the GP put out none for %u frames: "
 +           "this title mixes as Fast does from here (Settings > Advanced > Sound mixing)", g_gp_quiet_frames);
 +}
- 
--    if (last_known_preference == (int)g_apu_config.use_dsp) {
++
 +static void ep_output_watch(MCPXAPUState *d)
 +{
 +    static int keep = -1;
@@ -40116,8 +40115,8 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
 +        keep = getenv("NC_APU_DSP_KEEP") != NULL;
 +    }
 +    if (!g_apu_config.use_dsp || g_apu_config.mon_gp || keep || ++g_ep_quiet_runs < 32) {
-         return;
-     }
++        return;
++    }
 +    uint32_t pc = d->ep.dsp->core.pc;
 +#if NC_HAVE_DSP_JIT
 +    if (d->ep.dsp->jit) {
@@ -40133,7 +40132,8 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
 +}
 +
 +static void ep_profile_sample(DSPState *ep)
-+{
+ {
+-    static int last_known_preference = -1;
 +    if (g_epp.on <= 0) {
 +        return;
 +    }
@@ -40148,7 +40148,8 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
 +    g_epp.hits[pc % DSP_PRAM_SIZE]++;
 +    g_epp.samples++;
 +}
-+
+ 
+-    if (last_known_preference == (int)g_apu_config.use_dsp) {
 +static void ep_profile_report(DSPState *ep)
 +{
 +    if (g_epp.on < 0) {
@@ -40157,8 +40158,8 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
 +        g_epp.last_us = apu_host_us();
 +    }
 +    if (g_epp.on <= 0 || apu_host_us() - g_epp.last_us < 5000000) {
-+        return;
-+    }
+         return;
+     }
 +    g_epp.last_us = apu_host_us();
 +    nc_log("hakuX-apu", "EP profile: %llu runs, %llu output frames, %llu runs at the allowance; the program "
 +           "counter's %llu samples (one each 1000 cycles), busiest:", (unsigned long long)g_epp.runs,
@@ -40274,7 +40275,25 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
  }
  
  static void scatter_gather_rw(MCPXAPUState *d, uint64_t sge_base,
-@@ -163,6 +369,7 @@ static void gp_fifo_rw(void *opaque, uint8_t *ptr, unsigned int index,
+@@ -53,7 +259,16 @@ static void scatter_gather_rw(MCPXAPUState *d, uint64_t sge_base,
+     unsigned int bytes_to_copy = APU_PAGE_SIZE - offset_in_page;
+ 
+     while (len > 0) {
+-        assert(page_entry <= max_sge);
++        /* hakuX: a page past the guest's scatter-gather table (the assert
++         * this was is a no-op in our builds, and the entry read from past
++         * the table pointed anywhere): a read gives zeros for the rest, a
++         * write is dropped, as Prodigy488/xemu-modern-gui 2937155871 does */
++        if (!APU_CHECK(page_entry <= max_sge)) {
++            if (!dir) {
++                memset(ptr, 0, len);
++            }
++            return;
++        }
+ 
+         uint32_t prd_address = apu_ram_ld32(sge_base + page_entry * 8 + 0);
+         // uint32_t prd_control = apu_ram_ld32(//                                     sge_base + page_entry * 8 + 4);
+@@ -163,6 +378,7 @@ static void gp_fifo_rw(void *opaque, uint8_t *ptr, unsigned int index,
      uint32_t end;
      uint64_t cur_reg;
      if (dir) {
@@ -40282,7 +40301,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
          assert(index < GP_OUTPUT_FIFO_COUNT);
          base = GET_MASK(d->regs[NV_PAPU_GPOFBASE0 + 0x10 * index],
                          NV_PAPU_GPOFBASE0_VALUE);
-@@ -184,10 +391,15 @@ static void gp_fifo_rw(void *opaque, uint8_t *ptr, unsigned int index,
+@@ -184,10 +400,15 @@ static void gp_fifo_rw(void *opaque, uint8_t *ptr, unsigned int index,
      //     dir ? "writing to" : "reading from", index,
      //     base, end, cur, len);
  
@@ -40302,7 +40321,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
      }
  
      cur = circular_scatter_gather_rw(d,
-@@ -220,6 +432,7 @@ static void ep_fifo_rw(void *opaque, uint8_t *ptr, unsigned int index,
+@@ -220,6 +441,7 @@ static void ep_fifo_rw(void *opaque, uint8_t *ptr, unsigned int index,
      uint32_t end;
      uint64_t cur_reg;
      if (dir) {
@@ -40310,7 +40329,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
          assert(index < EP_OUTPUT_FIFO_COUNT);
          base = GET_MASK(d->regs[NV_PAPU_EPOFBASE0 + 0x10 * index],
                          NV_PAPU_GPOFBASE0_VALUE);
-@@ -242,6 +455,8 @@ static void ep_fifo_rw(void *opaque, uint8_t *ptr, unsigned int index,
+@@ -242,6 +464,8 @@ static void ep_fifo_rw(void *opaque, uint8_t *ptr, unsigned int index,
      //     base, end, cur, len);
  
      if (dir && index == 0) {
@@ -40319,7 +40338,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
          bool did_sink = ep_sink_samples(d, ptr, len);
          if (did_sink) {
              /* Since we are sinking, push silence out */
-@@ -252,12 +467,15 @@ static void ep_fifo_rw(void *opaque, uint8_t *ptr, unsigned int index,
+@@ -252,12 +476,15 @@ static void ep_fifo_rw(void *opaque, uint8_t *ptr, unsigned int index,
          }
      }
  
@@ -40340,7 +40359,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
      }
  
      cur = circular_scatter_gather_rw(d,
-@@ -333,7 +551,7 @@ void mcpx_apu_gp_write(void *opaque, uint32_t addr, uint64_t val, unsigned int s
+@@ -333,7 +560,7 @@ void mcpx_apu_gp_write(void *opaque, uint32_t addr, uint64_t val, unsigned int s
  {
      MCPXAPUState *d = opaque;
  
@@ -40349,7 +40368,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
  
      assert(size == 4);
      assert(addr % 4 == 0);
-@@ -422,7 +640,7 @@ void mcpx_apu_ep_write(void *opaque, uint32_t addr, uint64_t val, unsigned int s
+@@ -422,7 +649,7 @@ void mcpx_apu_ep_write(void *opaque, uint32_t addr, uint64_t val, unsigned int s
  {
      MCPXAPUState *d = opaque;
  
@@ -40358,7 +40377,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
  
      assert(size == 4);
      assert(addr % 4 == 0);
-@@ -464,6 +682,21 @@ void mcpx_apu_ep_write(void *opaque, uint32_t addr, uint64_t val, unsigned int s
+@@ -464,6 +691,21 @@ void mcpx_apu_ep_write(void *opaque, uint32_t addr, uint64_t val, unsigned int s
  }
  
  #define GP_FRAME_CYCLES (160000000 / 1500)
@@ -40380,7 +40399,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
  
  void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_PER_FRAME])
  {
-@@ -484,16 +717,18 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_
+@@ -484,16 +726,18 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_
              }
          }
      }
@@ -40401,7 +40420,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
          /* hakuX: while a vCPU waits (mcpx_apu_spin_wait), up to one
           * hardware frame of cycles (160 MHz / 1500 Hz) */
          bool boost = !d->gp.realtime &&
-@@ -501,35 +736,111 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_
+@@ -501,35 +745,111 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_
                           apu_host_us();
          do {
              dsp_run(d->gp.dsp, 1000);
@@ -40522,7 +40541,7 @@ index 0d749c07b2447c1d9e9bcff534612db710e91ea6..4528317a10eaceafd1a288a10abdbd5e
  }
  
  void mcpx_apu_dsp_init(MCPXAPUState *d)
-@@ -566,4 +877,18 @@ void mcpx_apu_dsp_init(MCPXAPUState *d)
+@@ -566,4 +886,18 @@ void mcpx_apu_dsp_init(MCPXAPUState *d)
       * use the full audio pipeline or not.
       */
      mcpx_apu_update_dsp_preference(d);
