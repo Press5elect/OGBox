@@ -671,6 +671,7 @@ native core's work tree (oldest first; author: subject):
              indices
   6602595dc0 Claude: psh: a point-sampled lookup of a scaled surface takes the console's texel
   5e03d983ec Claude: io: a savestate waits while a save is being written, not while its file is open
+  593ae61846 Claude: core: a run from a savestate switches XBEs in process too
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -25950,7 +25951,7 @@ index fc4055973a837bf64aa851ac98f2502eb23b8c7e..aa80495b26cad98f84891ac701212caa
  bool nc_cheat_on(int index);
  unsigned nc_cheat_count(void);
 diff --git a/native/core/core.c b/native/core/core.c
-index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..cf9f317dd40a42ed9dcdf6091130c0550716eb23 100644
+index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..fa2c259ab3c1b245c7d61b7b784df358a2b7fe78 100644
 --- a/native/core/core.c
 +++ b/native/core/core.c
 @@ -2,18 +2,28 @@
@@ -26131,7 +26132,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..cf9f317dd40a42ed9dcdf6091130c055
      const NcKernel *k = &c->kernel;
      if (k->stop) {
          nc_log("hakuX-native-frontier", "stop: %s", k->stop_reason);
-@@ -274,6 +353,70 @@ void nc_core_run(NcCore *c)
+@@ -274,6 +353,82 @@ void nc_core_run(NcCore *c)
             first ? first->name : "-", threads);
  }
  
@@ -26146,9 +26147,14 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..cf9f317dd40a42ed9dcdf6091130c055
 +    return 0;
 +#else
 +    const char *e = getenv("NC_XBE_INPLACE");
-+    if (!(e && e[0] == '1') || !c->cpu || !c->kernel.relaunch || g_loaded || g_loadstate[0] || g_dashboard) {
++    if (!(e && e[0] == '1') || !c->cpu || !c->kernel.relaunch || g_dashboard) {
 +        return 0;
 +    }
++    /* a run from a savestate switches as any other (it relaunched before: the screen black
++     * for the whole restart after loading a state in 55530041, the last frame shown only
++     * once the new process was up): the next XBE boots as a relaunch, the state's kernel pool
++     * place (nc_kernel_pool_for) dropped with it */
++    const bool from_state = g_loaded || g_loadstate[0];
 +    struct timespec t0, t1;
 +    clock_gettime(CLOCK_MONOTONIC, &t0);
 +    /* the GPU first: its decoder stopped, its last landings in memory, its images gone */
@@ -26187,6 +26193,13 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..cf9f317dd40a42ed9dcdf6091130c055
 +        c->xbe.fd = -1;
 +    }
 +    g_boot = NULL;
++    if (from_state) {
++        nc_log("hakuX-native-frontier", "XBE switch in process: the run came from a savestate (%s): the next "
++               "XBE boots as a relaunch", g_loadstate);
++        g_loadstate[0] = 0;
++        g_loaded = false;
++        nc_kernel_pool_for(0);
++    }
 +    g_relaunch = true;
 +    g_again = true;
 +    const bool ok = nc_core_boot(c, -1);
@@ -26202,7 +26215,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..cf9f317dd40a42ed9dcdf6091130c055
  /* Hooked guest addresses: the HLE GPU's functions and device-access sites. */
  static bool core_hook_query(void *opaque, uint32_t eip)
  {
-@@ -296,15 +439,27 @@ static bool fault_report(NcCore *c, uintptr_t pc, uint64_t va, const char *what)
+@@ -296,15 +451,27 @@ static bool fault_report(NcCore *c, uintptr_t pc, uint64_t va, const char *what)
      nc_log("hakuX-native-frontier", "host fault: %s at guest %08llx, eip %08x (host pc %p)", what,
             (unsigned long long)va, eip, (void *)pc);
      nc_kernel_dump_recent(-1);
@@ -26231,7 +26244,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..cf9f317dd40a42ed9dcdf6091130c055
  } g_mfs[16];
  
  static void mmio_fault_sample(uint32_t eip)
-@@ -319,6 +474,36 @@ static void mmio_fault_sample(uint32_t eip)
+@@ -319,6 +486,36 @@ static void mmio_fault_sample(uint32_t eip)
      if (k < 16) {
          g_mfs[k].eip = eip;
          g_mfs[k].n++;
@@ -26268,7 +26281,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..cf9f317dd40a42ed9dcdf6091130c055
      }
  }
  
-@@ -368,7 +553,7 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
+@@ -368,7 +565,7 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
      if (sig == SIGILL) {
          return false;
      }
@@ -26277,7 +26290,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..cf9f317dd40a42ed9dcdf6091130c055
      if (sig == SIGBUS && nc_cpu_unaligned_fault(c->cpu, info->si_code, ucontext)) {
          /* Doom 3 keeps a critical section at 0x00BFD88E: RtlEnterCriticalSection's
           * lock inc of its LockCount (0x00BFD89E) took the core down */
-@@ -409,6 +594,49 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
+@@ -409,6 +606,49 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
              }
          }
      }
@@ -26327,7 +26340,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..cf9f317dd40a42ed9dcdf6091130c055
      if (nc_hle_dirty_fault(info, ucontext)) {
          __atomic_fetch_add(&g_nc_faults_dirty, 1, __ATOMIC_RELAXED);
          return true;
-@@ -416,8 +644,15 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
+@@ -416,8 +656,15 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
      if (nc_mmio_fault(&c->vm, info, ucontext)) {
          __atomic_fetch_add(&g_nc_faults_mmio, 1, __ATOMIC_RELAXED);
          mmio_fault_sample(nc_cpu_guest_eip_at(c->cpu, pc));
@@ -26344,7 +26357,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..cf9f317dd40a42ed9dcdf6091130c055
          return true;
      }
      /* A guest page the guest doesn't have: the title's page tables may map
-@@ -431,7 +666,12 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
+@@ -431,7 +678,12 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
      if (wrapped != UINT64_MAX) {
          va = wrapped;
      }
@@ -26357,7 +26370,7 @@ index ae7dc59281c7c55b1ee90db96276d61d3c6a015a..cf9f317dd40a42ed9dcdf6091130c055
          return fault_report(c, pc, (uint64_t)(uintptr_t)info->si_addr, "outside the guest");
      }
      if (nc_vm_phys(&c->vm, (uint32_t)va) != UINT32_MAX) {
-@@ -450,8 +690,55 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
+@@ -450,8 +702,55 @@ bool nc_core_fault(NcCore *c, int sig, siginfo_t *info, void *ucontext)
          nc_log("hakuX-native-frontier", "guest fault at %08x (wrapped address), eip %08x", (uint32_t)va,
                 nc_frame_eip(f));
      }
