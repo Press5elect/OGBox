@@ -9447,6 +9447,11 @@ public:
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
 		ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+		/* no border: ImGui clips a window's drawing its border size in from each edge
+		 * (InnerClipRect), and the theme's 1 left the screen's outer row and column of
+		 * pixels out of the dimming and the panels: a thin bright line round the paused
+		 * game (issue #48, 4D530064, at any internal resolution) */
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 		ImGui::Begin(name, nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
 			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus |
 			ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs);
@@ -9491,7 +9496,7 @@ public:
 				IM_COL32(0, 0, 0, static_cast<int>(255 * (1.0f - fade))));
 		}
 		ImGui::End();
-		ImGui::PopStyleVar();
+		ImGui::PopStyleVar(2);
 		ImGui::PopStyleColor(2);
 	}
 
