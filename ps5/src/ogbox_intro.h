@@ -4,9 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Additional terms (GPL-3.0 section 7(b)): keep the attribution "OGBox by Press5elect"; see NOTICE.
  *
- * OGBox 0.0.9: the startup video. The OGBox X behind black glass, cracked by three blows and
- * shattered (ps5/art/intro: its sources, rendered by tools there). It plays when OGBox starts,
- * before the game list: VP9 in an IVF file (assets/intro.ivf), decoded by libvpx on a thread of
+ * OGBox 0.0.9: the startup video. After 1.1.0: a green orb gathers inside a dark reactor, flares, and
+ * the OGBox logo comes out of the light; the same eight seconds along four camera paths, one of
+ * which the caller picks at each start (ps5/art/intro: its sources, rendered by tools there). It
+ * plays when OGBox starts, before the game list: VP9 in an IVF file (assets/intro_a.ivf ..
+ * intro_d.ivf), decoded by libvpx on a thread of
  * its own into RGBA frames, and its sound (assets/intro.wav, 48 kHz 16-bit stereo) through the
  * platform's sound output. The caller shows the frame for the time it asks (frame()), and the
  * video goes on by the clock, not by frames shown: a slow frame is skipped, not stretched.

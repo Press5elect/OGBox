@@ -594,9 +594,10 @@ std::vector<Option> makeOptions()
 		o.push_back(rain);
 	}
 	{
-		/* 0.0.9: the startup video (ogbox_intro.h): the X behind black glass, cracked and shattered */
+		/* 0.0.9: the startup video (ogbox_intro.h); after 1.1.0: the reactor, along one of four camera paths */
 		Option intro{ "startup_video", Section::Interface, "Startup video",
-			"The cracked-glass intro with sound when OGBox starts. CROSS or CIRCLE skips it.", kOnOff, "1", false };
+			"The reactor intro with sound when OGBox starts, seen from one of four camera paths each time. "
+			"CROSS or CIRCLE skips it.", kOnOff, "1", false };
 		intro.now = true;
 		o.push_back(intro);
 	}
