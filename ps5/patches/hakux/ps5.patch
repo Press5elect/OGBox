@@ -670,6 +670,7 @@ native core's work tree (oldest first; author: subject):
   aeaed4275c Claude: pb: the draw log's vertex lines read immediate and inline draws through their
              indices
   6602595dc0 Claude: psh: a point-sampled lookup of a scaled surface takes the console's texel
+  5e03d983ec Claude: io: a savestate waits while a save is being written, not while its file is open
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -49164,7 +49165,7 @@ index 956ec2f699bf124abdb16ef6c6099d4428c4c314..09f67b7554048cec918c1d27bb54f8dd
 +    g_isr_line = 0xFF;
  }
 diff --git a/native/kernel/io.c b/native/kernel/io.c
-index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a2773d7ae4c7 100644
+index ef5ca342859cce52277d40626f9e3ea46dffade1..777fc126ac3799537211772ee3b4ed6db527ab72 100644
 --- a/native/kernel/io.c
 +++ b/native/kernel/io.c
 @@ -12,8 +12,11 @@
@@ -49272,7 +49273,31 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  /* FILE_OBJECT as the Xbox lays it out: Type +0, FsContext +8, Lock (a
   * KEVENT) +0x28, Event (a KEVENT, NC_FO_EVENT) +0x38; past its 0x48 bytes,
   * our file index, then the file system's control block FsContext points at.
-@@ -157,6 +201,41 @@ static NcFile g_files[MAX_FILES];
+@@ -150,6 +194,23 @@ typedef struct NcFile {
+ #define FCB_FATX_CLUSTER 0x1Cu
+ 
+ static NcFile g_files[MAX_FILES];
++
++/* OGBox: when each handle last wrote (mono_ns; 0: not in this process). A
++ * savestate waits while the game's save on E: is being written, not for as
++ * long as the game keeps that file open: 4553000F opens its autosave at the
++ * start, writes it at each checkpoint and holds the handle to the end, and
++ * once it had written, every state was refused ("the game is writing its
++ * save") until the game was closed. */
++static uint64_t g_wrote_ns[NC_MAX_HANDLES];
++#define NC_SAVE_QUIET_NS 2000000000ull     /* no write for 2 s: the save is done */
++static uint64_t mono_ns(void);
++
++static void file_wrote(NcFile *nf)
++{
++    nf->wrote = true;
++    g_wrote_ns[nf - g_files] = mono_ns();
++}
++
+ /* Console timing: each open file's pages in the file system's cache, those
+  * its last read from the drive brought in ([lo, hi), FS_PAGE pages). A read
+  * inside them takes no drive time; not kept in states. */
+@@ -157,6 +218,41 @@ static NcFile g_files[MAX_FILES];
  static struct FsCache {
      uint64_t lo, hi;
  } g_fs_cache[MAX_FILES];
@@ -49314,7 +49339,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  typedef struct NcLink {
      char name[64];
      char target[256];
-@@ -165,6 +244,18 @@ typedef struct NcLink {
+@@ -165,6 +261,18 @@ typedef struct NcLink {
  static NcLink g_links[MAX_LINKS];
  static char g_hdd_root[256] = "/data/local/tmp/native/hdd";
  
@@ -49333,7 +49358,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  /* The retail hard disk's layout (8 GB, 512-byte sectors): partition 0 is the
   * config area, 1 the data drive (E:), 2 the system drive (C:), 3-5 the
   * title cache drives. Offset and length per partition. */
-@@ -180,6 +271,18 @@ static bool g_trace_io; /* NC_TRACE_IO: every read */
+@@ -180,6 +288,18 @@ static bool g_trace_io; /* NC_TRACE_IO: every read */
  void nc_io_set_hdd_root(const char *path)
  {
      snprintf(g_hdd_root, sizeof(g_hdd_root), "%s", path);
@@ -49352,7 +49377,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  }
  
  const char *nc_io_hdd_root(void)
-@@ -210,27 +313,44 @@ static void ansi(NcKernel *k, uint32_t str, char *out, size_t cap)
+@@ -210,27 +330,44 @@ static void ansi(NcKernel *k, uint32_t str, char *out, size_t cap)
      if (len >= cap) {
          len = (uint16_t)(cap - 1);
      }
@@ -49406,7 +49431,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  }
  
  /* ----------------------------------------------------------- namespace */
-@@ -273,15 +393,25 @@ static bool canon(const char *in, char *out, size_t cap)
+@@ -273,15 +410,25 @@ static bool canon(const char *in, char *out, size_t cap)
              *p = '\\';
          }
      }
@@ -49438,7 +49463,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      }
      /* Fold components. */
      char *parts[64];
-@@ -381,6 +511,18 @@ static int host_path(int part, const char *rel, char *out, size_t cap)
+@@ -381,6 +528,18 @@ static int host_path(int part, const char *rel, char *out, size_t cap)
      for (char *tok = strtok_r(tmp, "\\", &save); tok; tok = strtok_r(NULL, "\\", &save)) {
          const bool last = !save || !*save;
          DIR *d = opendir(out);
@@ -49457,7 +49482,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          const char *match = NULL;
          struct dirent *de;
          while (d && (de = readdir(d))) {
-@@ -408,6 +550,7 @@ static NcFile *file_new(void)
+@@ -408,6 +567,7 @@ static NcFile *file_new(void)
          if (!g_files[i].used) {
              memset(&g_files[i], 0, sizeof(g_files[i]));
              g_fs_cache[i] = (struct FsCache){0};
@@ -49465,7 +49490,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              g_files[i].used = true;
              g_files[i].fd = -1;
              return &g_files[i];
-@@ -416,6 +559,29 @@ static NcFile *file_new(void)
+@@ -416,6 +576,29 @@ static NcFile *file_new(void)
      return NULL;
  }
  
@@ -49495,7 +49520,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  /* Another open handle on the host file, or NULL; with del: one that
   * deleted it. */
  static NcFile *file_other(const NcFile *nf, const char *host, bool del)
-@@ -438,12 +604,28 @@ static uint32_t file_handle(NcKernel *k, NcFile *nf)
+@@ -438,12 +621,28 @@ static uint32_t file_handle(NcKernel *k, NcFile *nf)
      }
      *(uint16_t *)nc_vm_host(k->vm, obj) = 5; /* IO_TYPE_FILE */
      nc_ke_init_event(k, obj + FO_LOCK, 1, false);
@@ -49526,7 +49551,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      } else if (nf->kind == F_HOST && !nf->is_dir) {
          /* Host files have no clusters: the inode orders them stably. */
          struct stat st;
-@@ -462,7 +644,11 @@ static NcFile *file_of(NcKernel *k, uint32_t handle)
+@@ -462,7 +661,11 @@ static NcFile *file_of(NcKernel *k, uint32_t handle)
          return NULL;
      }
      uint32_t i = nc_vm_rd32(k->vm, obj + FO_INDEX);
@@ -49539,7 +49564,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  }
  
  /* What the title wrote is on the disk soon after it closes the file, so an
-@@ -471,24 +657,66 @@ static NcFile *file_of(NcKernel *k, uint32_t handle)
+@@ -471,24 +674,66 @@ static NcFile *file_of(NcKernel *k, uint32_t handle)
   * order. On the guest's CPU the sync took 10-110 ms per file with nothing
   * else running, interrupts included: Forza's frames came out late while it
   * wrote its caches and replays. Reopening the path meanwhile reads the same
@@ -49610,7 +49635,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          nc_log("hakuX-native-io", "sync %s: %s", j->path, strerror(errno));
      }
      close(j->fd);
-@@ -505,20 +733,22 @@ static void *closer_thread(void *arg)
+@@ -505,20 +750,22 @@ static void *closer_thread(void *arg)
              pthread_cond_wait(&g_closer.cv, &g_closer.mu);
          }
          const CloseJob j = g_closer.q[g_closer.head];
@@ -49638,7 +49663,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      pthread_mutex_lock(&g_closer.mu);
      if (!g_closer.started) {
          pthread_t t;
-@@ -527,9 +757,22 @@ static void close_later(const NcFile *nf)
+@@ -527,9 +774,22 @@ static void close_later(const NcFile *nf)
              pthread_detach(t);
          }
      }
@@ -49663,7 +49688,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          pthread_cond_signal(&g_closer.cv);
      }
      pthread_mutex_unlock(&g_closer.mu);
-@@ -538,6 +781,19 @@ static void close_later(const NcFile *nf)
+@@ -538,6 +798,19 @@ static void close_later(const NcFile *nf)
      }
  }
  
@@ -49683,7 +49708,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  /* NtFlushBuffersFile: the same sync on the closer thread, of a duplicate of
   * the descriptor (the title may close the file meanwhile), in order with the
   * closes. On the guest's CPU it took up to 211 ms (Forza's saves in the
-@@ -551,15 +807,42 @@ static void flush_later(const NcFile *nf)
+@@ -551,15 +824,45 @@ static void flush_later(const NcFile *nf)
          return;
      }
      d.old_path[0] = 0;          /* the overwritten contents go at the close */
@@ -49721,6 +49746,9 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +        if (sharer) {
 +            /* another handle has the descriptor: it stays open, its writes synced at that close */
 +            sharer->wrote = sharer->wrote || nf->wrote;
++            if (g_wrote_ns[i] > g_wrote_ns[sharer - g_files]) {
++                g_wrote_ns[sharer - g_files] = g_wrote_ns[i];
++            }
 +            if (nf->old_path[0]) {
 +                unlink(nf->old_path);
 +            }
@@ -49728,7 +49756,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              close_later(nf);
          } else {
              if (nf->fd >= 0) {
-@@ -574,7 +857,17 @@ void nc_io_close(NcKernel *k, uint32_t object)
+@@ -574,7 +877,17 @@ void nc_io_close(NcKernel *k, uint32_t object)
              if (o) {
                  o->del = true;                      /* the last handle deletes it */
              } else {
@@ -49747,7 +49775,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              }
          }
          free(nf->listing);
-@@ -583,6 +876,12 @@ void nc_io_close(NcKernel *k, uint32_t object)
+@@ -583,6 +896,12 @@ void nc_io_close(NcKernel *k, uint32_t object)
      }
  }
  
@@ -49760,7 +49788,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  static void io_status(NcKernel *k, uint32_t iosb, uint32_t status, uint32_t info)
  {
      if (iosb) {
-@@ -600,7 +899,7 @@ static void complete(NcKernel *k, const uint32_t *a)
+@@ -600,7 +919,7 @@ static void complete(NcKernel *k, const uint32_t *a)
      if (a[1]) {
          uint32_t ev = nc_ob_lookup(k, a[1], NULL);
          if (ev) {
@@ -49769,7 +49797,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          }
      } else {
          /* no event of its own: the file object's, which a wait on the file
-@@ -609,12 +908,12 @@ static void complete(NcKernel *k, const uint32_t *a)
+@@ -609,12 +928,12 @@ static void complete(NcKernel *k, const uint32_t *a)
          enum NcObType type;
          const uint32_t fo = nc_ob_lookup(k, a[0], &type);
          if (fo && type == NC_OB_FILE) {
@@ -49784,7 +49812,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      }
  }
  
-@@ -679,14 +978,40 @@ void nc_io_set_device_time(bool on)
+@@ -679,14 +998,40 @@ void nc_io_set_device_time(bool on)
             g_dev_disc.req_us, g_dev_disc.kbps, g_dev_hdd.req_us, g_dev_hdd.kbps);
  }
  
@@ -49809,11 +49837,11 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    g_title_devtime = false;
 +    for (size_t i = 0; i < sizeof(k_drive_titles) / sizeof(k_drive_titles[0]); i++) {
 +        g_title_devtime = g_title_devtime || k_drive_titles[i] == title_id;
-     }
++    }
 +    if (g_title_devtime) {
 +        nc_log("hakuX-native-io", "console timing on for %08x, at the drives' full time (it needs them to load)",
 +               title_id);
-+    }
+     }
 +}
 +
 +/* The drive's time for n bytes of nf, in microseconds. An overlapped read takes it with console
@@ -49830,7 +49858,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  }
  
  /* A read's buffer as guest virtual runs, filled in order: NtReadFile's one,
-@@ -695,6 +1020,18 @@ typedef struct IoRun {
+@@ -695,6 +1040,18 @@ typedef struct IoRun {
      uint32_t va, len;
  } IoRun;
  
@@ -49849,7 +49877,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  typedef struct DiscJob {
      const NcDisc *disc;
      NcDiscFile file;
-@@ -709,15 +1046,32 @@ typedef struct DiscJob {
+@@ -709,15 +1066,32 @@ typedef struct DiscJob {
      uint32_t va, n;
      uint32_t dev_us;         /* the drive's time for it (console timing), 0: none */
      uint32_t iosb, event, apc, apc_ctx;
@@ -49884,7 +49912,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      pthread_mutex_t mu;
      pthread_cond_t cv;
      DiscJob q[DISC_JOBS];    /* for the reader */
-@@ -726,8 +1080,88 @@ static struct {
+@@ -726,8 +1100,88 @@ static struct {
      unsigned ndone;
      unsigned busy;           /* queued, reading or done: at most DISC_JOBS */
      bool started;
@@ -49975,7 +50003,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  
  static uint64_t mono_ns(void)
  {
-@@ -741,7 +1175,7 @@ static uint64_t mono_ns(void)
+@@ -741,7 +1195,7 @@ static uint64_t mono_ns(void)
   * on. The next request waits for it too, as the drive's. */
  static void drive_wait(uint64_t due)
  {
@@ -49984,7 +50012,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          const uint64_t left = due - now;
          const struct timespec ts = {0, (long)(left < 1000000 ? left : 1000000)};
          nanosleep(&ts, NULL);
-@@ -750,37 +1184,119 @@ static void drive_wait(uint64_t due)
+@@ -750,37 +1204,119 @@ static void drive_wait(uint64_t due)
  
  static void *reader_thread(void *arg)
  {
@@ -50117,7 +50145,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      }
      return NULL;
  }
-@@ -799,11 +1315,87 @@ static void pin_buffer(NcKernel *k, const DiscJob *j, int lock)
+@@ -799,11 +1335,87 @@ static void pin_buffer(NcKernel *k, const DiscJob *j, int lock)
      }
  }
  
@@ -50206,7 +50234,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  {
      static int in_place = -1; /* NC_DISC_SYNC: every disc read in place, as before */
      if (in_place < 0) {
-@@ -826,9 +1418,13 @@ static bool disc_read_later(NcKernel *k, const NcFile *nf, const uint32_t *a, co
+@@ -826,9 +1438,13 @@ static bool disc_read_later(NcKernel *k, const NcFile *nf, const uint32_t *a, co
          }
      }
      DiscJob j = {.disc = k->disc, .file = nf->disc, .fd = -1, .off = off, .va = run[0].va, .n = n,
@@ -50223,7 +50251,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      size_t segs = 0;
      for (unsigned r = 0; r < nrun; r++) {
          segs += run[r].len / NC_PAGE + 2;
-@@ -863,40 +1459,78 @@ static bool disc_read_later(NcKernel *k, const NcFile *nf, const uint32_t *a, co
+@@ -863,40 +1479,78 @@ static bool disc_read_later(NcKernel *k, const NcFile *nf, const uint32_t *a, co
          const uint64_t v = nc_vm_dma.fence(j.seg[i].pa, j.seg[i].len);
          j.gpu = v > j.gpu ? v : j.gpu;
      }
@@ -50272,9 +50300,9 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    if (queued && j.event_ref) {
 +        nc_ob_reference(k, event);
 +    }
-+    return queued;
-+}
-+
+     return queued;
+ }
+ 
 +/* OGBox 0.0.8: an open's job for the reader thread (an OpenJob, its own afterwards): false if it
 + * can't be queued (do it in place). The calling thread waits for it; open_done finishes it. */
 +static bool open_later(NcKernel *k, OpenJob *o)
@@ -50293,9 +50321,9 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +        pthread_cond_signal(&r->cv);
 +    }
 +    pthread_mutex_unlock(&r->mu);
-     return queued;
- }
- 
++    return queued;
++}
++
 +static void open_done(NcKernel *k, const DiscJob *j);
 +
  static void disc_read_done(NcKernel *k, const DiscJob *j)
@@ -50315,7 +50343,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          if (nc_vm_dma.wrote) {
              nc_vm_dma.wrote(j->seg[i].pa, j->seg[i].len);    /* what a guest store would mark */
          }
-@@ -907,22 +1541,56 @@ static void disc_read_done(NcKernel *k, const DiscJob *j)
+@@ -907,22 +1561,56 @@ static void disc_read_done(NcKernel *k, const DiscJob *j)
      }
      uint32_t st = NC_STATUS_SUCCESS, n = j->n;
      if (!ok) {
@@ -50378,7 +50406,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      }
  }
  
-@@ -931,15 +1599,67 @@ void nc_io_poll(NcKernel *k)
+@@ -931,15 +1619,67 @@ void nc_io_poll(NcKernel *k)
      if (!nc_irq_take_work()) {
          return;
      }
@@ -50455,7 +50483,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      }
  }
  
-@@ -972,6 +1692,31 @@ static bool set_aside(const char *host, char *old_path, size_t len)
+@@ -972,6 +1712,31 @@ static bool set_aside(const char *host, char *old_path, size_t len)
      return true;
  }
  
@@ -50487,7 +50515,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  /* An overwritten file growing into [from, to): FATX shows what its clusters
   * held, the old contents (NcFile.old_path). */
  static void regrow(NcFile *nf, uint64_t from, uint64_t to)
-@@ -1017,6 +1762,25 @@ static bool resolve_name(NcKernel *k, uint32_t root, char *name, size_t cap)
+@@ -1017,6 +1782,25 @@ static bool resolve_name(NcKernel *k, uint32_t root, char *name, size_t cap)
      return true;
  }
  
@@ -50513,7 +50541,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  /* Opens (and creates) a file for NtCreateFile/NtOpenFile. Returns the status;
   * *info receives the IoStatusBlock information. */
  /* An open whose FILE_DIRECTORY_FILE / FILE_NON_DIRECTORY_FILE doesn't fit
-@@ -1031,24 +1795,73 @@ static uint32_t dir_mismatch(const char *path, uint32_t options, uint32_t st)
+@@ -1031,19 +1815,68 @@ static uint32_t dir_mismatch(const char *path, uint32_t options, uint32_t st)
      return st;
  }
  
@@ -50547,11 +50575,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    if (nseen < 512) {
 +        seen[nseen++] = h;
 +        nc_log("hakuX-native-io", "open %s: %s on the hard disk", path, what);
-     }
--    const char *rel;
--    const int dev = device_of(path, &rel);
--    *info = 5; /* FILE_DOES_NOT_EXIST */
--    NcFile *nf = NULL;
++    }
 +}
 +
 +static bool can_block(const NcKernel *k);
@@ -50594,15 +50618,10 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    if (!canon(name, path, sizeof(path))) {
 +        nc_log("hakuX-native-io", "open %s: no such drive", name);
 +        return STATUS_OBJECT_PATH_NOT_FOUND;
-+    }
-+    const char *rel;
-+    const int dev = device_of(path, &rel);
-+    *info = 5; /* FILE_DOES_NOT_EXIST */
-+    NcFile *nf = NULL;
- 
-     if (dev == -2) {
-         /* No such object. As the object manager's lookup has it, a name
-@@ -1072,10 +1885,30 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
+     }
+     const char *rel;
+     const int dev = device_of(path, &rel);
+@@ -1072,10 +1905,30 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
          }
          NcDiscFile df;
          if (!nc_disc_find(k->disc, rel, &df)) {
@@ -50636,7 +50655,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          if ((options & FILE_DIRECTORY_FILE) && !dir) {
              return dir_mismatch(path, options, STATUS_NOT_A_DIRECTORY);
          }
-@@ -1110,6 +1943,8 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
+@@ -1110,6 +1963,8 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
          if (exists < 0) {
              if (g_trace_io) {
                  nc_log("hakuX-native-io", "open %s: path not found", path);
@@ -50645,7 +50664,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              }
              return STATUS_OBJECT_PATH_NOT_FOUND;
          }
-@@ -1125,9 +1960,40 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
+@@ -1125,9 +1980,40 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
          if (exists && disposition == FILE_CREATE) {
              return STATUS_OBJECT_NAME_COLLISION;
          }
@@ -50686,7 +50705,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              }
              return STATUS_OBJECT_NAME_NOT_FOUND;
          }
-@@ -1153,6 +2019,12 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
+@@ -1153,6 +2039,12 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
                  *info = 2;
              } else if (disposition == FILE_OVERWRITE || disposition == FILE_OVERWRITE_IF ||
                         disposition == FILE_SUPERSEDE) {
@@ -50699,7 +50718,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
                  /* Empty now; the old bytes wait in a side file (NcFile.old_path). */
                  old_size = (uint64_t)st.st_size;
                  if (!set_aside(host, old_path, sizeof(old_path))) {
-@@ -1163,7 +2035,35 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
+@@ -1163,7 +2055,35 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
              } else {
                  *info = 1;
              }
@@ -50736,7 +50755,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              if (fd < 0) {
                  nc_log("hakuX-native-io", "open %s (%s): %s", path, host, strerror(errno));
                  if (old_path[0]) {
-@@ -1188,27 +2088,117 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
+@@ -1188,27 +2108,117 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
          nf->partition = dev;
          nf->fd = fd;
          nf->is_dir = is_dir;
@@ -50864,7 +50883,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      io_status(k, a[3], st, info);
      if (st == NC_STATUS_SUCCESS) {
          nc_vm_wr32(k->vm, a[0], h);
-@@ -1220,7 +2210,10 @@ static uint64_t NtCreateFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -1220,7 +2230,10 @@ static uint64_t NtCreateFile(NcKernel *k, NcFrame *f, const uint32_t *a)
  static uint64_t NtOpenFile(NcKernel *k, NcFrame *f, const uint32_t *a)
  {
      uint32_t h = 0, info = 0;
@@ -50876,7 +50895,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      io_status(k, a[3], st, info);
      if (st == NC_STATUS_SUCCESS) {
          nc_vm_wr32(k->vm, a[0], h);
-@@ -1228,15 +2221,54 @@ static uint64_t NtOpenFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -1228,15 +2241,54 @@ static uint64_t NtOpenFile(NcKernel *k, NcFrame *f, const uint32_t *a)
      return st;
  }
  
@@ -50932,7 +50951,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  }
  
  /* NtReadFile(FileHandle, Event, ApcRoutine, ApcContext, IoStatusBlock, Buffer, Length, ByteOffset) */
-@@ -1268,6 +2300,33 @@ static void raw_io(int part, uint64_t off, uint8_t *buf, uint32_t len, bool writ
+@@ -1268,6 +2320,33 @@ static void raw_io(int part, uint64_t off, uint8_t *buf, uint32_t len, bool writ
      close(fd);
  }
  
@@ -50966,7 +50985,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  /* ExReadWriteRefurbInfo(RefurbInfo, ValueLength, DoWrite): XBOX_REFURB_INFO
   * { Signature, PowerCycleCount, FirstSetTime } in the config area's sector 3;
   * read without its signature there, zeros. */
-@@ -1302,6 +2361,12 @@ static uint64_t IoDismountVolumeByName(NcKernel *k, NcFrame *f, const uint32_t *
+@@ -1302,6 +2381,12 @@ static uint64_t IoDismountVolumeByName(NcKernel *k, NcFrame *f, const uint32_t *
      return NC_STATUS_SUCCESS;
  }
  
@@ -50979,7 +50998,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  /* The offset an NtReadFile/NtWriteFile works at: ByteOffset, or the file position. */
  static uint64_t io_offset(NcKernel *k, const NcFile *nf, uint32_t byte_offset)
  {
-@@ -1352,7 +2417,12 @@ static uint32_t io_finish(NcKernel *k, const NcFile *nf, const uint32_t *a, uint
+@@ -1352,7 +2437,12 @@ static uint32_t io_finish(NcKernel *k, const NcFile *nf, const uint32_t *a, uint
      }
      io_status(k, a[4], st, n);
      complete(k, a);
@@ -50993,7 +51012,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  }
  
  /* A disc read of part of a sector goes through the file system's cache, which
-@@ -1427,6 +2497,64 @@ static bool runs_resident(NcKernel *k, const IoRun *run, unsigned nrun)
+@@ -1427,6 +2517,64 @@ static bool runs_resident(NcKernel *k, const IoRun *run, unsigned nrun)
      return true;
  }
  
@@ -51058,7 +51077,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  /* NtReadFile's work for a buffer of runs (len bytes in all): a[] as
   * NtReadFile takes it, its Buffer and Length aside. */
  static uint64_t read_runs(NcKernel *k, const uint32_t *a, IoRun *run, unsigned nrun, uint32_t len)
-@@ -1447,10 +2575,13 @@ static uint64_t read_runs(NcKernel *k, const uint32_t *a, IoRun *run, unsigned n
+@@ -1447,10 +2595,13 @@ static uint64_t read_runs(NcKernel *k, const uint32_t *a, IoRun *run, unsigned n
          uint64_t o = off;
          for (unsigned i = 0; i < nrun; i++) {
              nc_vm_will_write(run[i].va, run[i].len);
@@ -51073,7 +51092,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          if (g_trace_io) {
              nc_log("hakuX-native-io", "read %s raw +%llx %u", nf->path, (unsigned long long)off, len);
          }
-@@ -1468,7 +2599,11 @@ static uint64_t read_runs(NcKernel *k, const uint32_t *a, IoRun *run, unsigned n
+@@ -1468,7 +2619,11 @@ static uint64_t read_runs(NcKernel *k, const uint32_t *a, IoRun *run, unsigned n
          }
      }
      const uint64_t size = file_size(nf);
@@ -51085,7 +51104,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      uint32_t st = NC_STATUS_SUCCESS, n = 0;
      if (!len) {
          /* Zero bytes succeed, past the end too, as the file systems check
-@@ -1483,12 +2618,19 @@ static uint64_t read_runs(NcKernel *k, const uint32_t *a, IoRun *run, unsigned n
+@@ -1483,12 +2638,19 @@ static uint64_t read_runs(NcKernel *k, const uint32_t *a, IoRun *run, unsigned n
              return 0;
          }
          /* console timing: a synchronous read the cache doesn't hold waits for the drive */
@@ -51108,7 +51127,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              if (g_trace_io) {
                  nc_log("hakuX-native-io", "read %s +%llx %u into %08x%s %s%s%s", nf->path, (unsigned long long)off,
                         n, va0, nrun > 1 ? " (scattered)" : "", async ? "pending" : "waited for",
-@@ -1496,16 +2638,17 @@ static uint64_t read_runs(NcKernel *k, const uint32_t *a, IoRun *run, unsigned n
+@@ -1496,16 +2658,17 @@ static uint64_t read_runs(NcKernel *k, const uint32_t *a, IoRun *run, unsigned n
              }
              if (!async) {
                  nc_ke_block(k);         /* the read's status replaces this when it completes */
@@ -51129,7 +51148,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              o += run[i].len;
          }
          if (!ok) {
-@@ -1515,11 +2658,12 @@ static uint64_t read_runs(NcKernel *k, const uint32_t *a, IoRun *run, unsigned n
+@@ -1515,11 +2678,12 @@ static uint64_t read_runs(NcKernel *k, const uint32_t *a, IoRun *run, unsigned n
              n = 0;
          }
      }
@@ -51144,7 +51163,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          }
          nc_log("hakuX-native-io", "read %s +%llx %u into %08x -> %08x n=%u%s%s [%02x%02x%02x%02x %02x%02x%02x%02x]",
                 nf->path, (unsigned long long)off, len, va0, st, n, a[1] ? " event" : "", a[2] ? " apc" : "",
-@@ -1576,6 +2720,33 @@ static int partition_root(const NcFile *nf)
+@@ -1576,6 +2740,33 @@ static int partition_root(const NcFile *nf)
  }
  
  /* Deletes everything under path (and path itself if self). */
@@ -51178,7 +51197,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  static void remove_tree(const char *path, bool self)
  {
      DIR *d = opendir(path);
-@@ -1622,7 +2793,7 @@ static bool handle_can_write(const NcFile *nf, const char *what)
+@@ -1622,7 +2813,7 @@ static bool handle_can_write(const NcFile *nf, const char *what)
  }
  
  /* NtWriteFile(FileHandle, Event, ApcRoutine, ApcContext, IoStatusBlock, Buffer, Length, ByteOffset) */
@@ -51187,7 +51206,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  {
      NcFile *nf = file_of(k, a[0]);
      if (!nf) {
-@@ -1635,8 +2806,9 @@ static uint64_t NtWriteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -1635,8 +2826,9 @@ static uint64_t NtWriteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
          if (nf->partition == 0) {
              const uint64_t off = io_offset(k, nf, a[7]);
              nc_vm_will_read(a[5], a[6]);
@@ -51198,7 +51217,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              if (g_trace_io) {
                  nc_log("hakuX-native-io", "write %s raw +%llx %u", nf->path, (unsigned long long)off, a[6]);
              }
-@@ -1649,15 +2821,21 @@ static uint64_t NtWriteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -1649,15 +2841,21 @@ static uint64_t NtWriteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
          const uint64_t o = io_offset(k, nf, a[7]);
          io_moved(k, nf, a[7], o + a[6]);
          nc_vm_will_read(a[5], a[6]);
@@ -51224,7 +51243,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          }
          return io_finish(k, nf, a, NC_STATUS_SUCCESS, a[6], true);
      }
-@@ -1680,14 +2858,91 @@ static uint64_t NtWriteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -1680,14 +2878,93 @@ static uint64_t NtWriteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
              regrow(nf, size, off); /* the gap a write past the end leaves */
          }
      }
@@ -51242,7 +51261,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +            free(bytes);
 +        }
 +        if (held) {
-+            nf->wrote = true;
++            file_wrote(nf);
 +            io_moved(k, nf, a[7], off + a[6]);
 +            if (g_trace_io) {
 +                nc_log("hakuX-native-io", "write %s +%llx %u from %08x held", nf->path, (unsigned long long)off, a[6],
@@ -51269,7 +51288,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    if (a[6] && (pends || can_block(k))) {
 +        const IoRun run = {a[5], a[6]};
 +        if (disc_read_later(k, nf, a, &run, 1, off, a[6], !pends, 0, true)) {
-+            nf->wrote = true;
++            file_wrote(nf);
 +            io_moved(k, nf, a[7], off + a[6]);
 +            if (g_trace_io) {
 +                nc_log("hakuX-native-io", "write %s +%llx %u from %08x %s", nf->path, (unsigned long long)off, a[6],
@@ -51309,7 +51328,10 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +        }
 +    }
      uint32_t st = n == (ssize_t)a[6] ? NC_STATUS_SUCCESS : 0xC000007Fu; /* STATUS_DISK_FULL */
-     nf->wrote |= n > 0;
+-    nf->wrote |= n > 0;
++    if (n > 0) {
++        file_wrote(nf);
++    }
      if (g_trace_io) {
          uint8_t b[8] = {0};
          if (n >= 8) {
@@ -51318,7 +51340,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          }
          nc_log("hakuX-native-io", "write %s +%llx %u from %08x -> %08x [%02x%02x%02x%02x %02x%02x%02x%02x]", nf->path,
                 (unsigned long long)off, a[6], a[5], st, b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]);
-@@ -1696,91 +2951,429 @@ static uint64_t NtWriteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -1696,67 +2973,407 @@ static uint64_t NtWriteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
      return io_finish(k, nf, a, st, n > 0 ? (uint32_t)n : 0, nf->no_buffering);   /* cached: in the call */
  }
  
@@ -51364,22 +51386,19 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 -            *attrs = S_ISDIR(st.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
 -            return;
 -        }
--    }
++    if (!g_rt_armed && nf->kind == F_DISC && rt_bank(nf->path) && rt_title(k)) {
++        g_rt_armed = true;
++        nc_log("hakuX-native-io", "5343000E: its sound bank read from the disc; its cache copy's writes pend");
+     }
 -    times[0] = times[1] = times[2] = times[3] = DISC_TIME;
 -    *size = nf->is_dir ? 0 : file_size(nf);
 -    *attrs = (nf->is_dir ? FILE_ATTRIBUTE_DIRECTORY : 0) | (nf->kind == F_HOST ? 0 : FILE_ATTRIBUTE_READONLY);
 -    if (!*attrs) {
 -        *attrs = FILE_ATTRIBUTE_NORMAL;
-+    if (!g_rt_armed && nf->kind == F_DISC && rt_bank(nf->path) && rt_title(k)) {
-+        g_rt_armed = true;
-+        nc_log("hakuX-native-io", "5343000E: its sound bank read from the disc; its cache copy's writes pend");
-     }
- }
- 
--static void put64(uint8_t *p, uint64_t v)
++}
++
 +static bool rt_write_pends(NcKernel *k, const uint32_t *a)
- {
--    memcpy(p, &v, 8);
++{
 +    static const char prefix[] = "\\Device\\Harddisk0\\Partition";
 +    if (!g_rt_armed || !a[4] || !a[6] || a[6] > (128u << 10)) {
 +        return false;
@@ -51392,7 +51411,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    if (part[0] < '3' || part[0] > '5' || part[1] != '\\' || strcasecmp(part + 2, "Bank_en.xwb") ||
 +        nc_vm_rd32(k->vm, a[4]) != NC_STATUS_SUCCESS || nc_vm_rd32(k->vm, a[4] + 4) != a[6] || !rt_title(k)) {
 +        return false;
-+    }
+     }
 +    if (!g_rt_logged) {
 +        g_rt_logged = true;
 +        nc_log("hakuX-native-io", "5343000E: %s written, returned pending", nf->path);
@@ -51400,11 +51419,28 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    return true;
  }
  
--/* FILE_NETWORK_OPEN_INFORMATION: four times, AllocationSize, EndOfFile, FileAttributes (0x38). */
--static void network_open_info(const NcFile *nf, uint8_t *o)
+-static void put64(uint8_t *p, uint64_t v)
 +/* NtWriteFile: the hard disk changed before and after it (g_hdd_gen: a scan of a partition's use
 + * started meanwhile is done again) */
 +static uint64_t NtWriteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+ {
+-    memcpy(p, &v, 8);
++    hdd_changed();
++    uint64_t r = write_file(k, f, a);
++    hdd_changed();
++    if (r == NC_STATUS_SUCCESS && rt_write_pends(k, a)) {
++        r = STATUS_PENDING;
++    }
++    return r;
+ }
+ 
+-/* FILE_NETWORK_OPEN_INFORMATION: four times, AllocationSize, EndOfFile, FileAttributes (0x38). */
+-static void network_open_info(const NcFile *nf, uint8_t *o)
++/* NtWriteFileGather's pages that don't follow each other: NtWriteFile's work for them, its
++ * paths in its order (the cache drive's write-back, the reader thread, in place), to a host
++ * file only. */
++static uint64_t write_gathered(NcKernel *k, const uint32_t *a, NcFile *nf, const IoRun *run, unsigned nrun,
++                               uint32_t len)
  {
 -    uint64_t t[4], size;
 -    uint32_t attrs;
@@ -51412,69 +51448,21 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 -    memset(o, 0, 0x38);
 -    for (int i = 0; i < 4; i++) {
 -        put64(o + 8 * i, t[i]);
-+    hdd_changed();
-+    uint64_t r = write_file(k, f, a);
-+    hdd_changed();
-+    if (r == NC_STATUS_SUCCESS && rt_write_pends(k, a)) {
-+        r = STATUS_PENDING;
-     }
--    put64(o + 0x20, nc_align_up((uint32_t)size, 4096));
--    put64(o + 0x28, size);
--    nc_wr32(o + 0x30, attrs);
-+    return r;
- }
- 
--/* NtQueryInformationFile(FileHandle, IoStatusBlock, FileInformation, Length, FileInformationClass) */
--static uint64_t NtQueryInformationFile(NcKernel *k, NcFrame *f, const uint32_t *a)
-+/* NtWriteFileGather's pages that don't follow each other: NtWriteFile's work for them, its
-+ * paths in its order (the cache drive's write-back, the reader thread, in place), to a host
-+ * file only. */
-+static uint64_t write_gathered(NcKernel *k, const uint32_t *a, NcFile *nf, const IoRun *run, unsigned nrun,
-+                               uint32_t len)
- {
--    NcFile *nf = file_of(k, a[0]);
--    if (!nf) {
--        return NC_STATUS_INVALID_HANDLE;
 +    for (unsigned r = 0; r < nrun; r++) {
 +        if (!nc_kernel_resident(k, run[r].va, run[r].len, false)) {
 +            return 0;
 +        }
      }
--    uint8_t o[0x38];                    /* the largest class's; the caller's buffer once it fits */
--    uint64_t t[4], size;
--    uint32_t attrs, len;
--    file_facts(nf, t, &size, &attrs);
--    switch (a[4]) {
--    case 4: /* FileBasicInformation: times, FileAttributes */
--        len = 0x28;
--        memset(o, 0, len);
--        for (int i = 0; i < 4; i++) {
--            put64(o + 8 * i, t[i]);
+-    put64(o + 0x20, nc_align_up((uint32_t)size, 4096));
+-    put64(o + 0x28, size);
+-    nc_wr32(o + 0x30, attrs);
 +    if (nf->kind == F_VOLUME) {
 +        static bool told;
 +        if (!told) {
 +            told = true;
 +            nc_log("hakuX-native-io", "NtWriteFileGather of scattered pages to %s: refused (raw writes take one "
 +                   "buffer here)", nf->path);
-         }
--        nc_wr32(o + 0x20, attrs);
--        break;
--    case 5: /* FileStandardInformation: AllocationSize, EndOfFile, NumberOfLinks, DeletePending, Directory */
--        len = 0x18;
--        memset(o, 0, len);
--        put64(o, nc_align_up((uint32_t)size, 4096));
--        put64(o + 8, size);
--        nc_wr32(o + 0x10, 1);
--        o[0x15] = nf->is_dir;
--        break;
--    case 14: /* FilePositionInformation */
--        len = 8;
--        put64(o, nf->pos);
--        break;
--    case 6: { /* FileInternalInformation: IndexNumber, one per file on its volume */
--        /* GetFileInformationByHandle asks for it and gives up without it,
--         * leaving the rest unset: DOA3 sized its cache copy of loadfile.afs
--         * from that garbage and waited for the last chunk forever. */
++        }
 +        io_status(k, a[4], NC_STATUS_INVALID_PARAMETER, 0);
 +        return NC_STATUS_INVALID_PARAMETER;
 +    }
@@ -51511,7 +51499,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +            free(bytes);
 +        }
 +        if (held) {
-+            nf->wrote = true;
++            file_wrote(nf);
 +            io_moved(k, nf, a[7], off + len);
 +            return io_finish(k, nf, a, NC_STATUS_SUCCESS, len, nf->no_buffering);
 +        }
@@ -51519,7 +51507,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    const bool pends = nf->async && nf->no_buffering;
 +    if (pends || can_block(k)) {
 +        if (disc_read_later(k, nf, a, run, nrun, off, len, !pends, 0, true)) {
-+            nf->wrote = true;
++            file_wrote(nf);
 +            io_moved(k, nf, a[7], off + len);
 +            if (!pends) {
 +                nc_ke_block(k);         /* the write's status replaces this when it completes */
@@ -51539,22 +51527,29 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +        o += run[r].len;
 +    }
 +    const uint32_t st = ok ? NC_STATUS_SUCCESS : 0xC000007Fu; /* STATUS_DISK_FULL */
-+    nf->wrote |= ok;
++    if (ok) {
++        file_wrote(nf);
++    }
 +    io_moved(k, nf, a[7], off + (ok ? len : 0));
 +    return io_finish(k, nf, a, st, ok ? len : 0, nf->no_buffering);
-+}
-+
+ }
+ 
+-/* NtQueryInformationFile(FileHandle, IoStatusBlock, FileInformation, Length, FileInformationClass) */
+-static uint64_t NtQueryInformationFile(NcKernel *k, NcFrame *f, const uint32_t *a)
 +/* NtWriteFileGather(FileHandle, Event, ApcRoutine, ApcContext, IoStatusBlock,
 + * SegmentArray, Length, ByteOffset): NtWriteFile from pages, SegmentArray holding a
 + * page's address for each page of Length, the device reading whole pages (NtReadFileScatter's
 + * counterpart; hakuX-lr ac3ab2361b). Pages that follow each other are one buffer:
 + * NtWriteFile's. */
 +static uint64_t write_file_gather(NcKernel *k, NcFrame *f, const uint32_t *a)
-+{
-+    NcFile *nf = file_of(k, a[0]);
-+    if (!nf) {
-+        return NC_STATUS_INVALID_HANDLE;
-+    }
+ {
+     NcFile *nf = file_of(k, a[0]);
+     if (!nf) {
+         return NC_STATUS_INVALID_HANDLE;
+     }
+-    uint8_t o[0x38];                    /* the largest class's; the caller's buffer once it fits */
+-    uint64_t t[4], size;
+-    uint32_t attrs, len;
 +    const uint32_t len = a[6], pages = (uint32_t)(((uint64_t)len + NC_PAGE - 1) / NC_PAGE);
 +    if (!nc_kernel_resident(k, a[5], pages * 4, false)) {
 +        return 0;
@@ -51635,7 +51630,8 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +{
 +    uint64_t t[4], size;
 +    uint32_t attrs;
-+    file_facts(nf, t, &size, &attrs);
+     file_facts(nf, t, &size, &attrs);
+-    switch (a[4]) {
 +    memset(o, 0, 0x38);
 +    for (int i = 0; i < 4; i++) {
 +        put64(o + 8 * i, t[i]);
@@ -51788,34 +51784,10 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +        file_facts(nf, t, &size, &attrs);
 +    }
 +    switch (cls) {
-+    case 4: /* FileBasicInformation: times, FileAttributes */
-+        len = 0x28;
-+        memset(o, 0, len);
-+        for (int i = 0; i < 4; i++) {
-+            put64(o + 8 * i, t[i]);
-+        }
-+        nc_wr32(o + 0x20, attrs);
-+        break;
-+    case 5: /* FileStandardInformation: AllocationSize, EndOfFile, NumberOfLinks, DeletePending, Directory */
-+        len = 0x18;
-+        memset(o, 0, len);
-+        put64(o, nc_align_up((uint32_t)size, 4096));
-+        put64(o + 8, size);
-+        nc_wr32(o + 0x10, 1);
-+        o[0x15] = nf->is_dir;
-+        break;
-+    case 14: /* FilePositionInformation */
-+        len = 8;
-+        put64(o, nf->pos);
-+        break;
-+    case 6: { /* FileInternalInformation: IndexNumber, one per file on its volume */
-+        /* GetFileInformationByHandle asks for it and gives up without it,
-+         * leaving the rest unset: DOA3 sized its cache copy of loadfile.afs
-+         * from that garbage and waited for the last chunk forever. */
-         uint64_t index = 0;
-         struct stat st;
-         if (nf->kind == F_DISC) {
-@@ -1801,21 +3394,41 @@ static uint64_t NtQueryInformationFile(NcKernel *k, NcFrame *f, const uint32_t *
+     case 4: /* FileBasicInformation: times, FileAttributes */
+         len = 0x28;
+         memset(o, 0, len);
+@@ -1801,21 +3418,41 @@ static uint64_t NtQueryInformationFile(NcKernel *k, NcFrame *f, const uint32_t *
          nc_wr32(o, 0);
          break;
      default:
@@ -51864,7 +51836,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      NcFile *nf = file_of(k, a[0]);
      if (!nf) {
          return NC_STATUS_INVALID_HANDLE;
-@@ -1853,14 +3466,37 @@ static uint64_t NtSetInformationFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -1853,19 +3490,42 @@ static uint64_t NtSetInformationFile(NcKernel *k, NcFrame *f, const uint32_t *a)
                      ts[i].tv_nsec = UTIME_OMIT;
                  }
              }
@@ -51894,7 +51866,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +            if (ftruncate(nf->fd, (off_t)v) != 0) {
 +                st = STATUS_ACCESS_DENIED;
 +            }
-+            nf->wrote = true;
++            file_wrote(nf);
 +            break;
 +        }
 +        if (nf->kind == F_HOST && nf->fd >= 0 && scratch_drive(nf) && v < was) {
@@ -51903,7 +51875,13 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          if (nf->kind != F_HOST || nf->fd < 0 || !handle_can_write(nf, "end of file of") ||
              ftruncate(nf->fd, (off_t)v) != 0) {
              st = STATUS_ACCESS_DENIED;
-@@ -1904,9 +3540,52 @@ static uint64_t NtSetInformationFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+         } else {
+-            nf->wrote = true;
++            file_wrote(nf);
+             if (v > was) {
+                 regrow(nf, was, v);
+             }
+@@ -1904,9 +3564,52 @@ static uint64_t NtSetInformationFile(NcKernel *k, NcFrame *f, const uint32_t *a)
              st = exists < 0 && nf->kind == F_HOST ? STATUS_OBJECT_PATH_NOT_FOUND : STATUS_ACCESS_DENIED;
          } else if (exists && !in[0]) {
              st = STATUS_OBJECT_NAME_COLLISION;
@@ -51958,7 +51936,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              snprintf(nf->host, sizeof(nf->host), "%s", host);
              snprintf(nf->path, sizeof(nf->path), "%s", path);
          }
-@@ -1924,6 +3603,16 @@ static uint64_t NtSetInformationFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -1924,6 +3627,16 @@ static uint64_t NtSetInformationFile(NcKernel *k, NcFrame *f, const uint32_t *a)
      return st;
  }
  
@@ -51975,7 +51953,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  /* A partition's cluster size in sectors: from its last format (this boot's,
   * or the superblock kept from an earlier one), else FATX's 16 KiB. */
  static uint32_t cluster_sectors(int part)
-@@ -1938,13 +3627,14 @@ static uint32_t cluster_sectors(int part)
+@@ -1938,13 +3651,14 @@ static uint32_t cluster_sectors(int part)
      return g_cluster_sectors[part] ? g_cluster_sectors[part] : 32;
  }
  
@@ -51992,7 +51970,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      }
      return 0;
  }
-@@ -1959,44 +3649,200 @@ static uint64_t partition_used(int part, uint32_t cluster_bytes)
+@@ -1959,19 +3673,175 @@ static uint64_t partition_used(int part, uint32_t cluster_bytes)
      return g_usage_bytes;
  }
  
@@ -52018,13 +51996,8 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  
  static uint32_t cluster_sectors(int part);
  
--static uint64_t part_used(int part)
 +static void *part_scan_thread(void *arg)
- {
--    const uint64_t now = nc_ke_now_ns();
--    if (!g_part_scanned_ns[part] || now - g_part_scanned_ns[part] > 2000000000ull) {
--        g_part_used[part] = partition_used(part, cluster_sectors(part) * 512u);
--        g_part_scanned_ns[part] = now;
++{
 +    (void)arg;
 +    pthread_mutex_lock(&g_pu.mu);
 +    for (;;) {
@@ -52047,36 +52020,13 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +        g_pu.gen[part] = gen;
 +        g_pu.valid[part] = true;
 +        pthread_cond_broadcast(&g_pu.done);
-     }
--    return g_part_used[part];
++    }
 +    return NULL;
- }
- 
--/* Volume information of the volume a file is on; *len receives the bytes written. */
--static uint32_t volume_info(NcKernel *k, const NcFile *nf, uint32_t cls, uint32_t buf, uint32_t *len_out)
++}
++
 +/* (g_pu.mu held) those partitions to the scan, at their cluster size now */
 +static void part_scan(uint32_t mask)
- {
--    const bool disc = nf->partition < 0 && nf->kind != F_HOST;
--    uint8_t *o = nc_vm_host(k->vm, buf);
--    uint32_t len;
--    switch (cls) {
--    case 1: /* FileFsVolumeInformation: CreationTime, SerialNumber, LabelLength, SupportsObjects, Label */
--        len = 0x12;
--        memset(o, 0, len);
--        put64(o, DISC_TIME);
--        nc_wr32(o + 8, disc ? 0x12345678u : 0x5678ABCDu);
--        break;
--    case 3: /* FileFsSizeInformation: TotalAllocationUnits, AvailableAllocationUnits,
--               SectorsPerAllocationUnit, BytesPerSector */
--    case 7: { /* FileFsFullSizeInformation: Total, CallerAvailable, ActualAvailable, Sectors, Bytes */
--        uint64_t total, avail;
--        uint32_t spu, bps;
--        if (disc) {
--            total = (uint64_t)7 * 1024 * 1024 * 1024 / 2048; /* a full DVD-9 */
--            avail = 0;
--            spu = 1;
--            bps = 2048;
++{
 +    if (!g_pu.started) {
 +        pthread_t t;
 +        g_pu.started = pthread_create(&t, NULL, part_scan_thread, NULL) == 0;
@@ -52140,8 +52090,12 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    pthread_mutex_unlock(&g_pu.mu);
 +}
 +
-+static uint64_t part_used(int part)
-+{
+ static uint64_t part_used(int part)
+ {
+-    const uint64_t now = nc_ke_now_ns();
+-    if (!g_part_scanned_ns[part] || now - g_part_scanned_ns[part] > 2000000000ull) {
+-        g_part_used[part] = partition_used(part, cluster_sectors(part) * 512u);
+-        g_part_scanned_ns[part] = now;
 +    pthread_mutex_lock(&g_pu.mu);
 +    const uint32_t bit = 1u << part;
 +    if (!g_pu.valid[part]) {
@@ -52182,7 +52136,8 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    if (g_hdd_gb) {
 +        const uint64_t bytes = g_hdd_gb << 30;
 +        return g_hdd_gb > 8 && bytes > k_partitions[1][0] + retail ? bytes - k_partitions[1][0] : retail;
-+    }
+     }
+-    return g_part_used[part];
 +    return part_used(1) + retail;
 +}
 +
@@ -52195,35 +52150,10 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +static uint64_t hdd_bytes(void)
 +{
 +    return k_partitions[1][0] + data_part_size();
-+}
-+
-+/* Volume information of the volume a file is on; *len receives the bytes written. */
-+static uint32_t volume_info(NcKernel *k, const NcFile *nf, uint32_t cls, uint32_t buf, uint32_t *len_out)
-+{
-+    const bool disc = nf->partition < 0 && nf->kind != F_HOST;
-+    uint8_t *o = nc_vm_host(k->vm, buf);
-+    uint32_t len;
-+    switch (cls) {
-+    case 1: /* FileFsVolumeInformation: CreationTime, SerialNumber, LabelLength, SupportsObjects, Label */
-+        len = 0x12;
-+        memset(o, 0, len);
-+        put64(o, DISC_TIME);
-+        nc_wr32(o + 8, disc ? 0x12345678u : 0x5678ABCDu);
-+        break;
-+    case 3: /* FileFsSizeInformation: TotalAllocationUnits, AvailableAllocationUnits,
-+               SectorsPerAllocationUnit, BytesPerSector */
-+    case 7: { /* FileFsFullSizeInformation: Total, CallerAvailable, ActualAvailable, Sectors, Bytes */
-+        uint64_t total, avail;
-+        uint32_t spu, bps;
-+        if (disc) {
-+            total = (uint64_t)7 * 1024 * 1024 * 1024 / 2048; /* a full DVD-9 */
-+            avail = 0;
-+            spu = 1;
-+            bps = 2048;
-         } else {
-             struct statvfs vfs;
-             uint64_t freeb = statvfs(g_hdd_root, &vfs) == 0 ? (uint64_t)vfs.f_bavail * vfs.f_frsize : 0;
-@@ -2008,7 +3854,7 @@ static uint32_t volume_info(NcKernel *k, const NcFile *nf, uint32_t cls, uint32_
+ }
+ 
+ /* Volume information of the volume a file is on; *len receives the bytes written. */
+@@ -2008,7 +3878,7 @@ static uint32_t volume_info(NcKernel *k, const NcFile *nf, uint32_t cls, uint32_
               * no limit: Riddick's file cache copies what it opens and never
               * asks, so it outgrows a 750 MB drive (on hardware it apparently
               * doesn't; how is open). */
@@ -52232,7 +52162,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              const uint64_t used = part_used(part);
              uint64_t free_part = used < size ? size - used : 0;
              if (freeb < free_part) {
-@@ -2086,6 +3932,7 @@ static uint64_t IoQueryVolumeInformation(NcKernel *k, NcFrame *f, const uint32_t
+@@ -2086,6 +3956,7 @@ static uint64_t IoQueryVolumeInformation(NcKernel *k, NcFrame *f, const uint32_t
      if (i >= MAX_FILES || !g_files[i].used) {
          return 0xC0000008u;
      }
@@ -52240,7 +52170,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      uint32_t len;
      const uint32_t st = volume_info(k, &g_files[i], a[1], a[3], &len);
      if (a[4]) {
-@@ -2102,94 +3949,119 @@ typedef struct DirEntry {
+@@ -2102,94 +3973,119 @@ typedef struct DirEntry {
      bool dir;
  } DirEntry;
  
@@ -52403,7 +52333,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  }
  
  /* NtQueryDirectoryFile(FileHandle, Event, ApcRoutine, ApcContext, IoStatusBlock, FileInformation,
-@@ -2198,6 +4070,7 @@ static unsigned list_dir(NcKernel *k, const NcFile *nf, DirEntry *out, unsigned
+@@ -2198,6 +4094,7 @@ static unsigned list_dir(NcKernel *k, const NcFile *nf, DirEntry *out, unsigned
   * FileAttributes 0x38, FileNameLength 0x3C, FileName (ANSI) 0x40. */
  static uint64_t NtQueryDirectoryFile(NcKernel *k, NcFrame *f, const uint32_t *a)
  {
@@ -52411,7 +52341,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      NcFile *nf = file_of(k, a[0]);
      if (!nf || !nf->is_dir) {
          return nf ? STATUS_INVALID_DEVICE_REQUEST : NC_STATUS_INVALID_HANDLE;
-@@ -2223,16 +4096,13 @@ static uint64_t NtQueryDirectoryFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -2223,16 +4120,13 @@ static uint64_t NtQueryDirectoryFile(NcKernel *k, NcFrame *f, const uint32_t *a)
      }
      if ((a[9] & 0xff) || strcmp(mask, nf->mask) != 0 || !nf->listing) {
          /* A new enumeration lists the directory once (NcFile.listing). */
@@ -52432,7 +52362,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      }
      const DirEntry *entries = nf->listing;
      const unsigned n = nf->nlisting;
-@@ -2282,8 +4152,9 @@ static uint64_t NtQueryDirectoryFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -2282,8 +4176,9 @@ static uint64_t NtQueryDirectoryFile(NcKernel *k, NcFrame *f, const uint32_t *a)
  /* NtQueryFullAttributesFile(ObjectAttributes, FileInformation (FILE_NETWORK_OPEN_INFORMATION)) */
  static uint64_t NtQueryFullAttributesFile(NcKernel *k, NcFrame *f, const uint32_t *a)
  {
@@ -52443,7 +52373,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      if (st != NC_STATUS_SUCCESS) {
          return st;
      }
-@@ -2293,8 +4164,9 @@ static uint64_t NtQueryFullAttributesFile(NcKernel *k, NcFrame *f, const uint32_
+@@ -2293,8 +4188,9 @@ static uint64_t NtQueryFullAttributesFile(NcKernel *k, NcFrame *f, const uint32_
  }
  
  /* NtDeleteFile(ObjectAttributes) */
@@ -52454,7 +52384,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      char name[512], path[512], host[512];
      ansi(k, nc_vm_rd32(k->vm, a[0] + 4), name, sizeof(name));
      if (!resolve_name(k, nc_vm_rd32(k->vm, a[0]), name, sizeof(name))) {
-@@ -2310,7 +4182,8 @@ static uint64_t NtDeleteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -2310,7 +4206,8 @@ static uint64_t NtDeleteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
          return STATUS_OBJECT_NAME_NOT_FOUND;
      }
      struct stat st;
@@ -52464,7 +52394,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      NcFile *open_on = dir ? NULL : file_other(NULL, host, false);
      if (open_on) {
          open_on->del = true;                        /* it goes with the last handle on it */
-@@ -2318,12 +4191,29 @@ static uint64_t NtDeleteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -2318,12 +4215,29 @@ static uint64_t NtDeleteFile(NcKernel *k, NcFrame *f, const uint32_t *a)
                 nc_vm_rd32(k->vm, nc_frame_gpr(f, NC_ESP)));
          return NC_STATUS_SUCCESS;
      }
@@ -52494,7 +52424,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  /* NtFlushBuffersFile(FileHandle, IoStatusBlock) */
  static uint64_t NtFlushBuffersFile(NcKernel *k, NcFrame *f, const uint32_t *a)
  {
-@@ -2351,7 +4241,7 @@ static uint32_t disk_ioctl(const NcFile *nf, uint32_t code, uint8_t *out, uint32
+@@ -2351,7 +4265,7 @@ static uint32_t disk_ioctl(const NcFile *nf, uint32_t code, uint8_t *out, uint32
          if (out_len < 24) {
              break;
          }
@@ -52503,7 +52433,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          nc_wr32(out + 8, 12); /* FixedMedia */
          nc_wr32(out + 12, 1);
          nc_wr32(out + 16, 1);
-@@ -2364,7 +4254,7 @@ static uint32_t disk_ioctl(const NcFile *nf, uint32_t code, uint8_t *out, uint32
+@@ -2364,7 +4278,7 @@ static uint32_t disk_ioctl(const NcFile *nf, uint32_t code, uint8_t *out, uint32
          }
          memset(out, 0, 32);
          put64(out, k_partitions[part][0]);
@@ -52512,7 +52442,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
          nc_wr32(out + 16, (uint32_t)(k_partitions[part][0] / 512));
          nc_wr32(out + 20, (uint32_t)part);
          out[26] = 1;
-@@ -2386,6 +4276,49 @@ static uint32_t disk_ioctl(const NcFile *nf, uint32_t code, uint8_t *out, uint32
+@@ -2386,6 +4300,49 @@ static uint32_t disk_ioctl(const NcFile *nf, uint32_t code, uint8_t *out, uint32
   * read zeros. */
  #define IOCTL_SCSI_PASS_THROUGH_DIRECT 0x4D014u
  
@@ -52562,7 +52492,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  static void scsi_pass_through(NcKernel *k, uint32_t sptd, uint32_t len)
  {
      if (!sptd || len < 0x2C) {
-@@ -2406,6 +4339,9 @@ static void scsi_pass_through(NcKernel *k, uint32_t sptd, uint32_t len)
+@@ -2406,6 +4363,9 @@ static void scsi_pass_through(NcKernel *k, uint32_t sptd, uint32_t len)
          d[10] = 1;                             /* CDFValid */
          d[11] = 1;                             /* PartitionArea: the Xbox partition */
          d[12] = 1;                             /* Authentication */
@@ -52572,29 +52502,19 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      } else {
          nc_log("hakuX-native-io", "scsi %02x (%u bytes): zeros", cdb[0], n);
      }
-@@ -2453,213 +4389,1222 @@ static uint64_t NtControlFile(NcKernel *k, NcFrame *f, const uint32_t *a)
-  *   OutputBuffer, OutputBufferLength, ReturnedOutputBufferLength, InternalDeviceIoControl) */
- static uint64_t IoSynchronousDeviceIoControlRequest(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -2455,7 +4415,7 @@ static uint64_t IoSynchronousDeviceIoControlRequest(NcKernel *k, NcFrame *f, con
  {
--    nc_log("hakuX-native-io", "device control %08x on device %08x (out %u)", a[0], a[1], a[5]);
--    if (a[4] && a[5]) {
+     nc_log("hakuX-native-io", "device control %08x on device %08x (out %u)", a[0], a[1], a[5]);
+     if (a[4] && a[5]) {
 -        memset(nc_vm_host(k->vm, a[4]), 0, a[5]);
--    }
--    if (a[6]) {
--        nc_vm_wr32(k->vm, a[6], 0);
-+    nc_log("hakuX-native-io", "device control %08x on device %08x (out %u)", a[0], a[1], a[5]);
-+    if (a[4] && a[5]) {
 +        nc_vm_fill(k->vm, a[4], 0, a[5]);
-+    }
-+    if (a[6]) {
-+        nc_vm_wr32(k->vm, a[6], 0);
-+    }
-+    return NC_STATUS_SUCCESS;
-+}
-+
-+/* -------------------------------------------------------- symbolic links */
-+
-+/* IoCreateSymbolicLink(SymbolicLinkName, DeviceName) */
+     }
+     if (a[6]) {
+         nc_vm_wr32(k->vm, a[6], 0);
+@@ -2466,21 +4426,56 @@ static uint64_t IoSynchronousDeviceIoControlRequest(NcKernel *k, NcFrame *f, con
+ /* -------------------------------------------------------- symbolic links */
+ 
+ /* IoCreateSymbolicLink(SymbolicLinkName, DeviceName) */
 +/* OGBox 0.0.9: an OBJECT_STRING the console's kernel takes as an absolute name: there (not NULL),
 + * with characters, starting with '\'. */
 +static bool absolute_name(NcKernel *k, uint32_t str)
@@ -52613,217 +52533,55 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 + * \??\X: is STATUS_INVALID_PARAMETER. An existing link of that name is still replaced, as before
 + * (the console's STATUS_OBJECT_NAME_COLLISION isn't given: links made at boot here aren't all
 + * the console's). */
-+static uint64_t IoCreateSymbolicLink(NcKernel *k, NcFrame *f, const uint32_t *a)
-+{
-+    char name[64], target[256], canon_target[256];
+ static uint64_t IoCreateSymbolicLink(NcKernel *k, NcFrame *f, const uint32_t *a)
+ {
+     char name[64], target[256], canon_target[256];
 +    if (a[0] && !absolute_name(k, a[0])) {
 +        return STATUS_OBJECT_NAME_INVALID;
 +    }
 +    if (!absolute_name(k, a[1])) {
 +        return NC_STATUS_INVALID_PARAMETER;
 +    }
-+    ansi(k, a[0], name, sizeof(name));
-+    ansi(k, a[1], target, sizeof(target));
+     ansi(k, a[0], name, sizeof(name));
+     ansi(k, a[1], target, sizeof(target));
 +    const char *colon = strchr(target, ':');
 +    if (colon && !(prefix_ci(target, "\\??\\") && colon == target + 5)) {
 +        return NC_STATUS_INVALID_PARAMETER;
 +    }
-+    if (!canon(target, canon_target, sizeof(canon_target))) {
-+        return STATUS_OBJECT_PATH_NOT_FOUND;
-+    }
+     if (!canon(target, canon_target, sizeof(canon_target))) {
+         return STATUS_OBJECT_PATH_NOT_FOUND;
+     }
 +    if (!a[0]) {
 +        return NC_STATUS_SUCCESS;
 +    }
-+    return link_set(name, canon_target) ? NC_STATUS_SUCCESS : NC_STATUS_INSUFFICIENT_RESOURCES;
-+}
-+
+     return link_set(name, canon_target) ? NC_STATUS_SUCCESS : NC_STATUS_INSUFFICIENT_RESOURCES;
+ }
+ 
+-/* IoDeleteSymbolicLink(SymbolicLinkName) */
 +/* IoDeleteSymbolicLink(SymbolicLinkName): OGBox 0.0.9: a name that isn't absolute is
 + * STATUS_OBJECT_NAME_INVALID, as from the console's kernel */
-+static uint64_t IoDeleteSymbolicLink(NcKernel *k, NcFrame *f, const uint32_t *a)
-+{
-+    char name[64];
+ static uint64_t IoDeleteSymbolicLink(NcKernel *k, NcFrame *f, const uint32_t *a)
+ {
+     char name[64];
 +    if (!absolute_name(k, a[0])) {
 +        return STATUS_OBJECT_NAME_INVALID;
 +    }
-+    ansi(k, a[0], name, sizeof(name));
-+    int i = link_find(name);
-+    if (i < 0) {
-+        return STATUS_OBJECT_NAME_NOT_FOUND;
-+    }
-+    g_links[i].name[0] = 0;
-+    return NC_STATUS_SUCCESS;
-+}
-+
-+/* NtOpenSymbolicLinkObject(LinkHandle, ObjectAttributes) */
-+static uint64_t NtOpenSymbolicLinkObject(NcKernel *k, NcFrame *f, const uint32_t *a)
-+{
-+    char name[64];
-+    ansi(k, nc_vm_rd32(k->vm, a[1] + 4), name, sizeof(name));
-+    int i = link_find(name);
-+    if (i < 0) {
-+        nc_log("hakuX-native-io", "symbolic link %s: none", name);
-+        return STATUS_OBJECT_NAME_NOT_FOUND;
-+    }
-+    NcFile *nf = file_new();
-+    if (!nf) {
-+        return NC_STATUS_INSUFFICIENT_RESOURCES;
-+    }
-+    nf->kind = F_LINK;
-+    snprintf(nf->path, sizeof(nf->path), "%s", g_links[i].target);
-+    nc_vm_wr32(k->vm, a[0], file_handle(k, nf));
-+    return NC_STATUS_SUCCESS;
-+}
-+
-+/* NtQuerySymbolicLinkObject(LinkHandle, LinkTarget (ANSI_STRING), ReturnedLength) */
-+static uint64_t NtQuerySymbolicLinkObject(NcKernel *k, NcFrame *f, const uint32_t *a)
-+{
-+    NcFile *nf = file_of(k, a[0]);
-+    if (!nf || nf->kind != F_LINK) {
-+        return NC_STATUS_INVALID_HANDLE;
-+    }
-+    const uint16_t len = (uint16_t)strlen(nf->path);
-+    const uint16_t max = *(uint16_t *)nc_vm_host(k->vm, a[1] + 2);
-+    if (a[2]) {
-+        nc_vm_wr32(k->vm, a[2], len);
-+    }
-+    if (max < len) {
-+        return STATUS_BUFFER_TOO_SMALL;
-+    }
+     ansi(k, a[0], name, sizeof(name));
+     int i = link_find(name);
+     if (i < 0) {
+@@ -2525,7 +4520,7 @@ static uint64_t NtQuerySymbolicLinkObject(NcKernel *k, NcFrame *f, const uint32_
+     if (max < len) {
+         return STATUS_BUFFER_TOO_SMALL;
+     }
+-    memcpy(nc_vm_host(k->vm, nc_vm_rd32(k->vm, a[1] + 4)), nf->path, len);
 +    nc_vm_copy_out(k->vm, nc_vm_rd32(k->vm, a[1] + 4), nf->path, len);
-+    *(uint16_t *)nc_vm_host(k->vm, a[1]) = len;
-+    return NC_STATUS_SUCCESS;
-+}
-+
-+/* ------------------------------------------------------- device objects */
-+
-+/* DEVICE_OBJECT (nxdk xboxkrnl.h, CC0): Type 0x00, Size 0x02, ReferenceCount
-+ * 0x04, DriverObject 0x08, MountedOrSelfDevice 0x0C, CurrentIrp 0x10, Flags
-+ * 0x14, DeviceExtension 0x18, DeviceType 0x1C, StartIoFlags 0x1D, StackSize
-+ * 0x1E, DeletePending 0x1F, SectorSize 0x20, AlignmentRequirement 0x24,
-+ * DeviceQueue 0x28 (KDEVICE_QUEUE: Type, Size, Busy, DeviceListHead),
-+ * DeviceLock 0x34 (KEVENT), StartIoKey 0x44; 0x48 bytes, the extension after it. */
-+#define DEVOBJ_SIZE     0x48u
-+#define DO_DEVICE_INITIALIZING 0x80u
-+
-+static struct {
-+    char name[64];
-+    uint32_t object;
-+} g_devices[32];
-+
-+static uint32_t device_named(const char *path)
-+{
-+    for (int i = 0; i < 32; i++) {
-+        if (g_devices[i].object && !strcasecmp(g_devices[i].name, path)) {
-+            return g_devices[i].object;
-+        }
-+    }
-+    return 0;
-+}
-+
-+static void device_add(const char *path, uint32_t object)
-+{
-+    for (int i = 0; i < 32; i++) {
-+        if (!g_devices[i].object) {
-+            snprintf(g_devices[i].name, sizeof(g_devices[i].name), "%s", path);
-+            g_devices[i].object = object;
-+            return;
-+        }
-+    }
-+    nc_log("hakuX-native-io", "device table full: %s not named", path);
-+}
-+
-+static uint32_t device_new(NcKernel *k, uint32_t driver, uint32_t ext_size, uint32_t type)
-+{
-+    const uint32_t ext = nc_align_up(ext_size, 16);
-+    const uint32_t d = nc_ob_create(k, NC_OB_DEVICE, DEVOBJ_SIZE + ext);
-+    if (!d) {
-+        return 0;
-+    }
-+    uint8_t *p = nc_vm_host(k->vm, d);
-+    *(uint16_t *)p = 3; /* IO_TYPE_DEVICE */
-+    *(uint16_t *)(p + 2) = (uint16_t)(DEVOBJ_SIZE + ext);
-+    nc_vm_wr32(k->vm, d + 0x08, driver);
-+    nc_vm_wr32(k->vm, d + 0x14, DO_DEVICE_INITIALIZING);
-+    nc_vm_wr32(k->vm, d + 0x18, ext_size ? d + DEVOBJ_SIZE : 0);
-+    p[0x1C] = (uint8_t)type;
-+    p[0x1E] = 1; /* StackSize */
-+    nc_vm_wr32(k->vm, d + 0x24, 0);
-+    *(int16_t *)(p + 0x28) = 0x14;      /* DeviceQueueObject */
-+    p[0x2A] = 0x0C / 4;
-+    nc_vm_wr32(k->vm, d + 0x2C, d + 0x2C);
-+    nc_vm_wr32(k->vm, d + 0x30, d + 0x2C);
-+    p[0x34] = 1;                        /* DeviceLock: synchronization event, signaled */
-+    p[0x36] = 4;
-+    nc_vm_wr32(k->vm, d + 0x38, 1);
-+    nc_vm_wr32(k->vm, d + 0x3C, d + 0x3C);
-+    nc_vm_wr32(k->vm, d + 0x40, d + 0x3C);
-+    return d;
-+}
-+
-+/* IoCreateDevice(DriverObject, DeviceExtensionSize, DeviceName, DeviceType, Exclusive, DeviceObject) */
-+static uint64_t IoCreateDevice(NcKernel *k, NcFrame *f, const uint32_t *a)
-+{
-+    char name[128] = "", path[256] = "";
-+    if (a[2]) {
-+        ansi(k, a[2], name, sizeof(name));
-+        if (!canon(name, path, sizeof(path))) {
-+            return STATUS_OBJECT_PATH_NOT_FOUND;
-+        }
-+        if (device_named(path)) {
-+            return STATUS_OBJECT_NAME_COLLISION;
-+        }
-+    }
-+    const uint32_t d = device_new(k, a[0], a[1], a[3]);
-+    if (!d) {
-+        return NC_STATUS_INSUFFICIENT_RESOURCES;
-+    }
-+    if (path[0]) {
-+        device_add(path, d);
-+    }
-+    nc_vm_wr32(k->vm, a[5], d);
-+    nc_log("hakuX-native-io", "device %s created: type %02x, driver %08x, extension %u", path[0] ? path : "(unnamed)",
-+           a[3], a[0], a[1]);
-+    return NC_STATUS_SUCCESS;
-+}
-+
-+/* IoDeleteDevice(DeviceObject) */
-+static uint64_t IoDeleteDevice(NcKernel *k, NcFrame *f, const uint32_t *a)
-+{
-+    for (int i = 0; i < 32; i++) {
-+        if (g_devices[i].object == a[0]) {
-+            g_devices[i].object = 0;
-+        }
-+    }
-+    *((uint8_t *)nc_vm_host(k->vm, a[0]) + 0x1F) = 1; /* DeletePending */
-+    return 0;
-+}
-+
-+/* ObReferenceObjectByName(ObjectName, Attributes, ObjectType, ParseContext, Object): devices only.
-+ * Created devices by name; the built-in disc and partitions on first reference. */
-+static uint64_t ObReferenceObjectByName(NcKernel *k, NcFrame *f, const uint32_t *a)
-+{
-+    char name[512], path[512];
-+    ansi(k, a[0], name, sizeof(name));
-+    const char *rel;
-+    if (!canon(name, path, sizeof(path))) {
-+        return STATUS_OBJECT_NAME_NOT_FOUND;
-+    }
-+    uint32_t d = device_named(path);
-+    if (!d) {
-+        if (device_of(path, &rel) == -2 || *rel) {
-+            nc_log("hakuX-native-io", "reference by name %s: not found", name);
-+            return STATUS_OBJECT_NAME_NOT_FOUND;
-+        }
-+        d = device_new(k, 0, 0, device_of(path, &rel) == -1 ? 0x02 : 0x07);
-+        if (!d) {
-+            return NC_STATUS_INSUFFICIENT_RESOURCES;
-+        }
-+        device_add(path, d);
-+    }
-+    nc_vm_wr32(k->vm, a[4], d);
-+    return NC_STATUS_SUCCESS;
-+}
-+
+     *(uint16_t *)nc_vm_host(k->vm, a[1]) = len;
+     return NC_STATUS_SUCCESS;
+ }
+@@ -2660,6 +4655,980 @@ static uint64_t ObReferenceObjectByName(NcKernel *k, NcFrame *f, const uint32_t
+     return NC_STATUS_SUCCESS;
+ }
+ 
 +/* ------------------------------------------------------------------- IRPs
 + *
 + * The I/O manager's driver model, from hakuX-lr ac3ab2361b (portare-ch,
@@ -53397,35 +53155,22 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    if (nc_devq_insert(&m, dev + NC_DEV_QUEUE, irp + NC_IRP_QUEUE_ENTRY, a[2] != 0,
 +                       a[2] ? nc_vm_rd32(k->vm, a[2]) : 0)) {
 +        return 0;
-     }
--    return NC_STATUS_SUCCESS;
++    }
 +    return start_io(k, f, dev, irp);
- }
- 
--/* -------------------------------------------------------- symbolic links */
++}
++
 +/* IoStartNextPacket(DeviceObject) */
 +static uint64_t IoStartNextPacket(NcKernel *k, NcFrame *f, const uint32_t *a)
 +{
 +    return next_packet(k, f, a[0], false, 0);
 +}
- 
--/* IoCreateSymbolicLink(SymbolicLinkName, DeviceName) */
--static uint64_t IoCreateSymbolicLink(NcKernel *k, NcFrame *f, const uint32_t *a)
++
 +/* IoStartNextPacketByKey(DeviceObject, Key) */
 +static uint64_t IoStartNextPacketByKey(NcKernel *k, NcFrame *f, const uint32_t *a)
- {
--    char name[64], target[256], canon_target[256];
--    ansi(k, a[0], name, sizeof(name));
--    ansi(k, a[1], target, sizeof(target));
--    if (!canon(target, canon_target, sizeof(canon_target))) {
--        return STATUS_OBJECT_PATH_NOT_FOUND;
--    }
--    return link_set(name, canon_target) ? NC_STATUS_SUCCESS : NC_STATUS_INSUFFICIENT_RESOURCES;
++{
 +    return next_packet(k, f, a[0], true, a[1]);
- }
- 
--/* IoDeleteSymbolicLink(SymbolicLinkName) */
--static uint64_t IoDeleteSymbolicLink(NcKernel *k, NcFrame *f, const uint32_t *a)
++}
++
 +/* ---------------------------------------------------- completion ports
 + *
 + * An I/O completion port is a KQUEUE (ke.c) in an object of its own type
@@ -53446,40 +53191,22 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +
 +static uint32_t port_post(NcKernel *k, uint32_t port, uint32_t key, uint32_t apc_ctx, uint32_t status,
 +                          uint32_t info)
- {
--    char name[64];
--    ansi(k, a[0], name, sizeof(name));
--    int i = link_find(name);
--    if (i < 0) {
--        return STATUS_OBJECT_NAME_NOT_FOUND;
++{
 +    const uint32_t p = nc_pool_alloc(k, PACKET_SIZE);
 +    if (!p) {
 +        return NC_STATUS_INSUFFICIENT_RESOURCES;
-     }
--    g_links[i].name[0] = 0;
++    }
 +    nc_vm_wr32(k->vm, p + PK_TYPE, 1);
 +    nc_vm_wr32(k->vm, p + PK_KEY, key);
 +    nc_vm_wr32(k->vm, p + PK_APC_CONTEXT, apc_ctx);
 +    nc_vm_wr32(k->vm, p + PK_STATUS, status);
 +    nc_vm_wr32(k->vm, p + PK_INFORMATION, info);
 +    nc_ke_queue_insert(k, port, p, false);
-     return NC_STATUS_SUCCESS;
- }
- 
--/* NtOpenSymbolicLinkObject(LinkHandle, ObjectAttributes) */
--static uint64_t NtOpenSymbolicLinkObject(NcKernel *k, NcFrame *f, const uint32_t *a)
++    return NC_STATUS_SUCCESS;
++}
++
 +static uint32_t port_of_handle(NcKernel *k, uint32_t handle, uint32_t *status)
- {
--    char name[64];
--    ansi(k, nc_vm_rd32(k->vm, a[1] + 4), name, sizeof(name));
--    int i = link_find(name);
--    if (i < 0) {
--        nc_log("hakuX-native-io", "symbolic link %s: none", name);
--        return STATUS_OBJECT_NAME_NOT_FOUND;
--    }
--    NcFile *nf = file_new();
--    if (!nf) {
--        return NC_STATUS_INSUFFICIENT_RESOURCES;
++{
 +    enum NcObType type;
 +    const uint32_t port = nc_ob_lookup(k, handle, &type);
 +    *status = !port ? NC_STATUS_INVALID_HANDLE
@@ -53509,48 +53236,30 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    if (out[2]) {
 +        nc_vm_wr32(k->vm, out[2], status);
 +        nc_vm_wr32(k->vm, out[2] + 4, info);
-     }
--    nf->kind = F_LINK;
--    snprintf(nf->path, sizeof(nf->path), "%s", g_links[i].target);
--    nc_vm_wr32(k->vm, a[0], file_handle(k, nf));
-     return NC_STATUS_SUCCESS;
- }
- 
--/* NtQuerySymbolicLinkObject(LinkHandle, LinkTarget (ANSI_STRING), ReturnedLength) */
--static uint64_t NtQuerySymbolicLinkObject(NcKernel *k, NcFrame *f, const uint32_t *a)
++    }
++    return NC_STATUS_SUCCESS;
++}
++
 +/* NtCreateIoCompletion(IoCompletionHandle, DesiredAccess, ObjectAttributes, Count) */
 +static uint64_t NtCreateIoCompletion(NcKernel *k, NcFrame *f, const uint32_t *a)
- {
--    NcFile *nf = file_of(k, a[0]);
--    if (!nf || nf->kind != F_LINK) {
--        return NC_STATUS_INVALID_HANDLE;
++{
 +    uint32_t status;
 +    bool fresh;
 +    const uint32_t port = nc_ob_create_named(k, NC_OB_IO_COMPLETION, PORT_SIZE, a[2], &status, &fresh);
 +    if (!port) {
 +        return status;
-     }
--    const uint16_t len = (uint16_t)strlen(nf->path);
--    const uint16_t max = *(uint16_t *)nc_vm_host(k->vm, a[1] + 2);
--    if (a[2]) {
--        nc_vm_wr32(k->vm, a[2], len);
++    }
 +    if (fresh) {
 +        nc_ke_queue_init(k, port, a[3]);
-     }
--    if (max < len) {
--        return STATUS_BUFFER_TOO_SMALL;
++    }
 +    const uint32_t h = nc_ob_handle(k, port, NC_OB_IO_COMPLETION);
 +    if (!h) {
 +        return NC_STATUS_INSUFFICIENT_RESOURCES;
-     }
--    memcpy(nc_vm_host(k->vm, nc_vm_rd32(k->vm, a[1] + 4)), nf->path, len);
--    *(uint16_t *)nc_vm_host(k->vm, a[1]) = len;
--    return NC_STATUS_SUCCESS;
++    }
 +    nc_vm_wr32(k->vm, a[0], h);
 +    return status;
- }
- 
--/* ------------------------------------------------------- device objects */
++}
++
 +/* NtSetIoCompletion(IoCompletionHandle, KeyContext, ApcContext, IoStatus, IoStatusInformation) */
 +static uint64_t NtSetIoCompletion(NcKernel *k, NcFrame *f, const uint32_t *a)
 +{
@@ -53558,25 +53267,13 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    const uint32_t port = port_of_handle(k, a[0], &st);
 +    return port ? port_post(k, port, a[1], a[2], a[3], a[4]) : st;
 +}
- 
--/* DEVICE_OBJECT (nxdk xboxkrnl.h, CC0): Type 0x00, Size 0x02, ReferenceCount
-- * 0x04, DriverObject 0x08, MountedOrSelfDevice 0x0C, CurrentIrp 0x10, Flags
-- * 0x14, DeviceExtension 0x18, DeviceType 0x1C, StartIoFlags 0x1D, StackSize
-- * 0x1E, DeletePending 0x1F, SectorSize 0x20, AlignmentRequirement 0x24,
-- * DeviceQueue 0x28 (KDEVICE_QUEUE: Type, Size, Busy, DeviceListHead),
-- * DeviceLock 0x34 (KEVENT), StartIoKey 0x44; 0x48 bytes, the extension after it. */
--#define DEVOBJ_SIZE     0x48u
--#define DO_DEVICE_INITIALIZING 0x80u
++
 +/* IoSetIoCompletion(IoCompletion, KeyContext, ApcContext, IoStatus, IoStatusInformation) */
 +static uint64_t IoSetIoCompletion(NcKernel *k, NcFrame *f, const uint32_t *a)
 +{
 +    return a[0] ? port_post(k, a[0], a[1], a[2], a[3], a[4]) : NC_STATUS_INVALID_PARAMETER;
 +}
- 
--static struct {
--    char name[64];
--    uint32_t object;
--} g_devices[32];
++
 +/* NtQueryIoCompletion(IoCompletionHandle, IoCompletionInformation) -> { Depth } */
 +static uint64_t NtQueryIoCompletion(NcKernel *k, NcFrame *f, const uint32_t *a)
 +{
@@ -53587,14 +53284,10 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    }
 +    return st;
 +}
- 
--static uint32_t device_named(const char *path)
++
 +/* NtRemoveIoCompletion(IoCompletionHandle, KeyContext, ApcContext, IoStatusBlock, Timeout) */
 +static uint64_t NtRemoveIoCompletion(NcKernel *k, NcFrame *f, const uint32_t *a)
- {
--    for (int i = 0; i < 32; i++) {
--        if (g_devices[i].object && !strcasecmp(g_devices[i].name, path)) {
--            return g_devices[i].object;
++{
 +    uint32_t st;
 +    const uint32_t port = port_of_handle(k, a[0], &st);
 +    if (!port) {
@@ -53632,59 +53325,28 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +        const NcHandle *h = &k->handle_table[i];
 +        if (h->object && h->type == NC_OB_DIRECTORY && !strcasecmp(dir_name(k, h->object), path)) {
 +            return h->object;
-         }
-     }
-     return 0;
- }
- 
--static void device_add(const char *path, uint32_t object)
++        }
++    }
++    return 0;
++}
++
 +static bool dir_builtin(const char *path)
- {
--    for (int i = 0; i < 32; i++) {
--        if (!g_devices[i].object) {
--            snprintf(g_devices[i].name, sizeof(g_devices[i].name), "%s", path);
--            g_devices[i].object = object;
--            return;
++{
 +    for (size_t i = 0; i < sizeof(k_dirs) / sizeof(k_dirs[0]); i++) {
 +        if (!strcasecmp(k_dirs[i], path)) {
 +            return true;
-         }
-     }
--    nc_log("hakuX-native-io", "device table full: %s not named", path);
++        }
++    }
 +    return false;
- }
- 
--static uint32_t device_new(NcKernel *k, uint32_t driver, uint32_t ext_size, uint32_t type)
++}
++
 +/* OBJECT_ATTRIBUTES' full name: RootDirectory a directory handle or \?? /
 + * \Win32NamedObjects, else the name itself (absolute). False: invalid. */
 +static bool ob_full_name(NcKernel *k, uint32_t attrs, char *out, size_t cap)
- {
--    const uint32_t ext = nc_align_up(ext_size, 16);
--    const uint32_t d = nc_ob_create(k, NC_OB_DEVICE, DEVOBJ_SIZE + ext);
--    if (!d) {
--        return 0;
++{
 +    if (!attrs) {
 +        return false;
-     }
--    uint8_t *p = nc_vm_host(k->vm, d);
--    *(uint16_t *)p = 3; /* IO_TYPE_DEVICE */
--    *(uint16_t *)(p + 2) = (uint16_t)(DEVOBJ_SIZE + ext);
--    nc_vm_wr32(k->vm, d + 0x08, driver);
--    nc_vm_wr32(k->vm, d + 0x14, DO_DEVICE_INITIALIZING);
--    nc_vm_wr32(k->vm, d + 0x18, ext_size ? d + DEVOBJ_SIZE : 0);
--    p[0x1C] = (uint8_t)type;
--    p[0x1E] = 1; /* StackSize */
--    nc_vm_wr32(k->vm, d + 0x24, 0);
--    *(int16_t *)(p + 0x28) = 0x14;      /* DeviceQueueObject */
--    p[0x2A] = 0x0C / 4;
--    nc_vm_wr32(k->vm, d + 0x2C, d + 0x2C);
--    nc_vm_wr32(k->vm, d + 0x30, d + 0x2C);
--    p[0x34] = 1;                        /* DeviceLock: synchronization event, signaled */
--    p[0x36] = 4;
--    nc_vm_wr32(k->vm, d + 0x38, 1);
--    nc_vm_wr32(k->vm, d + 0x3C, d + 0x3C);
--    nc_vm_wr32(k->vm, d + 0x40, d + 0x3C);
--    return d;
++    }
 +    char name[256];
 +    ansi(k, nc_vm_rd32(k->vm, attrs + 4), name, sizeof(name));
 +    const uint32_t root = nc_vm_rd32(k->vm, attrs);
@@ -53708,17 +53370,10 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +        snprintf(out, cap, "%s%s%s", base, strcmp(base, "\\") ? "\\" : "", name);
 +    }
 +    return true;
- }
- 
--/* IoCreateDevice(DriverObject, DeviceExtensionSize, DeviceName, DeviceType, Exclusive, DeviceObject) */
--static uint64_t IoCreateDevice(NcKernel *k, NcFrame *f, const uint32_t *a)
++}
++
 +static uint32_t dir_open(NcKernel *k, const char *path, uint32_t handle_out, bool create)
- {
--    char name[128] = "", path[256] = "";
--    if (a[2]) {
--        ansi(k, a[2], name, sizeof(name));
--        if (!canon(name, path, sizeof(path))) {
--            return STATUS_OBJECT_PATH_NOT_FOUND;
++{
 +    uint32_t dir = dir_find(k, path);
 +    if (!dir && !create && !dir_builtin(path)) {
 +        return STATUS_OBJECT_NAME_NOT_FOUND;
@@ -53729,72 +53384,41 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    if (!dir) {
 +        if (strlen(path) >= DIR_NAME_MAX) {
 +            return STATUS_OBJECT_NAME_INVALID;
-         }
--        if (device_named(path)) {
--            return STATUS_OBJECT_NAME_COLLISION;
++        }
 +        dir = nc_ob_create(k, NC_OB_DIRECTORY, DIR_BUCKETS + DIR_NAME_MAX);
 +        if (!dir) {
 +            return NC_STATUS_INSUFFICIENT_RESOURCES;
-         }
++        }
 +        snprintf((char *)nc_vm_host(k->vm, dir + DIR_BUCKETS), DIR_NAME_MAX, "%s", path);
-     }
--    const uint32_t d = device_new(k, a[0], a[1], a[3]);
--    if (!d) {
++    }
 +    const uint32_t h = nc_ob_handle(k, dir, NC_OB_DIRECTORY);
 +    if (!h) {
-         return NC_STATUS_INSUFFICIENT_RESOURCES;
-     }
--    if (path[0]) {
--        device_add(path, d);
--    }
--    nc_vm_wr32(k->vm, a[5], d);
--    nc_log("hakuX-native-io", "device %s created: type %02x, driver %08x, extension %u", path[0] ? path : "(unnamed)",
--           a[3], a[0], a[1]);
++        return NC_STATUS_INSUFFICIENT_RESOURCES;
++    }
 +    nc_vm_wr32(k->vm, handle_out, h);
-     return NC_STATUS_SUCCESS;
- }
- 
--/* IoDeleteDevice(DeviceObject) */
--static uint64_t IoDeleteDevice(NcKernel *k, NcFrame *f, const uint32_t *a)
++    return NC_STATUS_SUCCESS;
++}
++
 +/* NtCreateDirectoryObject(DirectoryHandle, ObjectAttributes) */
 +static uint64_t NtCreateDirectoryObject(NcKernel *k, NcFrame *f, const uint32_t *a)
- {
--    for (int i = 0; i < 32; i++) {
--        if (g_devices[i].object == a[0]) {
--            g_devices[i].object = 0;
--        }
++{
 +    char path[256];
 +    if (!ob_full_name(k, a[1], path, sizeof(path))) {
 +        return STATUS_OBJECT_NAME_INVALID;
-     }
--    *((uint8_t *)nc_vm_host(k->vm, a[0]) + 0x1F) = 1; /* DeletePending */
--    return 0;
++    }
 +    if (dir_builtin(path)) {
 +        return STATUS_OBJECT_NAME_COLLISION;
 +    }
 +    return dir_open(k, path, a[0], true);
- }
- 
--/* ObReferenceObjectByName(ObjectName, Attributes, ObjectType, ParseContext, Object): devices only.
-- * Created devices by name; the built-in disc and partitions on first reference. */
--static uint64_t ObReferenceObjectByName(NcKernel *k, NcFrame *f, const uint32_t *a)
++}
++
 +/* NtOpenDirectoryObject(DirectoryHandle, ObjectAttributes) */
 +static uint64_t NtOpenDirectoryObject(NcKernel *k, NcFrame *f, const uint32_t *a)
- {
--    char name[512], path[512];
--    ansi(k, a[0], name, sizeof(name));
--    const char *rel;
--    if (!canon(name, path, sizeof(path))) {
--        return STATUS_OBJECT_NAME_NOT_FOUND;
++{
 +    char path[256];
 +    if (!ob_full_name(k, a[1], path, sizeof(path))) {
 +        return STATUS_OBJECT_NAME_INVALID;
-     }
--    uint32_t d = device_named(path);
--    if (!d) {
--        if (device_of(path, &rel) == -2 || *rel) {
--            nc_log("hakuX-native-io", "reference by name %s: not found", name);
--            return STATUS_OBJECT_NAME_NOT_FOUND;
++    }
 +    return dir_open(k, path, a[0], false);
 +}
 +
@@ -53810,10 +53434,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +            snprintf(name, cap, "%s", top[i]);
 +            *tag = DIRE;
 +            return true;
-         }
--        d = device_new(k, 0, 0, device_of(path, &rel) == -1 ? 0x02 : 0x07);
--        if (!d) {
--            return NC_STATUS_INSUFFICIENT_RESOURCES;
++        }
 +        n = 3;
 +    } else if (!strcasecmp(path, "\\??")) {
 +        for (int l = 0; l < MAX_LINKS; l++) {
@@ -53822,8 +53443,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +                *tag = SYMB;
 +                return true;
 +            }
-         }
--        device_add(path, d);
++        }
 +    } else if (!strcasecmp(path, "\\Device")) {
 +        static const char *const own[] = {"CdRom0", "Harddisk0"};
 +        if (i < 2) {
@@ -53848,8 +53468,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +            return true;
 +        }
 +        n = 6;
-     }
--    nc_vm_wr32(k->vm, a[4], d);
++    }
 +    /* the directories created in it */
 +    for (unsigned h = 1; h < NC_MAX_HANDLES; h++) {
 +        const NcHandle *e = &k->handle_table[h];
@@ -53910,9 +53529,9 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
 +    nc_wr32(o + 8, tag);
 +    memcpy(o + 12, name, len + 1);
 +    nc_vm_wr32(k->vm, a[4], i + 1);
-     return NC_STATUS_SUCCESS;
- }
- 
++    return NC_STATUS_SUCCESS;
++}
++
 +uint32_t nc_io_open_by_name(NcKernel *k, uint32_t oa, uint32_t type_va, uint32_t handle_out)
 +{
 +    if (!oa || nc_vm_rd32(k->vm, oa)) {
@@ -53940,7 +53559,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  void nc_io_register(NcKernel *k)
  {
      g_trace_io = getenv("NC_TRACE_IO") != NULL;
-@@ -2667,6 +5612,21 @@ void nc_io_register(NcKernel *k)
+@@ -2667,6 +5636,21 @@ void nc_io_register(NcKernel *k)
      link_set("\\??\\CdRom0:", "\\Device\\CdRom0");     /* the kernel's own, as on the Xbox (the dashboard's) */
      nc_kernel_impl(k, "ExReadWriteRefurbInfo", ExReadWriteRefurbInfo);
      nc_kernel_impl(k, "IoDismountVolumeByName", IoDismountVolumeByName);
@@ -53962,7 +53581,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
  
      nc_kernel_impl(k, "NtCreateFile", NtCreateFile);
      nc_kernel_impl(k, "NtOpenFile", NtOpenFile);
-@@ -2690,6 +5650,25 @@ void nc_io_register(NcKernel *k)
+@@ -2690,6 +5674,25 @@ void nc_io_register(NcKernel *k)
      nc_kernel_impl(k, "NtQuerySymbolicLinkObject", NtQuerySymbolicLinkObject);
      nc_kernel_impl(k, "ObReferenceObjectByName", ObReferenceObjectByName);
      nc_kernel_impl(k, "IoCreateDevice", IoCreateDevice);
@@ -53988,7 +53607,16 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      nc_kernel_impl(k, "IoDeleteDevice", IoDeleteDevice);
  }
  
-@@ -2734,23 +5713,27 @@ const char *nc_io_state_drain(NcKernel *k, uint64_t timeout_ns)
+@@ -2729,28 +5732,34 @@ const char *nc_io_state_drain(NcKernel *k, uint64_t timeout_ns)
+     /* the game's own save on E: half written: not a state to come back to */
+     for (unsigned i = 0; i < MAX_FILES; i++) {
+         const NcFile *nf = &g_files[i];
+-        if (nf->used && nf->kind == F_HOST && nf->partition == 1 && nf->wrote) {
+-            nc_log("hakuX-native-state", "%s is being written", nf->path);
++        if (nf->used && nf->kind == F_HOST && nf->partition == 1 && nf->wrote && g_wrote_ns[i] &&
++            mono_ns() - g_wrote_ns[i] < NC_SAVE_QUIET_NS) {
++            nc_log("hakuX-native-state", "%s is being written (its last write %.0f ms ago)", nf->path,
++                   (mono_ns() - g_wrote_ns[i]) / 1e6);
              return "the game is writing its save; try again in a moment";
          }
      }
@@ -54022,7 +53650,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
      nc_irq_post_work();
      nc_io_poll(k);
      return NULL;
-@@ -2779,7 +5762,8 @@ bool nc_file_state_save(NcBuf *b)
+@@ -2779,7 +5788,8 @@ bool nc_file_state_save(NcBuf *b)
  static void file_drop(NcFile *nf)
  {
      if (nf->used) {
@@ -54032,7 +53660,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
              close(nf->fd);
          }
          free(nf->listing);
-@@ -2819,24 +5803,38 @@ bool nc_file_state_load(NcRd *r, unsigned v)
+@@ -2819,24 +5829,38 @@ bool nc_file_state_load(NcRd *r, unsigned v)
          }
          nf->fd = -1;
          if (nf->kind == F_HOST && !nf->is_dir) {
@@ -54075,7 +53703,7 @@ index ef5ca342859cce52277d40626f9e3ea46dffade1..19185b5c6ec83ce4f3b3336208f8a277
                      nc_state_fail("the game's cache file %s is gone: another game has used its cache drive "
                                    "since this state was saved", nf->path);
                  } else {
-@@ -2862,3 +5860,49 @@ bool nc_file_state_load(NcRd *r, unsigned v)
+@@ -2862,3 +5886,49 @@ bool nc_file_state_load(NcRd *r, unsigned v)
      }
      return ok && !r->fail;
  }
