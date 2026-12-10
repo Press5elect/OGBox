@@ -9,3 +9,11 @@ __pycache__/
 # Agents' own notes stay out of the repository (the owner); the rules are in docs/dev/workflow.md
 /CLAUDE.md
 .claude/
+
+# The startup video's work files (ps5/art/intro/README.md)
+ps5/art/intro/src/node_modules
+ps5/art/intro/src/logo.png
+ps5/art/intro/src/video_*.mp4
+ps5/art/intro/src/vp9_*.log
+ps5/art/intro/src/s_*.png
+ps5/art/intro/src/package*.json

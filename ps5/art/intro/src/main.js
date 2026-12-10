@@ -1,510 +1,217 @@
 // OGBox - hakuX for PS5. Copyright (C) 2026 Press5elect. SPDX-License-Identifier: GPL-3.0-or-later.
 // Additional terms (GPL-3.0 section 7(b)): keep the attribution "OGBox by Press5elect"; see NOTICE.
-// The startup video (ps5/art/intro, README.md there): the scene, the fracture, the timeline and the post (three.js 0.160.0, MIT)
-import * as THREE from './node_modules/three/build/three.module.js';
+// The startup video (ps5/art/intro, README.md there): the reactor, the orb, the four camera paths, the timeline and the post
+// (three.js 0.187.0, MIT). Every model is built here from primitives; the logo is ps5/art/ogbox-logo.png.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const W = 1920, H = 1080;
-const T = { hb1: 0.55, hb2: 1.2, i1: 1.85, i2: 2.55, i3: 3.15, burst: 3.9, text: 4.95, fade: 7.4, end: 8.0 };
-window.T = T;
+const T = { orb: 0.5, wake: 1.2, flare: 5.3, logo: 6.0, fade: 7.4, end: 8.0 };
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const at = (m, p) => { m.position.copy(p); return m; };
+function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = rng(5150);
 
-function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const rnd = mulberry32(20261111);
-const rr = (a, b) => a + (b - a) * rnd();
-
-// ---------------------------------------------------------------- layout
-const FOV = 35, CAMZ = 6.0;
-const LOGO_Z = -0.6, LOGO_W = 3.9, LOGO_H = 2.6;
-const XC = new THREE.Vector3(0, (0.5 - 335 / 1024) * LOGO_H, LOGO_Z);           // the X's centre
-const C = new THREE.Vector2(0, XC.y * CAMZ / (CAMZ - LOGO_Z));                  // where it meets the slab
-const TH = 0.07;                                                                // the slab's thickness
-const ARMS = [[-368, 215], [367, 215], [-423, -255], [412, -255]].map(([x, y]) => { const l = Math.hypot(x, y); return [x / l, y / l]; });
-const SPLIT = 0.40;                                                             // uv.y: the X above, the word below
-
-// ---------------------------------------------------------------- the fracture
-const RX = 4.9, RY = 3.0;
-const seeds = [];
-for (let k = 0; k < 4; k++) { const a = rnd() * 6.283, r = 0.025; seeds.push([C.x + r * Math.cos(a), C.y + r * Math.sin(a)]); }
-const SP0 = 13, spokeOff = 0.31;
-const spokeJ = []; for (let k = 0; k < SP0 * 4; k++) spokeJ.push((rnd() - 0.5) * 0.5);   // each spoke keeps its angle: long straight cracks
-for (let r = 0.07, ring = 0; r < 7.5; r *= 1.5, ring++) {
-  const mul = r < 0.45 ? 1 : r < 1.5 ? 2 : 4, n = SP0 * mul;
-  for (let k = 0; k < n; k++) {
-    if (rnd() < 0.06 && r > 0.3) continue;                                        // a missing seed: a longer sliver
-    const a = spokeOff + (k + 0.5 * (mul > 1 ? 1 : 0) + spokeJ[k * (4 / mul)] / (4 / mul) * 0.9 + (rnd() - 0.5) * 0.10) / n * 6.2831853;
-    const q = r * (1 + (rnd() - 0.5) * 0.30);
-    seeds.push([C.x + q * Math.cos(a), C.y + q * Math.sin(a)]);
-  }
-}
-function clip(poly, mx, my, nx, ny) {
-  const out = [];
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
-    const da = (a[0] - mx) * nx + (a[1] - my) * ny, db = (b[0] - mx) * nx + (b[1] - my) * ny;
-    if (da <= 0) out.push(a);
-    if ((da < 0 && db > 0) || (da > 0 && db < 0)) { const t = da / (da - db); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
-  }
-  return out;
-}
-const cells = [];
-for (let i = 0; i < seeds.length; i++) {
-  let poly = [[-RX, -RY], [RX, -RY], [RX, RY], [-RX, RY]];
-  const s = seeds[i];
-  for (let j = 0; j < seeds.length && poly.length >= 3; j++) {
-    if (j === i) continue;
-    const o = seeds[j];
-    poly = clip(poly, (s[0] + o[0]) / 2, (s[1] + o[1]) / 2, o[0] - s[0], o[1] - s[1]);
-  }
-  if (poly.length < 3) continue;
-  let A = 0, cx = 0, cy = 0;
-  for (let k = 0; k < poly.length; k++) { const a = poly[k], b = poly[(k + 1) % poly.length], w = a[0] * b[1] - b[0] * a[1]; A += w; cx += (a[0] + b[0]) * w; cy += (a[1] + b[1]) * w; }
-  if (Math.abs(A) < 2e-5) continue;
-  cx /= 3 * A; cy /= 3 * A;
-  if (A < 0) poly.reverse();
-  cells.push({ poly, cx, cy, area: Math.abs(A) / 2 });
-}
-// when each cell cracks: the first blow along the X's arms, the second wider, the third everywhere
-function xdist(qx, qy, R, w0, w1) {
-  let best = 1e9;
-  for (const [ux, uy] of ARMS) {
-    const al = qx * ux + qy * uy, pe = Math.abs(qx * uy - qy * ux);
-    if (al < -0.03) continue;
-    best = Math.min(best, Math.max(al / R, pe / (w0 + w1 * Math.max(al, 0))));
-  }
-  return best;
-}
-for (const c of cells) {
-  const qx = c.cx - C.x, qy = c.cy - C.y, d = Math.hypot(qx, qy);
-  c.d = d;
-  c.rnd = [rnd(), rnd(), rnd(), rnd()];
-  const n1 = 0.8 + rnd() * 0.4, n2 = 0.8 + rnd() * 0.4;
-  c.c1 = (xdist(qx, qy, 1.35, 0.06, 0.07) < n1 || d < 0.16) ? T.i1 + d * 0.055 + rnd() * 0.03 : 1e3;
-  c.c2 = (xdist(qx, qy, 5.5, 0.2, 0.2) < n2 || d < 0.62) ? T.i2 + d * 0.045 + rnd() * 0.04 : 1e3;
-  c.c3 = T.i3 + d * 0.04 + rnd() * 0.06;
-  c.rel = T.burst + d * 0.028 + rnd() * 0.05;
-}
-window.NCELLS = cells.length;
-{ const h = {}; for (const c of cells) { const k = Math.floor(Math.log(Math.max(c.d, 0.03) / 0.07) / Math.log(1.5) + 0.5); h[k] = (h[k] || 0) + 1; } console.log('seeds', seeds.length, 'cells by ring', JSON.stringify(h)); }
-
-const pos = [], nor = [], cen = [], rndA = [], crk = [], inf = [];
-function pushV(c, x, y, z, nx, ny, nz, edge, face) {
-  pos.push(x, y, z); nor.push(nx, ny, nz); cen.push(c.cx, c.cy, -TH / 2);
-  rndA.push(...c.rnd); crk.push(c.c1, c.c2, c.c3, c.rel); inf.push(c.d, edge, face);
-}
-for (const c of cells) {
-  const P = c.poly, n = P.length;
-  for (let k = 0; k < n; k++) {
-    const a = P[k], b = P[(k + 1) % n];
-    pushV(c, c.cx, c.cy, 0, 0, 0, 1, 0, 0); pushV(c, a[0], a[1], 0, 0, 0, 1, 1, 0); pushV(c, b[0], b[1], 0, 0, 0, 1, 1, 0);          // front
-    pushV(c, c.cx, c.cy, -TH, 0, 0, -1, 0, 1); pushV(c, b[0], b[1], -TH, 0, 0, -1, 1, 1); pushV(c, a[0], a[1], -TH, 0, 0, -1, 1, 1);  // back
-    const ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey) || 1, nx = ey / l, ny = -ex / l;                             // side
-    pushV(c, a[0], a[1], 0, nx, ny, 0, 1, 2); pushV(c, a[0], a[1], -TH, nx, ny, 0, 1, 2); pushV(c, b[0], b[1], -TH, nx, ny, 0, 1, 2);
-    pushV(c, a[0], a[1], 0, nx, ny, 0, 1, 2); pushV(c, b[0], b[1], -TH, nx, ny, 0, 1, 2); pushV(c, b[0], b[1], 0, nx, ny, 0, 1, 2);
-  }
-}
-const slabGeo = new THREE.BufferGeometry();
-slabGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-slabGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-slabGeo.setAttribute('aCen', new THREE.Float32BufferAttribute(cen, 3));
-slabGeo.setAttribute('aRnd', new THREE.Float32BufferAttribute(rndA, 4));
-slabGeo.setAttribute('aCrack', new THREE.Float32BufferAttribute(crk, 4));
-slabGeo.setAttribute('aInfo', new THREE.Float32BufferAttribute(inf, 3));
-
-// ---------------------------------------------------------------- renderer, scene
-const canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(1); renderer.setSize(W, H, false);
-renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-renderer.autoClear = false;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(FOV, W / H, 0.05, 60);
+const FOG = new THREE.Color(0x06210a);
+scene.background = new THREE.Color(0x000000);
+scene.fog = new THREE.FogExp2(FOG, 0.06);
+const camLight = new THREE.PointLight(0x9cff70, 0, 18, 1.3);
+const cam = new THREE.PerspectiveCamera(48, W / H, 0.05, 200);
 
-const logoTex = await new THREE.TextureLoader().loadAsync('logo.png');
-logoTex.colorSpace = THREE.NoColorSpace; logoTex.generateMipmaps = true; logoTex.minFilter = THREE.LinearMipmapLinearFilter; logoTex.anisotropy = 8;
+// ---------------------------------------------------------------- materials
+const steel = new THREE.MeshStandardMaterial({ color: 0x5c7258, metalness: 0.55, roughness: 0.42 });
+const dark = new THREE.MeshStandardMaterial({ color: 0x26321f, metalness: 0.5, roughness: 0.55 });
+const podMat = new THREE.MeshStandardMaterial({ color: 0x0a1a08, emissive: 0x58ff20, emissiveIntensity: 0, metalness: 0.3, roughness: 0.4 });
+const pilotMat = new THREE.MeshBasicMaterial({ color: 0x8cff4a });
 
-const GREEN = new THREE.Vector3(0.36, 1.0, 0.06);
-const U = {                                                                      // shared, set each sub-frame
-  uT: { value: 0 }, uStrain: { value: 0 }, uC: { value: C }, uBack: { value: 0 }, uKey: { value: 0 }, uTransmit: { value: 0 },
-  uLight: { value: XC.clone() }, uLogo: { value: logoTex }, uLogoRect: { value: new THREE.Vector4(-LOGO_W / 2, -LOGO_H / 2, LOGO_W, LOGO_H) },
-  uLogoZ: { value: LOGO_Z }, uG: { value: GREEN }, uSplit: { value: SPLIT }, uRayI: { value: 0 }, uBackI: { value: 0 }, uBurst: { value: T.burst },
-};
-
-const slabMat = new THREE.ShaderMaterial({
-  uniforms: U,
-  vertexShader: `
-    attribute vec3 aCen; attribute vec4 aRnd; attribute vec4 aCrack; attribute vec3 aInfo;
-    uniform float uT, uStrain; uniform vec2 uC;
-    varying vec3 vW, vN; varying float vEdge, vFace, vCr, vD, vRel, vHits; varying vec4 vRnd; varying vec2 vP0;
-    vec3 rot(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1. - c); }
-    float spring(float tau, float f, float dmp) { return tau < 0. ? 0. : 1. - exp(-dmp * tau) * cos(f * tau); }
-    void main() {
-      float d = aInfo.x;
-      vec3 local = position - aCen, nrm = normal;
-      float h1 = step(aCrack.x, uT), h2 = step(aCrack.y, uT), h3 = step(aCrack.z, uT);
-      float cracked = max(h1, max(h2, h3));
-      float s1 = spring(uT - aCrack.x, 34., 7.), s2 = spring(uT - aCrack.y, 30., 6.), s3 = spring(uT - aCrack.z, 26., 5.);
-      float st = uStrain * h3;
-      local.xy *= 1.004 - cracked * 0.004;
-      float ll = length(local.xy);
-      float inset = (0.0024 * s1 + 0.0010 * s2 + 0.0014 * s3 + 0.0045 * st) * (0.45 + aRnd.w) * (1. + 1.6 * exp(-d / 0.45));
-      if (ll > 1e-5) local.xy -= local.xy / ll * min(inset, ll * 0.4);
-      float fall = 0.3 + exp(-d / 1.3);
-      float ang = (0.014 * s1 + 0.035 * s2 + 0.08 * s3) * fall * (0.25 + aRnd.x * 1.3);
-      ang += st * (0.07 * fall * (0.4 + aRnd.w) + 0.010 * sin(uT * 95. + aRnd.y * 40.));
-      float pa = aRnd.z * 6.2831853;
-      vec3 axP = vec3(cos(pa), sin(pa), 0.);
-      float bul = 0.02 * s1 * exp(-d * d / 0.3) + 0.06 * s2 * exp(-d * d / 0.7) + 0.13 * s3 * exp(-d * d / 1.3) + st * 0.26 * exp(-d * d / 1.7);
-      vec3 c = aCen + vec3(0., 0., bul);
-      vec2 dir = normalize(aCen.xy - uC + vec2(1e-4, 0.));
-      c.xy += dir * bul * 0.25 * min(d, 1.);
-      // the dome leans each shard away from the centre
-      vec3 axD = vec3(-dir.y, dir.x, 0.);
-      float lean = bul * 1.6 * min(d * 2.5, 1.);
-      local = rot(local, axP, ang); nrm = rot(nrm, axP, ang);
-      local = rot(local, axD, lean); nrm = rot(nrm, axD, lean);
-      float tau = uT - aCrack.w;
-      if (tau > 0.) {
-        float near = exp(-d / 1.1);
-        vec3 vel = vec3(dir * (0.8 + 3.4 * near) * (0.5 + aRnd.x), (1.5 + 8.0 * near) * (0.45 + aRnd.y * 1.1));
-        vel.y += 1.0 * aRnd.w;
-        vec3 axT = normalize(vec3(aRnd.y - .5, aRnd.z - .5, aRnd.w - .5) + 1e-3);
-        float w = (2. + 8. * aRnd.x) * (0.6 + near);
-        local = rot(local, axT, w * tau); nrm = rot(nrm, axT, w * tau);
-        c += vel * tau + vec3(0., -4.6, 0.) * 0.5 * tau * tau;
-      }
-      vec3 wp = c + local;
-      vW = wp; vN = nrm; vEdge = aInfo.y; vFace = aInfo.z; vCr = cracked; vRnd = aRnd; vD = d; vRel = step(0., tau);
-      vP0 = position.xy - uC; vHits = 0.3 * h1 + 0.3 * h2 + 0.4 * h3 + 0.5 * st;
-      gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
-    }`,
-  fragmentShader: `
-    uniform float uT, uBack, uKey, uTransmit, uLogoZ, uSplit, uBurst; uniform vec3 uLight, uG; uniform sampler2D uLogo; uniform vec4 uLogoRect;
-    varying vec3 vW, vN; varying float vEdge, vFace, vCr, vD, vRel, vHits; varying vec4 vRnd; varying vec2 vP0;
-    vec2 hash2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
-    float voroEdge(vec2 x, out float id) {
-      vec2 n = floor(x), f = fract(x), mg = vec2(0.), mr = vec2(0.); float md = 8.;
-      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(float(i), float(j)); vec2 r = g + hash2(n + g) - f; float d = dot(r, r); if (d < md) { md = d; mr = r; mg = g; } }
-      id = hash2(n + mg).x; md = 8.;
-      for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { vec2 g = mg + vec2(float(i), float(j)); vec2 r = g + hash2(n + g) - f; if (dot(mr - r, mr - r) > 1e-5) md = min(md, dot(0.5 * (mr + r), normalize(r - mr))); }
-      return md;
-    }
-    void main() {
-      vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
-      vec3 col = vec3(0.0012, 0.0018, 0.0016);
-      float fres = pow(1. - max(dot(N, V), 0.), 5.);
-      vec3 R = reflect(-V, N);
-      // a soft box in front, off the slab's mirror direction (as seen from far): only a tilted shard catches it
-      vec3 R0 = reflect(vec3(0., 0., -1.), N);
-      vec3 D = normalize(vec3(0.10, 0.20, 1.));
-      float box = smoothstep(0.984, 0.9995, dot(R0, D)) * step(0., N.z);
-      box *= mix(0.2, 1., 0.5 + 0.5 * sin(dot(vP0, vec2(2.3, 3.1)) + vRnd.x * 6.28));
-      float top = smoothstep(0.1, 0.9, R.y) * vRel;
-      col += vec3(0.50, 0.80, 0.92) * (box * 0.085 + top * 0.16 * (0.15 + 0.85 * fres)) * uKey;
-      col += vec3(0.5, 0.9, 0.7) * fres * 0.10 * vRel * uKey;
-      // the light behind
-      vec3 Lv = uLight - vW; float dl = length(Lv); vec3 L = Lv / dl;
-      float att = 1. / (1. + 0.55 * dl * dl);
-      float diff = max(dot(N, L), 0.);
-      float spec = pow(max(dot(N, normalize(L + V)), 0.), 36.);
-      col += uG * (diff * 0.30 + spec * 1.3) * att * uBack;
-      // glass edges: the walls carry the light through
-      float side = step(1.5, vFace);
-      col += vec3(0.05, 0.42, 0.10) * side * (0.05 * uKey + 0.30 * uBack * att);
-      // chipped rims of the front face
-      float rim = smoothstep(0.965, 1.0, vEdge) * (1. - step(0.5, vFace)) * vCr;
-      col += uG * rim * uBack * (att * 0.22 + 0.03);
-      // the crazing around the blows: fine cracks in the face, catching the light behind
-      if (vFace < 0.5 && vD < 2.0 && vCr > 0.5) {
-        float rr = length(vP0);
-        vec2 pc = vec2(log(rr + 0.03) * 4.2, atan(vP0.y, vP0.x) * 5.4);
-        float id; float e = voroEdge(pc, id);
-        float keep = step(id, 0.25 + 0.75 * vHits * exp(-vD / 1.1));
-        float line = smoothstep(0.045, 0.0, e) * keep * exp(-vD / 0.75) * vHits;
-        col += (uG * 0.5 + vec3(0.25)) * line * (0.05 * uKey + 0.22 * uBack * att);
-      }
-      // what glows behind the glass
-      if (vFace < 0.5) {
-        vec3 dirv = vW - cameraPosition;
-        vec3 P = cameraPosition + dirv * ((uLogoZ - cameraPosition.z) / dirv.z);
-        vec2 uv = (P.xy - uLogoRect.xy) / uLogoRect.zw;
-        vec3 g = pow(textureLod(uLogo, uv, 5.6).rgb, vec3(2.2)) * smoothstep(uSplit - 0.03, uSplit + 0.06, uv.y);
-        g += pow(textureLod(uLogo, uv, 3.4).rgb, vec3(2.2)) * 0.35 * smoothstep(uSplit, uSplit + 0.04, uv.y);
-        col += g * uTransmit * (0.75 + 0.5 * vRnd.x * vCr);
-      }
-      gl_FragColor = vec4(col, 1.);
-    }`,
-});
-const slab = new THREE.Mesh(slabGeo, slabMat); slab.frustumCulled = false; scene.add(slab);
-
-// the light behind everything
-const backMat = new THREE.ShaderMaterial({
-  uniforms: U,
-  vertexShader: `varying vec3 vW; void main() { vW = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-  fragmentShader: `
-    uniform float uT, uBackI, uRayI; uniform vec3 uLight, uG; varying vec3 vW;
-    float hash(float n) { return fract(sin(n) * 43758.5453); }
-    float noise(float x) { float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(hash(i), hash(i + 1.), f); }
-    void main() {
-      vec2 q = vW.xy - uLight.xy; float r = length(q), a = atan(q.y, q.x);
-      float core = 2.6 * exp(-r * r / 0.22) + 0.6 * exp(-r * r / 1.6) + 0.2;
-      float rays = 0.;
-      rays += noise(a * 5.0 + uT * 0.21 + 3.) * noise(a * 11.0 - uT * 0.17 + 9.);
-      rays += 0.6 * noise(a * 23.0 + uT * 0.12) * noise(a * 3.0 - uT * 0.3 + 5.);
-      rays = pow(rays, 1.6) * exp(-r / 1.9) * smoothstep(0.05, 0.5, r);
-      vec3 col = uG * (core * uBackI + rays * uRayI * 1.5);
-      col += vec3(0.8, 1., 0.7) * exp(-r * r / 0.035) * uBackI * 1.2;
-      gl_FragColor = vec4(col, 1.);
-    }`,
-});
-const back = new THREE.Mesh(new THREE.PlaneGeometry(30, 18), backMat); back.position.z = -1.6; scene.add(back);
-
-// the logo: a stack of planes for its depth, the top one lit
-const logoGroup = new THREE.Group(); logoGroup.position.copy(XC); scene.add(logoGroup);
-const logoMats = [];
-const LAYERS = 14;
-for (let i = 0; i < LAYERS; i++) {
-  const f = i / (LAYERS - 1);                                                    // 0 back .. 1 front
-  const m = new THREE.ShaderMaterial({
-    uniforms: { uLogo: U.uLogo, uI: { value: 1 }, uShade: { value: i === LAYERS - 1 ? 1 : 0.05 + 0.2 * f }, uReveal: { value: 0 }, uSplit: U.uSplit, uTop: { value: i === LAYERS - 1 ? 1 : 0 }, uX: { value: 0 }, uG: U.uG, uGl: { value: -1 } },
-    transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    fragmentShader: `
-      uniform sampler2D uLogo; uniform float uI, uShade, uReveal, uSplit, uTop, uX, uGl; uniform vec3 uG; varying vec2 vUv;
-      void main() {
-        vec3 t = texture2D(uLogo, vUv).rgb;
-        float a = smoothstep(0.05, 0.22, max(t.r, max(t.g, t.b)));
-        vec3 c = pow(t, vec3(2.2));
-        float isText = 1. - step(uSplit, vUv.y);
-        float sweep = mix(0.08, 0.95, uReveal);
-        float m = mix(uX, smoothstep(sweep + 0.012, sweep - 0.012, vUv.x) * step(0.001, uReveal), isText);
-        float lead = isText * exp(-pow((vUv.x - sweep) / 0.018, 2.)) * step(0.001, uReveal) * (1. - step(0.999, uReveal));
-        a *= m;
-        float gl = exp(-pow((vUv.x + vUv.y * 0.45 - uGl) / 0.03, 2.)) + 0.4 * exp(-pow((vUv.x + vUv.y * 0.45 - uGl + 0.07) / 0.012, 2.));
-        vec3 col = c * uShade * (uTop > 0.5 ? uI : 1.) + uG * lead * 3.0 * uTop + vec3(1.) * lead * 1.5 * uTop + (c * 2.2 + vec3(0.25)) * gl * uTop;
-        gl_FragColor = vec4(col * a, a);
-      }`,
-  });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(LOGO_W, LOGO_H), m);
-  mesh.position.set(0, -XC.y, -0.16 * (1 - f)); mesh.renderOrder = 10 + i;
-  logoGroup.add(mesh); logoMats.push(m);
-}
-
-// ---------------------------------------------------------------- particles (instanced billboards)
-function particles(list, kind, extra) {
-  const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-  const o = [], v = [], b = [], s = [];
-  for (const p of list) { o.push(...p.o); v.push(...p.v); b.push(p.birth, p.life, p.s0, p.s1); s.push(p.seed, p.bright, p.warm || 0, 0); }
-  g.setAttribute('aO', new THREE.InstancedBufferAttribute(new Float32Array(o), 3));
-  g.setAttribute('aV', new THREE.InstancedBufferAttribute(new Float32Array(v), 3));
-  g.setAttribute('aB', new THREE.InstancedBufferAttribute(new Float32Array(b), 4));
-  g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(s), 4));
-  g.instanceCount = list.length;
-  const m = new THREE.ShaderMaterial({
-    uniforms: { uT: U.uT, uG: U.uG, uDrag: { value: extra.drag }, uGrav: { value: extra.grav }, uWob: { value: extra.wob || 0 }, uFade: { value: 1 } },
-    defines: { KIND: kind }, transparent: true, depthWrite: false, depthTest: extra.depthTest !== false, blending: THREE.AdditiveBlending,
-    vertexShader: `
-      attribute vec3 aO, aV; attribute vec4 aB, aS; uniform float uT, uDrag, uGrav, uWob;
-      varying vec2 vQ; varying float vLife, vSeed, vBright, vWarm, vSize;
-      void main() {
-        float tau = uT - aB.x, life = aB.y, k = clamp(tau / life, 0., 1.);
-        vec3 p = aO + aV * (1. - exp(-uDrag * tau)) / uDrag + vec3(0., -uGrav, 0.) * 0.5 * tau * tau;
-        p += uWob * vec3(sin(tau * 0.9 + aS.x * 50.), cos(tau * 0.7 + aS.x * 31.), sin(tau * 0.5 + aS.x * 17.)) * 0.12;
-        float size = mix(aB.z, aB.w, KIND == 1 ? sqrt(k) : k);
-        vec4 mv = viewMatrix * vec4(p, 1.);
-      #if KIND == 0
-        float t0 = max(tau - 0.03, 0.);
-        vec3 p0 = aO + aV * (1. - exp(-uDrag * t0)) / uDrag + vec3(0., -uGrav, 0.) * 0.5 * t0 * t0;
-        vec4 mv0 = viewMatrix * vec4(p0, 1.);
-        vec2 dv = mv.xy - mv0.xy * (mv.z / mv0.z); float len = length(dv); vec2 dn = len > 1e-5 ? dv / len : vec2(1., 0.);
-        mv.xy += dn * (position.x * (size + len * 0.5) - len * 0.5) + vec2(-dn.y, dn.x) * position.y * size;
-      #else
-        mv.xy += position.xy * size;
-      #endif
-        gl_Position = projectionMatrix * mv;
-        if (tau < 0. || tau > life) gl_Position = vec4(2., 2., 2., 1.);
-        vQ = position.xy; vLife = k; vSeed = aS.x; vBright = aS.y; vWarm = aS.z; vSize = size;
-      }`,
-    fragmentShader: `
-      uniform float uT, uFade; uniform vec3 uG; varying vec2 vQ; varying float vLife, vSeed, vBright, vWarm, vSize;
-      void main() {
-        float r = length(vQ); if (r > 1.) discard;
-        vec3 col;
-      #if KIND == 0
-        float core = exp(-r * r * 7.) ;
-        float fl = 0.7 + 0.3 * sin(uT * 60. + vSeed * 100.);
-        col = mix(vec3(1., 1., 0.75), uG, smoothstep(0., 0.3, vLife) * 0.9 + 0.1) * core * fl * vBright * (1. - vLife * vLife);
-      #elif KIND == 1
-        float soft = exp(-r * r * 3.2) * (1. - r);
-        col = mix(uG, vec3(0.5, 0.6, 0.5), 0.35) * soft * vBright * sin(3.14159 * pow(vLife, 0.6));
-      #else
-        float disc = smoothstep(1., 0.82, r) * (0.55 + 0.45 * smoothstep(0.55, 0.95, r));
-        float tw = 0.6 + 0.4 * sin(uT * (1.5 + vSeed * 3.) + vSeed * 40.);
-        vec3 tint = mix(uG, vec3(1., 0.95, 0.7), vWarm);
-        col = tint * disc * tw * vBright * smoothstep(0., 0.12, vLife) * smoothstep(1., 0.8, vLife);
-      #endif
-        gl_FragColor = vec4(col * uFade, 1.);
-      }`,
-  });
-  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = extra.order || 50; scene.add(mesh);
+// ---------------------------------------------------------------- the machine: two hubs, radiating pipes with flanges and joints
+const machine = new THREE.Group(); scene.add(machine);
+function pipe(a, b, r, mat = steel) {
+  const d = b.clone().sub(a), len = d.length();
+  const g = new THREE.CylinderGeometry(r, r, len, 20, 1, true);
+  const m = new THREE.Mesh(g, mat); m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); machine.add(m);
+  // flanges along it
+  const n = Math.max(1, Math.floor(len / 2.2));
+  for (let i = 1; i <= n; i++) { const f = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.55, r * 1.55, r * 0.5, 24), dark);
+    f.position.copy(a).lerp(b, i / (n + 1)); f.quaternion.copy(m.quaternion); machine.add(f);
+    for (let k = 0; k < 6; k++) { const bolt = new THREE.Mesh(new THREE.SphereGeometry(r * 0.16, 8, 6), steel); const ang = k / 6 * Math.PI * 2;
+      bolt.position.set(Math.cos(ang) * r * 1.35, r * 0.3, Math.sin(ang) * r * 1.35); f.add(bolt); } }
   return m;
 }
-function onRim(c) { const P = c.poly, k = Math.floor(rnd() * P.length), a = P[k], b = P[(k + 1) % P.length], t = rnd(); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
-const sparks = [], dust = [], embers = [];
-for (const [key, n, sp] of [['c1', 500, 1.0], ['c2', 900, 1.3], ['c3', 1400, 1.6]]) {
-  const hit = cells.filter(c => c[key] < 100);
-  for (let i = 0; i < n; i++) {
-    const c = hit[Math.floor(rnd() * hit.length)], p = onRim(c), d = Math.hypot(p[0] - C.x, p[1] - C.y) + 1e-3;
-    if (d > 2.6 && rnd() < 0.7) continue;
-    const dx = (p[0] - C.x) / d, dy = (p[1] - C.y) / d, a = rnd() * 6.283, sv = rr(0.2, 1.5) * sp;
-    sparks.push({ o: [p[0], p[1], 0.01], v: [dx * sv * 0.6 + Math.cos(a) * sv * 0.5, dy * sv * 0.6 + Math.sin(a) * sv * 0.5 + 0.3, rr(0.6, 4.2) * sp], birth: c[key] + rnd() * 0.05, life: rr(0.25, 0.9), s0: rr(0.005, 0.014), s1: 0.002, seed: rnd(), bright: rr(2, 7) * rnd() + 0.8 });
-  }
-}
-for (let i = 0; i < 1600; i++) {                                                 // the burst
-  const a = rnd() * 6.283, r = Math.pow(rnd(), 1.7) * 2.6, sv = rr(0.6, 4.5), a2 = a + rr(-0.5, 0.5);
-  sparks.push({ o: [C.x + r * Math.cos(a), C.y + r * Math.sin(a), rr(-0.3, 0.05)], v: [Math.cos(a2) * sv, Math.sin(a2) * sv + 0.6, rr(1, 11) * Math.exp(-r / 1.6)], birth: T.burst + r * 0.03 + rnd() * 0.12, life: rr(0.35, 1.6), s0: rr(0.005, 0.017), s1: 0.002, seed: rnd(), bright: rr(1.5, 8) * rnd() + 0.8 });
-}
-for (const [t0, n, amp] of [[T.i1, 26, 0.6], [T.i2, 40, 0.8], [T.i3, 60, 1.0], [T.burst, 150, 1.6]]) {
-  for (let i = 0; i < n; i++) {
-    const arm = ARMS[Math.floor(rnd() * 4)], al = rnd() * rnd() * 1.6 * amp, a = rnd() * 6.283, off = rr(0, 0.12);
-    const x = C.x + arm[0] * al + Math.cos(a) * off, y = C.y + arm[1] * al + Math.sin(a) * off, sv = rr(0.05, 0.5) * amp;
-    dust.push({ o: [x, y, 0.05], v: [Math.cos(a) * sv, Math.sin(a) * sv + 0.1, rr(0.3, 1.8) * amp], birth: t0 + al * 0.05 + rnd() * 0.08, life: rr(0.9, 2.2) * (t0 === T.burst ? 1.5 : 1), s0: rr(0.04, 0.1), s1: rr(0.3, 0.75) * amp, seed: rnd(), bright: rr(0.03, 0.075) * (t0 === T.burst ? 0.45 : 1) });
-  }
-}
-for (let i = 0; i < 300; i++) {
-  const z = rr(-1.0, 3.9), foc = Math.abs(z - 0.2), size = 0.006 + foc * foc * 0.006 + rnd() * 0.004;
-  embers.push({ o: [rr(-4.2, 4.2) * (1 - z * 0.12), rr(-2.6, 2.4) * (1 - z * 0.12), z], v: [rr(-0.06, 0.06), rr(0.03, 0.2), rr(-0.03, 0.08)], birth: T.burst + 0.15 + rnd() * 1.6, life: rr(2.5, 6), s0: size, s1: size * 1.15, seed: rnd(), bright: Math.min(1.3, 0.00008 / (size * size)) * rr(0.4, 1.3) + 0.035, warm: rnd() < 0.25 ? rr(0.3, 0.9) : 0 });
-}
-const sparkMat = particles(sparks, 0, { drag: 1.6, grav: 3.2, order: 60 });
-const dustMat = particles(dust, 1, { drag: 2.2, grav: -0.05, order: 55 });
-const emberMat = particles(embers, 2, { drag: 0.05, grav: 0, wob: 1, order: 58 });
+function joint(p, r) { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), steel); s.position.copy(p); machine.add(s);
+  const c = new THREE.Mesh(new THREE.TorusGeometry(r * 1.02, r * 0.18, 10, 32), dark); c.position.copy(p); c.rotation.x = Math.PI / 2; machine.add(c); }
 
-// ---------------------------------------------------------------- post
-const RT = (w, h, depth) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: !!depth, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
-const rtScene = RT(W, H, true), rtAccum = RT(W, H);
-const NM = 7, down = [], up = [];
-for (let i = 0, w = W >> 1, h = H >> 1; i < NM; i++, w = Math.max(1, w >> 1), h = Math.max(1, h >> 1)) { down.push(RT(w, h)); up.push(RT(w, h)); }
-const rtRays = RT(W >> 1, H >> 1), rtStreakA = RT(W >> 2, H >> 2), rtStreakB = RT(W >> 2, H >> 2);
-const quadScene = new THREE.Scene(), quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; quadScene.add(quad);
-const VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
-const mk = (fs, uniforms, extra) => new THREE.ShaderMaterial(Object.assign({ vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false }, extra || {}));
-function pass(mat, target, clear) { quad.material = mat; renderer.setRenderTarget(target); if (clear) renderer.clear(); renderer.render(quadScene, quadCam); }
-const mAcc = mk(`uniform sampler2D t; uniform float w; varying vec2 vUv; void main() { gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(60.)) * w, 1.); }`, { t: { value: null }, w: { value: 1 } }, { blending: THREE.AdditiveBlending, transparent: true });
-const mDown = mk(`uniform sampler2D t; uniform vec2 px; uniform float thr; varying vec2 vUv;
-  vec3 s(vec2 o) { vec3 c = texture2D(t, vUv + o * px).rgb; float l = max(c.r, max(c.g, c.b)); return c * max(l - thr, 0.) / max(l, 1e-4); }
-  void main() { vec3 c = s(vec2(0.)) * 4. + s(vec2(1., 1.)) + s(vec2(-1., 1.)) + s(vec2(1., -1.)) + s(vec2(-1., -1.)); gl_FragColor = vec4(c / 8., 1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() }, thr: { value: 0 } });
-const mUp = mk(`uniform sampler2D t, b; uniform vec2 px; varying vec2 vUv;
-  void main() { vec3 c = vec3(0.);
-    c += texture2D(t, vUv + vec2(-2., 0.) * px).rgb + texture2D(t, vUv + vec2(2., 0.) * px).rgb + texture2D(t, vUv + vec2(0., 2.) * px).rgb + texture2D(t, vUv + vec2(0., -2.) * px).rgb;
-    c += 2. * (texture2D(t, vUv + vec2(1., 1.) * px).rgb + texture2D(t, vUv + vec2(-1., 1.) * px).rgb + texture2D(t, vUv + vec2(1., -1.) * px).rgb + texture2D(t, vUv + vec2(-1., -1.) * px).rgb);
-    gl_FragColor = vec4(texture2D(b, vUv).rgb + c / 12., 1.); }`, { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } });
-const mRays = mk(`uniform sampler2D t; uniform vec2 light; varying vec2 vUv;
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-  void main() { const int N = 80; vec2 stp = (light - vUv) / float(N) * 0.94; vec2 p = vUv + stp * hash(gl_FragCoord.xy); vec3 acc = vec3(0.); float w = 1.;
-    for (int i = 0; i < N; i++) { acc += texture2D(t, p).rgb * w; w *= 0.975; p += stp; }
-    gl_FragColor = vec4(acc / float(N) * 5., 1.); }`, { t: { value: null }, light: { value: new THREE.Vector2(0.5, 0.5) } });
-const mStreak = mk(`uniform sampler2D t; uniform vec2 stp; varying vec2 vUv;
-  void main() { vec3 c = vec3(0.); float tw = 0.; for (int i = -9; i <= 9; i++) { float w = exp(-float(i * i) / 34.); c += texture2D(t, vUv + stp * float(i)).rgb * w; tw += w; } gl_FragColor = vec4(c / tw, 1.); }`, { t: { value: null }, stp: { value: new THREE.Vector2() } });
-const mFinal = mk(`
-  uniform sampler2D tS, tB, tR, tK; uniform vec2 light; uniform float uBloom, uRays, uStreak, uCA, uFade, uSeed, uShock, uShockA, uExp;
-  varying vec2 vUv;
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-  vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0., 1.); }
-  void main() {
-    vec2 uv = vUv, asp = vec2(1.7777778, 1.);
-    vec2 q = (uv - light) * asp; float r = length(q); vec2 dir = q / max(r, 1e-4);
-    float ring = exp(-pow((r - uShock) / 0.07, 2.)) * uShockA;
-    uv -= dir / asp * ring * 0.035;
-    vec2 c = uv - 0.5; float ca = uCA * (0.4 + dot(c, c) * 3.);
-    vec3 col = vec3(texture2D(tS, uv + c * ca).r, texture2D(tS, uv).g, texture2D(tS, uv - c * ca).b);
-    vec3 bloom = vec3(texture2D(tB, uv + c * ca * 1.5).r, texture2D(tB, uv).g, texture2D(tB, uv - c * ca * 1.5).b);
-    col += bloom * uBloom;
-    col += texture2D(tR, uv).rgb * uRays;
-    col += texture2D(tK, uv).rgb * vec3(0.75, 1., 0.8) * uStreak;
-    col += vec3(0.5, 1., 0.3) * ring * 0.35;
-    col *= uExp;
-    float vig = smoothstep(1.25, 0.25, length(c * vec2(1.25, 1.)) * 1.35);
-    col *= mix(0.55, 1., vig);
-    col = aces(col);
-    col = pow(col, vec3(1. / 2.2));
-    col += (hash(gl_FragCoord.xy + uSeed) - 0.5) * 0.018;
-    gl_FragColor = vec4(col * uFade, 1.);
-  }`, { tS: { value: null }, tB: { value: null }, tR: { value: null }, tK: { value: null }, light: { value: new THREE.Vector2(.5, .5) }, uBloom: { value: 1 }, uRays: { value: 1 }, uStreak: { value: .3 }, uCA: { value: 0 }, uFade: { value: 1 }, uSeed: { value: 0 }, uShock: { value: 0 }, uShockA: { value: 0 }, uExp: { value: 1 } });
+// upper hub: a crown with seven pods looking down at the orb
+const UP = 3.4, LO = -3.2;
+const crown = new THREE.Group(); crown.position.y = UP; machine.add(crown);
+crown.add(at(new THREE.Mesh(new THREE.CylinderGeometry(2.0, 1.4, 1.2, 48), steel), V(0, 0.6, 0)));
+for (const [y, r, t] of [[0, 1.55, 0.22], [0.35, 1.85, 0.16], [0.75, 2.05, 0.2]]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r, t, 16, 72), dark); ring.rotation.x = Math.PI / 2; ring.position.y = y; crown.add(ring); }
+crown.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 3.5, 24), steel), V(0, 2.6, 0)));
+const pods = [];
+for (let i = 0; i < 7; i++) { const a = i / 6 * Math.PI * 2, r = i === 6 ? 0 : 0.78;
+  const pod = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), podMat.clone()); pod.rotation.x = Math.PI;
+  pod.position.set(Math.cos(a) * r, -0.02, Math.sin(a) * r); crown.add(pod); pods.push(pod);
+  const cup = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.06, 8, 24), steel); cup.rotation.x = Math.PI / 2; cup.position.copy(pod.position); crown.add(cup); }
+// clamp arms around the crown rim
+for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.2; const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.7, 0.3), dark);
+  arm.position.set(Math.cos(a) * 1.75, -0.2, Math.sin(a) * 1.75); arm.rotation.y = -a; arm.rotation.z = 0.35; crown.add(arm);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), pilotMat); tip.position.set(Math.cos(a) * 1.62, -0.58, Math.sin(a) * 1.62); crown.add(tip); }
 
-// ---------------------------------------------------------------- the timeline
-const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const dec = (t, t0, k) => t < t0 ? 0 : Math.exp(-k * (t - t0));
-const beat = (t, t0) => Math.exp(-Math.pow((t - t0 - 0.07) / 0.075, 2)) + 0.8 * Math.exp(-Math.pow((t - t0 - 0.30) / 0.10, 2));
-function shake(t) {
-  const A = 0.014 * dec(t, T.i1, 9) + 0.024 * dec(t, T.i2, 8) + 0.04 * dec(t, T.i3, 7) + 0.10 * dec(t, T.burst, 4.2) + 0.006 * sm(T.i3 + 0.2, T.burst, t) * (t < T.burst ? 1 : 0);
-  return [A * (Math.sin(t * 83.1 + 1.3) + Math.sin(t * 127.7 + 0.4)) * 0.5, A * (Math.sin(t * 91.7 + 2.1) + Math.sin(t * 143.3 + 4.0)) * 0.5, A * 0.25 * Math.sin(t * 71.3)];
+// lower hub: a receiver bowl with three clamps
+const base = new THREE.Group(); base.position.y = LO; machine.add(base);
+base.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.9, 1.0, 48), steel), V(0, -0.5, 0)));
+for (const [y, r] of [[0, 1.15], [-0.35, 1.6], [-0.9, 2.1]]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.13, 14, 64), dark); ring.rotation.x = Math.PI / 2; ring.position.y = y; base.add(ring); }
+const pool = new THREE.Mesh(new THREE.CircleGeometry(1.1, 48), new THREE.MeshBasicMaterial({ color: 0x1d6a10 })); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.01; base.add(pool);
+for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + 0.5; const g = new THREE.Group(); g.position.set(Math.cos(a) * 1.25, 0, Math.sin(a) * 1.25); g.rotation.y = -a;
+  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.7, 12), steel), V(0, 0.35, 0)));
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.22), dark); head.position.set(-0.1, 0.72, 0); head.rotation.z = -0.5; g.add(head);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), pilotMat); led.position.set(-0.24, 0.8, 0); g.add(led); base.add(g); }
+base.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 4, 24), steel), V(0, -3, 0)));
+
+// radiating pipes from each hub, with elbow joints and posts
+const spokes = [];
+for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.3; spokes.push({ a, y: UP + 0.5, r: 0.22 + R() * 0.12 }); }
+for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.8; spokes.push({ a, y: LO - 0.4, r: 0.22 + R() * 0.12 }); }
+for (const s of spokes) {
+  const dir = V(Math.cos(s.a), (R() - 0.5) * 0.25, Math.sin(s.a)).normalize();
+  const a = V(Math.cos(s.a) * 1.9, s.y, Math.sin(s.a) * 1.9), j = a.clone().add(dir.clone().multiplyScalar(3.5 + R() * 1.5)), e = j.clone().add(dir.clone().multiplyScalar(9));
+  pipe(a, j, s.r); joint(j, s.r * 1.9); pipe(j, e, s.r);
+  const up = j.clone().add(V(0, (s.y > 0 ? 1 : -1) * (5 + R() * 3), 0)); pipe(j, up, s.r * 0.7);
+  if (R() < 0.6) { const down = j.clone().add(V(0, (s.y > 0 ? -1 : 1) * (2.5 + R() * 1.5), 0)); pipe(j, down, s.r * 0.6); joint(down, s.r * 1.2); }
 }
-function apply(t) {
-  const tb = t - T.burst, post = tb > 0;
-  U.uT.value = t;
-  U.uStrain.value = Math.pow(sm(T.i3 + 0.12, T.burst, t), 1.6);
-  const strain = U.uStrain.value;
-  U.uTransmit.value = sm(0.25, 1.6, t) * 0.010 + 0.11 * beat(t, T.hb1) + 0.2 * beat(t, T.hb2) + (t > T.i1 ? 0.05 : 0) + 0.14 * dec(t, T.i1, 5) + (t > T.i2 ? 0.035 : 0) + 0.16 * dec(t, T.i2, 5) + (t > T.i3 ? 0.045 : 0) + 0.2 * dec(t, T.i3, 4) + strain * 0.16;
-  const flick = 1 + 0.10 * Math.sin(t * 23.0) * Math.sin(t * 7.3 + 1.0) + 0.06 * Math.sin(t * 61.0);
-  const backPre = ((t > T.i1 ? 1.5 : 0) + 1.8 * dec(t, T.i1, 6) + (t > T.i2 ? 0.5 : 0) + 2.2 * dec(t, T.i2, 5) + (t > T.i3 ? 0.6 : 0) + 3.0 * dec(t, T.i3, 4.5) + strain * 3.2) * flick;
-  const pulse = 1 + 0.06 * Math.sin((t - T.burst) * 2.1);
-  U.uBackI.value = post ? 4.5 * Math.exp(-8 * tb) + 0.05 * pulse : backPre;
-  U.uBack.value = post ? 2.4 * Math.exp(-2.4 * tb) + 0.6 : backPre * 0.3;
-  U.uKey.value = post ? 1.15 : (t > T.i1 ? 0.55 + 0.45 * sm(T.i1, T.burst, t) : 0);
-  U.uRayI.value = post ? 0.13 + 1.3 * Math.exp(-4 * tb) : 0.12 * backPre;
-  const logoI = post ? 1.1 * pulse + 3.2 * Math.exp(-6 * tb) : 0.75 + 0.25 * backPre;
-  const rev = sm(T.text, T.text + 0.55, t);
-  const gl = -0.2 + 1.9 * sm(T.text + 0.95, T.text + 1.75, t);
-  for (const m of logoMats) { m.uniforms.uI.value = logoI; m.uniforms.uReveal.value = rev; m.uniforms.uX.value = t > T.i1 - 0.01 ? 1 : 0; m.uniforms.uGl.value = gl; }
-  const sc = post ? 1 + 0.10 * Math.exp(-5 * tb) * Math.cos(11 * tb) : 0.93 + 0.02 * strain;
-  logoGroup.scale.set(sc, sc, 1);
-  emberMat.uniforms.uFade.value = 1;
-  // camera
-  const [sx, sy, sr] = shake(t);
-  let z = CAMZ - 0.42 * sm(0.2, T.burst, t);
-  if (post) z = CAMZ - 0.42 + 0.42 * (1 - Math.exp(-5.5 * tb) * Math.cos(7.5 * tb)) - 0.14 * sm(0.8, T.end - T.burst, tb);
-  const drift = post ? 0.16 * Math.sin(0.55 * tb) * sm(0.2, 1.5, tb) : 0;
-  camera.position.set(sx + drift, sy + (post ? 0.05 * Math.sin(0.4 * tb) : 0), z);
-  camera.up.set(Math.sin(sr), Math.cos(sr), 0);
-  camera.lookAt(0, 0, LOGO_Z);
-}
-const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
-const lightNDC = new THREE.Vector3();
-window.renderFrame = function (t, fps, S) {
-  const tb = t - T.burst;
-  S = S || ((tb > -0.05 && tb < 1.9) ? 10 : (Math.abs(t - T.i1) < 0.3 || Math.abs(t - T.i2) < 0.3 || (t > T.i3 - 0.05)) && tb < 0 ? 6 : 4);
-  renderer.setRenderTarget(rtAccum); renderer.setClearColor(0x000000, 1); renderer.clear();
-  for (let s = 0; s < S; s++) {
-    const ts = t + ((s + 0.5) / S - 0.5) * 0.55 / fps;
-    apply(ts);
-    camera.setViewOffset(W, H, halton(s + 1, 2) - 0.5, halton(s + 1, 3) - 0.5, W, H);
-    camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-    renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(scene, camera);
-    mAcc.uniforms.t.value = rtScene.texture; mAcc.uniforms.w.value = 1 / S; pass(mAcc, rtAccum, false);
-  }
-  apply(t); camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-  lightNDC.copy(XC).project(camera);
-  const lx = lightNDC.x * 0.5 + 0.5, ly = lightNDC.y * 0.5 + 0.5;
-  // bloom
-  let src = rtAccum;
-  for (let i = 0; i < NM; i++) { mDown.uniforms.t.value = src.texture; mDown.uniforms.px.value.set(1 / src.width, 1 / src.height); mDown.uniforms.thr.value = i === 0 ? 0.85 : 0; pass(mDown, down[i], true); src = down[i]; }
-  let prev = down[NM - 1];
-  for (let i = NM - 2; i >= 0; i--) { mUp.uniforms.t.value = prev.texture; mUp.uniforms.b.value = down[i].texture; mUp.uniforms.px.value.set(1 / prev.width, 1 / prev.height); pass(mUp, up[i], true); prev = up[i]; }
-  mRays.uniforms.t.value = down[0].texture; mRays.uniforms.light.value.set(lx, ly); pass(mRays, rtRays, true);
-  mStreak.uniforms.t.value = down[1].texture; mStreak.uniforms.stp.value.set(2.2 / rtStreakA.width, 0); pass(mStreak, rtStreakA, true);
-  mStreak.uniforms.t.value = rtStreakA.texture; mStreak.uniforms.stp.value.set(7 / rtStreakA.width, 0); pass(mStreak, rtStreakB, true);
-  const post = tb > 0, f = mFinal.uniforms;
-  f.tS.value = rtAccum.texture; f.tB.value = up[0].texture; f.tR.value = rtRays.texture; f.tK.value = rtStreakB.texture;
-  f.light.value.set(lx, ly);
-  f.uBloom.value = (post ? 0.10 + 0.08 * Math.exp(-3 * tb) : 0.13);
-  f.uRays.value = post ? 0.05 + 0.3 * Math.exp(-3 * tb) : 0.15;
-  f.uStreak.value = post ? 0.07 + 0.3 * Math.exp(-3 * tb) : 0.12;
-  f.uCA.value = 0.0012 + 0.006 * dec(t, T.i1, 9) + 0.008 * dec(t, T.i2, 8) + 0.012 * dec(t, T.i3, 7) + 0.012 * dec(t, T.burst, 5);
-  f.uShock.value = post ? 2.6 * Math.pow(tb, 0.62) : 0; f.uShockA.value = post ? Math.max(0, 1 - tb / 0.75) : 0;
-  f.uExp.value = 1;
-  f.uFade.value = sm(0, 0.15, t) * (1 - sm(T.fade, T.end - 0.05, t));
-  f.uSeed.value = (t * 977.13) % 100;
-  pass(mFinal, null, true);
+// coiled conduit near the base, the foreground silhouettes
+for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.1; const t = new THREE.Mesh(new THREE.TorusGeometry(1.0 + R() * 0.4, 0.28, 16, 48, Math.PI * (1.1 + R() * 0.5)), dark);
+  t.position.set(Math.cos(a) * 3.4, LO - 0.6 + R() * 0.4, Math.sin(a) * 3.4); t.rotation.set(R() * 0.6, -a + Math.PI / 2, R() * 0.6); machine.add(t); }
+
+// ---------------------------------------------------------------- the orb: green liquid with bulges, a white-hot core at the flare
+const orbU = { t: { value: 0 }, grow: { value: 0 }, heat: { value: 0 } };
+const orbMat = new THREE.ShaderMaterial({
+  uniforms: orbU, fog: false,
+  vertexShader: `
+    uniform float t, grow; varying vec3 vN, vV; varying float vB;
+    float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
+    float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+                 mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
+    float bump(vec3 p){ return n3(p*1.7 + vec3(0., t*.9, t*.5))*.75 + n3(p*3.9 - t*1.2)*.25; }
+    void main(){
+      vec3 p = normalize(position);
+      float b = bump(p); vB = b;
+      vec3 q = p * grow * (1. + (b-.45)*.65);
+      // a cheap normal from the bumped neighbours
+      vec3 tA = normalize(cross(p, vec3(0.,1.,.1))), tB = cross(p, tA);
+      vec3 pa = normalize(p + tA*.02), pb = normalize(p + tB*.02);
+      vec3 qa = pa * grow * (1. + (bump(pa)-.45)*.65), qb = pb * grow * (1. + (bump(pb)-.45)*.65);
+      vec3 n = normalize(cross(qa - q, qb - q)); if (dot(n, p) < 0.) n = -n;
+      vec4 mv = modelViewMatrix * vec4(q,1.);
+      vN = normalize(normalMatrix * n); vV = normalize(-mv.xyz);
+      gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `
+    uniform float heat; varying vec3 vN, vV; varying float vB;
+    void main(){
+      float ndv = max(dot(vN, vV), 0.);
+      vec3 base = vec3(.10, .80, .02);
+      vec3 c = base * (.26 + .34*ndv) + vec3(.3,1.,.12) * pow(1.-ndv, 3.) * .3;
+      c += vec3(.9,1.,.7) * pow(ndv, 5.) * heat * 1.1;
+      c += vec3(.6,1.,.4) * pow(max(dot(reflect(-vV, vN), normalize(vec3(.3,1.,.4))),0.), 24.) * .8;
+      gl_FragColor = vec4(c, 1.); }`,
+});
+const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 40), orbMat); orb.scale.setScalar(0.55); scene.add(orb);
+const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const r = g.createRadialGradient(128, 128, 0, 128, 128, 128); r.addColorStop(0, 'rgba(190,255,140,1)'); r.addColorStop(.2, 'rgba(80,220,30,.5)'); r.addColorStop(.55, 'rgba(30,120,10,.12)'); r.addColorStop(1, 'rgba(0,40,0,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(c); })();
+const sprite = (o = 1) => new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: o, fog: false }));
+const halo = sprite(); scene.add(halo);
+const haze = sprite(0); scene.add(haze); haze.material.depthTest = false; haze.renderOrder = -1;
+const light = new THREE.PointLight(0x6dff2a, 0, 40, 1.4); scene.add(light);
+const crownLight = new THREE.SpotLight(0x7dff40, 0, 14, 0.6, 0.7, 1.2); crownLight.position.set(0, UP - 0.1, 0); crownLight.target.position.set(0, 0, 0); scene.add(crownLight, crownLight.target);
+scene.add(new THREE.HemisphereLight(0x1a3a14, 0x000000, 0.6)); scene.add(camLight);
+// a shaft of light from the crown down to the orb, and one from the orb to the bowl
+function shaft(y0, y1, r0, r1) { const g = new THREE.CylinderGeometry(r1, r0, Math.abs(y1 - y0), 32, 1, true);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: 0 } },
+    vertexShader: 'varying vec3 vN, vV; varying float vY; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); vY = uv.y; gl_Position = projectionMatrix*mv; }',
+    fragmentShader: 'uniform float k; varying vec3 vN, vV; varying float vY; void main(){ float e = pow(abs(dot(vN, vV)), 1.5); gl_FragColor = vec4(vec3(.25,.9,.12)*e*k*(.35+.65*vY), 1.); }' }));
+  m.position.y = (y0 + y1) / 2; scene.add(m); return m; }
+const shaftTop = shaft(0.3, UP - 0.1, 0.35, 1.0);
+// drifting motes in the fog
+const motes = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: 900 }, () => (R() - 0.5) * 16), 3)),
+  new THREE.PointsMaterial({ color: 0x7dff40, size: 0.035, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+scene.add(motes);
+// drops falling in as the orb gathers
+const drops = [];
+for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.06 + R() * 0.07, 16, 12), new THREE.MeshBasicMaterial({ color: 0x55e81c, fog: false }));
+  const d = V(R() * 2 - 1, R() * 1.6 - 0.3, R() * 2 - 1).normalize(); m.scale.setScalar(0.7); drops.push({ m, d, r0: 1.6 + R() * 2.2, t0: 0.4 + R() * 1.5, dur: 0.5 + R() * 0.6 }); scene.add(m); }
+
+// ---------------------------------------------------------------- the logo (Press5elect's artwork, as-is; additive drops its black)
+const logoTex = new THREE.TextureLoader().load('./logo.png', () => { window.ready = true; }); logoTex.colorSpace = THREE.SRGBColorSpace;
+const logoMat = new THREE.MeshBasicMaterial({ map: logoTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, fog: false });
+const logo = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 3.0), logoMat); scene.add(logo);
+const flash = sprite(0); scene.add(flash);
+
+// ---------------------------------------------------------------- four camera paths; each ends pulled back, front-on to the logo
+const END = { p: V(0, 0.05, 6.6), l: V(0, 0.05, 0) };
+const PATHS = {
+  a: { name: 'Ascent', at: u => { const a = lerp(0.9, 0.15, u); const r = lerp(2.4, 4.6, u); return { p: V(Math.sin(a) * r, lerp(LO + 0.9, 0.1, u), Math.cos(a) * r), l: V(0, lerp(1.4, 0, u), 0) }; } },
+  b: { name: 'Crown', at: u => { const a = lerp(-2.4, -0.3, u); const r = lerp(1.6, 4.4, u); return { p: V(Math.sin(a) * r, lerp(UP - 0.7, 0.6, u), Math.cos(a) * r), l: V(0, lerp(-1.6, 0, u), 0) }; } },
+  c: { name: 'Sweep', at: u => { const a = lerp(2.6, -0.25, u); const r = lerp(6.2, 4.8, u); return { p: V(Math.sin(a) * r, lerp(1.2, 0.3, u) + Math.sin(u * 3.1) * 0.6, Math.cos(a) * r), l: V(0, 0, 0) }; } },
+  d: { name: 'Approach', at: u => { const z = lerp(9.5, 2.0, sm(0, 0.8, u)) + sm(0.8, 1, u) * 2.2; return { p: V(lerp(-1.6, 0.4, u), lerp(-1.6, 0.2, u), z), l: V(0, lerp(0.3, 0, u), 0) }; } },
 };
-window.grab = () => canvas.toDataURL('image/png');
-window.ready = true;
+function camAt(path, t) {
+  const u = Math.min(1, t / (T.flare + 0.3));
+  const a = PATHS[path].at(sm(0, 1, u) * 0.7 + u * 0.3);
+  const k = sm(T.flare - 0.3, T.logo + 0.7, t);
+  cam.position.copy(a.p.lerp(END.p, k)); cam.lookAt(a.l.lerp(END.l, k));
+}
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, cam));
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.5, 0.5, 0.55); composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+window.renderFrame = (path, t) => {
+  orbU.t.value = t;
+  const grow = sm(T.orb, T.wake + 0.6, t) * (1 - sm(T.logo - 0.15, T.logo + 0.35, t));
+  const flare = sm(T.flare, T.logo, t) * (1 - sm(T.logo + 0.05, T.logo + 0.8, t));
+  const wake = sm(T.wake, T.wake + 1.2, t);
+  const scene1 = 1 - sm(T.logo - 0.1, T.logo + 0.6, t);        // the machine dissolves into the flare
+  orbU.grow.value = grow * (1 + 0.04 * Math.sin(t * 6.3)) * (1 + flare * 1.2);
+  orbU.heat.value = 0.02 + flare * 1.4 + 0.1 * wake * (0.5 + 0.5 * Math.sin(t * 4.0));
+  orb.visible = grow > 0.002;
+  orb.scale.setScalar(0.55);
+  halo.scale.setScalar(0.6 + grow * 2.4 + flare * 6); halo.material.opacity = Math.min(1, 0.1 + grow * 0.35 + flare);
+  light.intensity = (grow * 22 + flare * 40) * scene1;
+  camLight.intensity = 5 * wake * scene1;
+  crownLight.intensity = wake * 30 * scene1;
+  for (const p of pods) p.material.emissiveIntensity = wake * (0.45 + 0.2 * Math.sin(t * 9 + p.position.x * 4)) * scene1 + flare * 2;
+  shaftTop.material.uniforms.k.value = wake * 0.12 * scene1;
+  machine.visible = scene1 > 0.01;
+  scene.fog.density = lerp(0.06, 0.16, sm(T.flare, T.logo + 0.4, t));
+  scene.fog.color.copy(FOG).multiplyScalar(1 + flare * 3);
+  motes.rotation.y = t * 0.05; motes.position.y = t * 0.08; motes.material.opacity = 0.6 * scene1;
+  for (const d of drops) { const u = sm(d.t0, d.t0 + d.dur, t); d.m.position.copy(d.d).multiplyScalar(lerp(d.r0, 0.4, u)); d.m.visible = t > d.t0 - 0.3 && u < 0.97; }
+  haze.scale.setScalar(16); haze.material.opacity = 0.13 * wake * scene1 + 0.18 * sm(T.logo, T.logo + 1, t) * (1 - sm(T.fade, T.end, t));
+  flash.scale.setScalar(1 + flare * 24); flash.material.opacity = flare * 0.85;
+  const lk = sm(T.logo - 0.05, T.logo + 0.9, t);
+  logoMat.opacity = 0.9 * lk * (1 - sm(T.fade, T.end, t));
+  logo.position.set(0, 0.05, lerp(-1.5, 0, sm(T.logo - 0.1, T.logo + 1.2, t)));
+  logo.lookAt(cam.position);
+  bloom.strength = 0.5 + flare * 0.9;
+  camAt(path, t);
+  camLight.position.copy(cam.position);
+  logo.lookAt(cam.position);
+  composer.render();
+};
+window.grab = () => renderer.domElement.toDataURL('image/png');
+window.T = T;
+window.PATHS = Object.keys(PATHS);
