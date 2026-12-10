@@ -2056,10 +2056,19 @@ public:
 	 * keeps the lines that say how far the exit got. */
 	static void syncLog()
 	{
+		/* IC: timed: three of these on the way out of a game, and the log showed about 0.7 s unaccounted
+		 * for after each of the last two (applying a setting: 2.3 s from the state saved to the relaunch) */
+		const double t0 = now_seconds();
 		pshakux_diag_drain();   // 0.0.3: the lines the log's writer still holds
+		const double t1 = now_seconds();
 		const int fd = pshakux_log_fd();
 		if (fd >= 0) {
 			fsync(fd);
+		}
+		const double t2 = now_seconds();
+		if (t2 - t0 >= 0.02) {
+			pshakux_log("ogbox: the log synced: its writer drained in %.0f ms, fsync %.0f ms", (t1 - t0) * 1e3,
+				(t2 - t1) * 1e3);
 		}
 	}
 
@@ -2068,7 +2077,11 @@ public:
 	 * console most times (0.1.24, Burnout 3: the log stopped before the exit's own lines). */
 	void quiesceForExit()
 	{
+		const double t0 = now_seconds();
 		prefs.flush();   // 0.0.7: settings changed and not yet written
+		if (now_seconds() - t0 >= 0.02) {
+			pshakux_log("ogbox: the settings written in %.0f ms", (now_seconds() - t0) * 1e3);
+		}
 		syncLog();
 		pshx_core_quiesce();
 		syncLog();
