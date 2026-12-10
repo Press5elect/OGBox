@@ -33,8 +33,10 @@ echo "test-build: build exit $rc; $(grep -c ' error:' "$out/build-$tag.log" || t
 grep 'build identity' "$out/build-$tag.log" | tail -1 | cut -c1-150 || true
 [[ $rc == 0 ]] || exit "$rc"
 # every build carries the startup video
-[[ -s dist/PPSA99251/assets/intro.ivf && -s dist/PPSA99251/assets/intro.wav ]] ||
-    { echo "test-build: the startup video (assets/intro.ivf, intro.wav) is missing" >&2; exit 1; }
+for f in intro_a.ivf intro_b.ivf intro_c.ivf intro_d.ivf intro.wav; do
+    [[ -s dist/PPSA99251/assets/$f ]] ||
+        { echo "test-build: the startup video (assets/$f) is missing" >&2; exit 1; }
+done
 rm -f "$out/OGBox-test-$tag.zip"
 (cd dist && zip -qr "$out/OGBox-test-$tag.zip" PPSA99251)
 echo "test-build: $out/OGBox-test-$tag.zip ($(stat -c %s "$out/OGBox-test-$tag.zip") bytes)"

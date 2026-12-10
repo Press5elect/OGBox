@@ -114,17 +114,59 @@
       "licence_file": "licenses/GPL-3.0.txt"
     },
     {
-      "path": "intro.ivf",
+      "path": "intro_a.ivf",
       "from": "file",
-      "source": "ps5/art/intro/intro.ivf",
+      "source": "ps5/art/intro/intro_a.ivf",
       "used_by": [
         "*"
       ],
-      "title": "OGBox startup video",
+      "title": "OGBox startup video, camera path A (Ascent)",
       "author": "Press5elect",
       "licence": "GPL-3.0-or-later",
       "url": "https://github.com/Press5elect/OGBox",
-      "changes": "made from ps5/art/intro/src (README.md there); played at OGBox's start (OGBox 0.0.9)",
+      "changes": "made from ps5/art/intro/src (README.md there); one of the four is played at each start of OGBox (after OGBox 1.1.0)",
+      "licence_file": "licenses/GPL-3.0.txt"
+    },
+    {
+      "path": "intro_b.ivf",
+      "from": "file",
+      "source": "ps5/art/intro/intro_b.ivf",
+      "used_by": [
+        "*"
+      ],
+      "title": "OGBox startup video, camera path B (Crown)",
+      "author": "Press5elect",
+      "licence": "GPL-3.0-or-later",
+      "url": "https://github.com/Press5elect/OGBox",
+      "changes": "made from ps5/art/intro/src (README.md there); one of the four is played at each start of OGBox (after OGBox 1.1.0)",
+      "licence_file": "licenses/GPL-3.0.txt"
+    },
+    {
+      "path": "intro_c.ivf",
+      "from": "file",
+      "source": "ps5/art/intro/intro_c.ivf",
+      "used_by": [
+        "*"
+      ],
+      "title": "OGBox startup video, camera path C (Sweep)",
+      "author": "Press5elect",
+      "licence": "GPL-3.0-or-later",
+      "url": "https://github.com/Press5elect/OGBox",
+      "changes": "made from ps5/art/intro/src (README.md there); one of the four is played at each start of OGBox (after OGBox 1.1.0)",
+      "licence_file": "licenses/GPL-3.0.txt"
+    },
+    {
+      "path": "intro_d.ivf",
+      "from": "file",
+      "source": "ps5/art/intro/intro_d.ivf",
+      "used_by": [
+        "*"
+      ],
+      "title": "OGBox startup video, camera path D (Approach)",
+      "author": "Press5elect",
+      "licence": "GPL-3.0-or-later",
+      "url": "https://github.com/Press5elect/OGBox",
+      "changes": "made from ps5/art/intro/src (README.md there); one of the four is played at each start of OGBox (after OGBox 1.1.0)",
       "licence_file": "licenses/GPL-3.0.txt"
     },
     {
@@ -138,7 +180,7 @@
       "author": "Press5elect",
       "licence": "GPL-3.0-or-later",
       "url": "https://github.com/Press5elect/OGBox",
-      "changes": "made by ps5/art/intro/src/audio.py; played with the startup video (OGBox 0.0.9)",
+      "changes": "made by ps5/art/intro/src/audio.py; played with the startup video, the same for every camera path (after OGBox 1.1.0)",
       "licence_file": "licenses/GPL-3.0.txt"
     }
   ]
