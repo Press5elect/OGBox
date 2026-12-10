@@ -669,6 +669,7 @@ native core's work tree (oldest first; author: subject):
   5232672c9e Claude: pb: the draw log gives a small draw's vertices, the viewport and the filters
   aeaed4275c Claude: pb: the draw log's vertex lines read immediate and inline draws through their
              indices
+  6602595dc0 Claude: psh: a point-sampled lookup of a scaled surface takes the console's texel
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -10020,7 +10021,7 @@ index 81628b8749c933646684aad2d5be58e5239917a3..adb40190f6cf406965918fc0f64ee3a4
  {
      hle_prop_get(name, v);
 diff --git a/hw/xbox/hle/shader/ff.h b/hw/xbox/hle/shader/ff.h
-index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..00f7194b8d32498ad74d81404b569eda8ad6a84b 100644
+index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..d62fc45f732b6176bf7b0036606f48bb3d1a11a3 100644
 --- a/hw/xbox/hle/shader/ff.h
 +++ b/hw/xbox/hle/shader/ff.h
 @@ -120,8 +120,11 @@ typedef struct HleFfStage {
@@ -10351,7 +10352,7 @@ index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..00f7194b8d32498ad74d81404b569eda
  #define HLE_SUBPIXEL_GLSL(v) \
      "  " v " = (pc.flags & 8192u) != 0u ? trunc(" v " * 16.0) / 16.0 : " v " - 0.03125;\n"
  
-@@ -348,12 +538,43 @@ static inline const char *hle_push_glsl(void)
+@@ -348,12 +538,72 @@ static inline const char *hle_push_glsl(void)
   * row as an earlier pass left them, and Splinter Cell Chaos Theory's bloom
   * blurred the blue its EMF vision had left there into a band along the
   * frame's left and top. Positions on a texel's centre move to its first
@@ -10394,6 +10395,35 @@ index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..00f7194b8d32498ad74d81404b569eda
 +#define HLE_TEX_NEAREST 0x8000u
 +#define HLE_NEAREST_GLSL(uv, s, sz) \
 +    "  if ((pc.tex[" s "] & 0x8000u) != 0u) " uv " += (1.0 / 256.0) / " sz ";\n"
++
++/* OGBox: a point-sampled lookup of a scaled surface (HLE_TEX_NEAREST, stage s's
++ * scale flag) takes the texel the console's pixel takes, then the pixel of its
++ * block that lies where this one lies in its own. The guest pixel's coordinates
++ * are this pixel's moved back to its block's guest sample (the first pixel with
++ * HLE_TEXEL_EDGE_GLSL's shift, the block's centre without), by the screen
++ * derivatives; their texel is the console's (a 256th on, HLE_NEAREST_GLSL).
++ * HLE_SCALED_SAMPLE_GLSL's move is right for a coordinate on a texel's centre
++ * and wrong near its edge: 4B4E0004's pause screen copies the last frame onto
++ * the next with a 640-pixel quad whose coordinates run 0 to 641, a pixel's
++ * centre a 32nd of a pixel from a texel's edge (its viewport's 0.53125); the
++ * move put the sample 1.6 image pixels back at 4x, and frame by frame the
++ * picture crept up and left and smeared out at the right and bottom, where the
++ * copy at 1x holds. The copy's 17 left columns repeat a column at 1x, and now
++ * do at any scale as they do there. */
++#define HLE_SCALED_POINT_GLSL(uv, s, sz) \
++    "  if ((pc.flags & (256u << " s ")) != 0u && (pc.tex[" s "] & 0x8000u) != 0u) {\n" \
++    "    uint rsc = (pc.flags >> 16) & 255u;\n" \
++    "    float rs = float(max(rsc, 1u)), sc = float(pc.flags >> 24);\n" \
++    "    float c = rsc > 1u && (pc.flags & 4096u) == 0u ? 0.5 : 0.5 * rs;\n" \
++    "    vec2 d = gl_FragCoord.xy - (rs * floor(gl_FragCoord.xy / rs) + c);\n" \
++    "    vec2 uc = " uv " - dFdx(" uv ") * d.x - dFdy(" uv ") * d.y;\n" \
++    "    vec2 t = floor(uc * " sz " / sc + 1.0 / 256.0);\n" \
++    "    vec2 k = clamp(floor((" uv " - uc) * " sz " + c), vec2(0.0), vec2(sc - 1.0));\n" \
++    "    " uv " = (sc * t + k + 0.5) / " sz ";\n" \
++    "  } else {\n" \
++    "  " HLE_SCALED_SAMPLE_GLSL(uv, s, sz) \
++    "  " HLE_NEAREST_GLSL(uv, s, sz) \
++    "  }\n"
  
  /* GLSL source into buf (NUL-terminated); returns its length, or 0 if it did
   * not fit. */
@@ -11239,7 +11269,7 @@ index 3cc32f0ef4a5a4c2a5c765c9ef8e42a9d2a14bfe..4bba4791471831eb67d3b278c31d5a91
 +
  #endif
 diff --git a/hw/xbox/hle/shader/psh.c b/hw/xbox/hle/shader/psh.c
-index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..6ad833cab113150169b28107b973e313efacc4fe 100644
+index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..91eaf2033980bdb52f5969ac4a81371082272cc1 100644
 --- a/hw/xbox/hle/shader/psh.c
 +++ b/hw/xbox/hle/shader/psh.c
 @@ -7,12 +7,15 @@
@@ -11998,10 +12028,10 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..6ad833cab113150169b28107b973e313
              "    uv /= vec2(textureSize(sampler2D(uTex2D[nonuniformEXT(ti)], uSmp[0]), 0)) /\n"
              "          ((pc.flags & (256u << s)) != 0u ? float(pc.flags >> 24) : 1.0);\n"
 -            "  return texture(sampler2D(uTex2D[nonuniformEXT(ti)], uSmp[nonuniformEXT(si)]), uv);\n"
-+            /* a scaled surface: its texel's sample in its block's first pixel (ff.h HLE_TEXEL_EDGE_GLSL) */
-+            HLE_SCALED_SAMPLE_GLSL("uv", "s", "vec2(textureSize(sampler2D(uTex2D[nonuniformEXT(ti)], uSmp[0]), 0))")
-+            /* a point-sampled stage a 256th of a texel on (ff.h HLE_TEX_NEAREST) */
-+            HLE_NEAREST_GLSL("uv", "s", "vec2(textureSize(sampler2D(uTex2D[nonuniformEXT(ti)], uSmp[0]), 0))")
++            /* a scaled surface: its texel's sample in its block's first pixel (ff.h HLE_TEXEL_EDGE_GLSL),
++             * a point-sampled stage's the console's texel's (HLE_SCALED_POINT_GLSL); a
++             * point-sampled stage a 256th of a texel on (ff.h HLE_TEX_NEAREST) */
++            HLE_SCALED_POINT_GLSL("uv", "s", "vec2(textureSize(sampler2D(uTex2D[nonuniformEXT(ti)], uSmp[0]), 0))")
 +            "%s%s;\n"
 +            "%s"
              "}\n"
