@@ -4,6 +4,26 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.1
+
+Added
+- A new startup video: the reactor, along one of four camera paths.
+- Mods: 60 fps for `4541005E` version 2, `5553005E` version 2 and `54540079` version 5.
+
+Changed
+- MSAA resolves each image once, when it is next used, instead of at the end of every pass:
+  `4D530035` at MSAA 4x and 4x internal resolution uses 9-21% of the GPU's time instead of 76-95%.
+- Fixes from other hakuX forks: the bump-env matrix in the NV2A's order, the sound chip's empty
+  FIFO and looping DMA chain no longer stop the console, the front speaker pair no longer plays
+  louder, the game's own sound mix waits for the sound processor, separate disc and hard disk
+  readers, patch lines up to 512 bytes.
+- Console timing at the drives' full time for eleven titles that stop at a load with fast reads.
+
+Fixed
+- A bright line at the right and bottom edges at 2x-4x internal resolution (issue #48).
+- `4D530051` version 2's 120 fps mod crashed (a divide by zero).
+- `5343000E` version 1's cache writes; a sound-chip page past the game's table read stray memory.
+
 ## 1.1.0
 
 Added

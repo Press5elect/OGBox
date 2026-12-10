@@ -671,6 +671,43 @@
    }
   },
   {
+   "id": "hakux-forks-111",
+   "name": "Fixes from hakuX forks taken into hakuX-native in 1.1.1: sharkusk/hakuX (the bump-env matrix's order, the DSP FIFO and DMA-chain guards, the front pair's speaker bins, the game's own mix waiting for the GP, the PTIMER alarm after a reset, patch lines up to 512 bytes, NC_MM_WATCH, the separate disc and hard disk readers) and the 60 fps mods it carries (4541005E.2 and 5553005E.2 by icup321 by way of xbased, 54540079.5 by KvFxKaido); JDewitz/HakuX-Advanced (5343000E's pending cache writes); jreinach-alt/hakuX (an SSL entry of length 0)",
+   "licence": "GPL-3.0-or-later",
+   "copyright": "sharkusk, JDewitz, jreinach-alt and the contributors of their forks; icup321; KvFxKaido; crazyriddler and the xbased contributors; rfandango and the hakuX contributors",
+   "modifications": "adapted to hakuX-native one commit each by Press5elect, 2026, each naming the commit it follows; the mods' files kept with their author lines",
+   "texts": {
+    "hakuX-COPYING.txt": "build/hakux-src/COPYING"
+   },
+   "artifacts": [
+    "eboot.bin",
+    "mods/4541005E.2/60fps/mod.txt",
+    "mods/5553005E.2/60fps/mod.txt",
+    "mods/54540079.5/60fps/mod.txt"
+   ],
+   "source": {
+    "url": "https://github.com/sharkusk/hakuX, https://github.com/JDewitz/HakuX-Advanced, https://github.com/jreinach-alt/hakuX",
+    "revision": "sharkusk/hakuX 27aca81f76, 345adc6cf8, 2b75400366, 848f87803f, bc429829e0, a9a95df886, 319f31dcd9, cbd8330257, f59e451390, 2f0c2dea0f; HakuX-Advanced 620cafd66a, bc01305cfa, 4b4d90c465; jreinach-alt/hakuX 81b542ca3e"
+   }
+  },
+  {
+   "id": "xemu-modern-gui-sg",
+   "name": "Prodigy488/xemu-modern-gui's GP/EP scatter-gather page guard (hakuX-native's native/dev/apu/dsp/gp_ep.c)",
+   "licence": "GPL-2.0-or-later",
+   "copyright": "Prodigy488 and the xemu contributors",
+   "modifications": "rewritten for hakuX-native's APU_CHECK by Press5elect, 2026",
+   "texts": {
+    "GPL-2.0.txt": "ps5/licenses/GPL-2.0.txt"
+   },
+   "artifacts": [
+    "eboot.bin"
+   ],
+   "source": {
+    "url": "https://github.com/Prodigy488/xemu-modern-gui",
+    "revision": "2937155871"
+   }
+  },
+  {
    "id": "curl",
    "name": "curl (the updater's HTTPS requests)",
    "copyright": "Daniel Stenberg and contributors",
