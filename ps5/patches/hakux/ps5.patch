@@ -672,6 +672,7 @@ native core's work tree (oldest first; author: subject):
   6602595dc0 Claude: psh: a point-sampled lookup of a scaled surface takes the console's texel
   5e03d983ec Claude: io: a savestate waits while a save is being written, not while its file is open
   593ae61846 Claude: core: a run from a savestate switches XBEs in process too
+  38d3638cc0 Claude: state: a cache file whose times moved is hashed before it is compressed
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -65288,7 +65289,7 @@ index 643c69d6e8caba379d6ace793aeb9ae431cebc1f..b495397b465ba0e36f71f84c8779770d
 +- after the root ports, each player's Communicator's rate (u32, 0: none; native/dev/xblc.c), which the title set with SET_FEATURE; v1 states: 16 kHz, the device's own
 +- upgraded: v1..v1 states load
 diff --git a/native/state/cache.c b/native/state/cache.c
-index 3d5fdff1cbd0adb9154d14ba1e33b359ec165e1a..b50d1327a3b42d259e4c24c47dc25fb5699655bb 100644
+index 3d5fdff1cbd0adb9154d14ba1e33b359ec165e1a..798c24d2a0bbd84bd6f6df1f016a7e6bd0fc4b38 100644
 --- a/native/state/cache.c
 +++ b/native/state/cache.c
 @@ -25,6 +25,7 @@
@@ -65308,7 +65309,101 @@ index 3d5fdff1cbd0adb9154d14ba1e33b359ec165e1a..b50d1327a3b42d259e4c24c47dc25fb5
  #define RAW_MAX 0x80000u    /* io.c RAW_KEEP: the partition head a raw file holds */
  
  static uint64_t mono_ns(void)
-@@ -635,6 +638,43 @@ static const NcCacheFile *in_files(const NcCacheFile *files, unsigned n, const c
+@@ -361,10 +364,60 @@ static bool pz_file(int in, uint64_t size, int out, XXH3_state_t *st)
+     return ok;
+ }
+ 
++/* OGBox: src's content hash (XXH3-128, as pz_file makes it) and size, read
++ * only: a file whose times moved with its bytes the same (55530041 rewrites
++ * its cache drive's files as they were: 34 files, 361 MiB looked changed and
++ * were all gzipped again for 2.4 MiB new, 6.9 s of an 8 s state) is found in
++ * the store without being compressed. */
++static bool hash_file(const char *src, uint8_t hash[16], uint64_t *size)
++{
++    const int in = open(src, O_RDONLY | O_CLOEXEC);
++    XXH3_state_t *st = in >= 0 ? XXH3_createState() : NULL;
++    uint8_t *buf = st ? malloc(CHUNK * 4) : NULL;
++    bool ok = buf && XXH3_128bits_reset(st) == XXH_OK;
++    uint64_t n = 0;
++    while (ok) {
++        const ssize_t r = read(in, buf, CHUNK * 4);
++        if (r < 0 && errno == EINTR) {
++            continue;
++        }
++        if (r <= 0) {
++            ok = r == 0;
++            break;
++        }
++        XXH3_128bits_update(st, buf, (size_t)r);
++        n += (uint64_t)r;
++    }
++    if (ok) {
++        XXH128_canonical_t c;
++        XXH128_canonicalFromHash(&c, XXH3_128bits_digest(st));
++        memcpy(hash, c.digest, 16);
++        *size = n;
++    }
++    free(buf);
++    if (st) {
++        XXH3_freeState(st);
++    }
++    if (in >= 0) {
++        close(in);
++    }
++    return ok;
++}
++
+ /* src hashed, and its bytes stored as a gzip blob unless that content is
+- * there; *stored, *packed: bytes new to the store, as read and as written. */
+-static bool store_file(const char *src, const char *bdir, uint8_t hash[16], uint64_t *stored, uint64_t *packed)
++ * there; *stored, *packed: bytes new to the store, as read and as written;
++ * *hashed: bytes only hashed (their content stored already). */
++static bool store_file(const char *src, const char *bdir, uint8_t hash[16], uint64_t *stored, uint64_t *packed,
++                       uint64_t *hashed)
+ {
++    {
++        uint64_t n = 0;
++        char found[700];
++        if (hash_file(src, hash, &n) && blob_find(bdir, hash, n, found, sizeof(found)) != BLOB_NONE) {
++            *hashed += n;
++            return true;                    /* that content is stored already */
++        }
++    }
+     char tmp[700];
+     snprintf(tmp, sizeof(tmp), "%s/.tmp", bdir);
+     const int in = open(src, O_RDONLY | O_CLOEXEC);
+@@ -556,7 +609,7 @@ bool nc_cache_state_save(NcBuf *b)
+     uint8_t *raw = malloc(RAW_MAX);
+     bool ok = raw != NULL;
+     unsigned files = 0;
+-    uint64_t bytes = 0, stored = 0, packed = 0;
++    uint64_t bytes = 0, stored = 0, packed = 0, hashed = 0;
+     for (int p = 0; ok && p <= 5; p++) {
+         if (!(mask & (1u << p))) {
+             continue;
+@@ -582,7 +635,7 @@ bool nc_cache_state_save(NcBuf *b)
+                 memcpy(f->hash, e->hash, 16);       /* unchanged since it was stored */
+                 continue;
+             }
+-            ok = store_file(full, bdir, f->hash, &stored, &packed);
++            ok = store_file(full, bdir, f->hash, &stored, &packed, &hashed);
+             if (ok) {
+                 index_set(key, f->size, f->mtime_ns, w.ctime[i], f->hash);
+             } else {
+@@ -603,9 +656,10 @@ bool nc_cache_state_save(NcBuf *b)
+     free(raw);
+     index_save(bdir);
+     nc_log("hakuX-native-state",
+-           "cache: drives %s%s%s, %u files, %.1f MiB (%.1f MiB new to the store, %.1f MiB gzipped) in %.0f ms",
++           "cache: drives %s%s%s, %u files, %.1f MiB (%.1f MiB new to the store, %.1f MiB gzipped; %.1f MiB "
++           "changed in time only, hashed) in %.0f ms",
+            mask & 8 ? "X" : "", mask & 16 ? "Y" : "", mask & 32 ? "Z" : "", files, bytes / 1048576.0,
+-           stored / 1048576.0, packed / 1048576.0, (mono_ns() - t0) / 1e6);
++           stored / 1048576.0, packed / 1048576.0, hashed / 1048576.0, (mono_ns() - t0) / 1e6);
+     return ok;
+ }
+ 
+@@ -635,6 +689,43 @@ static const NcCacheFile *in_files(const NcCacheFile *files, unsigned n, const c
      return i >= 0 ? &files[i] : NULL;
  }
  
@@ -65352,7 +65447,7 @@ index 3d5fdff1cbd0adb9154d14ba1e33b359ec165e1a..b50d1327a3b42d259e4c24c47dc25fb5
  /* Partition p's folder made what the state lists: what isn't in it goes,
   * what changed comes back from the store. */
  static bool restore_drive(int p, const NcCacheDir *dirs, unsigned ndirs, const NcCacheFile *files, unsigned nfiles,
-@@ -643,6 +683,9 @@ static bool restore_drive(int p, const NcCacheDir *dirs, unsigned ndirs, const N
+@@ -643,6 +734,9 @@ static bool restore_drive(int p, const NcCacheDir *dirs, unsigned ndirs, const N
      char proot[600];
      snprintf(proot, sizeof(proot), "%s/Partition%d", nc_io_hdd_root(), p);
      mkdir(proot, 0775);
@@ -65362,7 +65457,7 @@ index 3d5fdff1cbd0adb9154d14ba1e33b359ec165e1a..b50d1327a3b42d259e4c24c47dc25fb5
      Walk cur = {0};
      walk(proot, "", &cur);
      for (unsigned i = 0; i < cur.nfiles; i++) {
-@@ -679,6 +722,17 @@ static bool restore_drive(int p, const NcCacheDir *dirs, unsigned ndirs, const N
+@@ -679,6 +773,17 @@ static bool restore_drive(int p, const NcCacheDir *dirs, unsigned ndirs, const N
              continue;
          }
          const int kind = blob_find(bdir, f->hash, f->size, blob, sizeof(blob));
@@ -65380,7 +65475,7 @@ index 3d5fdff1cbd0adb9154d14ba1e33b359ec165e1a..b50d1327a3b42d259e4c24c47dc25fb5
          if (kind == BLOB_NONE) {
              nc_log("hakuX-native-state", "cache: %s's copy (%s[.gz]) is missing", full, blob);
              nc_state_fail("the state's copy of the game's cache is missing (%s)", f->path);
-@@ -734,7 +788,22 @@ bool nc_cache_state_load(NcRd *r, unsigned v)
+@@ -734,7 +839,22 @@ bool nc_cache_state_load(NcRd *r, unsigned v)
              /* the partition's head (the FATX superblock, the cache table) */
              char p[600];
              snprintf(p, sizeof(p), "%s/raw-partition%u.bin", nc_io_hdd_root(), cp.part);
@@ -65404,7 +65499,7 @@ index 3d5fdff1cbd0adb9154d14ba1e33b359ec165e1a..b50d1327a3b42d259e4c24c47dc25fb5
                  const int fd = open(p, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0664);
                  ok = fd >= 0 && write_all(fd, raw, cp.raw_len);
                  if (fd >= 0) {
-@@ -806,12 +875,19 @@ void nc_cache_gc(const char *state_path)
+@@ -806,12 +926,19 @@ void nc_cache_gc(const char *state_path)
      }
      *slash = 0;
      Refs refs = {0};
@@ -81237,10 +81332,10 @@ index 0000000000000000000000000000000000000000..a37d7fee92a00beb924f16622f46685a
 +"$OUT/statecache" "$OUT/run"
 diff --git a/tests/statecache/statecache.c b/tests/statecache/statecache.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..6cf53d3412c24616c25b280d5565c557fac02d83
+index 0000000000000000000000000000000000000000..763ccf03dd1e15f94d69c8451e29efd9c4c31587
 --- /dev/null
 +++ b/tests/statecache/statecache.c
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,276 @@
 +/*
 + * tests/statecache: the savestate's cache drives (native/state/cache.c) with the real state
 + * container (native/state/state.c) on a host folder: a state's blob store keeps what the
@@ -81488,6 +81583,17 @@ index 0000000000000000000000000000000000000000..6cf53d3412c24616c25b280d5565c557
 +    CHECK(load("slot6.state") && file_is() == 'M', "slot6 (no copies, the same bytes) doesn't load");
 +    game_writes('N');
 +    CHECK(!load("slot6.state"), "slot6 (no copies, other bytes) loads");
++
++    /* OGBox: the file rewritten with the bytes it had (its times moved): the store's copy
++     * is found by its hash, nothing new is stored, and the state loads */
++    game_writes('M');
++    save_as("slot7.state");
++    const unsigned before = blobs();
++    game_writes('M');
++    save_as("slot8.state");
++    CHECK(blobs() == before, "the same bytes rewritten: %u blobs, want %u (nothing new)", blobs(), before);
++    game_writes('K');
++    CHECK(load("slot8.state") && file_is() == 'M', "slot8 (the same bytes rewritten) doesn't load as saved");
 +
 +    /* the config area: a state brings back its cache drive table, never the accounts made since
 +     * (an Xbox Live gamertag); one saved with no config area leaves them too */
