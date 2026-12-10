@@ -2059,7 +2059,10 @@ public:
 		/* IC: timed: three of these on the way out of a game, and the log showed about 0.7 s unaccounted
 		 * for after each of the last two (applying a setting: 2.3 s from the state saved to the relaunch) */
 		const double t0 = now_seconds();
-		pshakux_diag_drain();   // 0.0.3: the lines the log's writer still holds
+		/* 0.0.3: the lines the log's writer still holds; IC's log: the drain's copy to klog was
+		 * 0.5-0.8 s of each of these, the file and its fsync a few ms: the file only here,
+		 * pshakux_relaunch drains once before the new process */
+		pshakux_log_flush();
 		const double t1 = now_seconds();
 		const int fd = pshakux_log_fd();
 		if (fd >= 0) {
@@ -2067,7 +2070,7 @@ public:
 		}
 		const double t2 = now_seconds();
 		if (t2 - t0 >= 0.02) {
-			pshakux_log("ogbox: the log synced: its writer drained in %.0f ms, fsync %.0f ms", (t1 - t0) * 1e3,
+			pshakux_log("ogbox: the log synced: its writer flushed in %.0f ms, fsync %.0f ms", (t1 - t0) * 1e3,
 				(t2 - t1) * 1e3);
 		}
 	}

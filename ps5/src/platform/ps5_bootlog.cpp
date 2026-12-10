@@ -1164,6 +1164,14 @@ extern "C" void pshakux_diag_drain(void)
   Forward(0.5);
 }
 
+// OGBox IC's log: leaving a game drained three times, 0.5-0.8 s each, nearly all of it Forward's
+// copy to klog (fsync 1 ms): the file alone here; the relaunch drains once (klog's copy too), and
+// the watcher goes on copying meanwhile.
+extern "C" void pshakux_log_flush(void)
+{
+  LogFlush();
+}
+
 extern "C" void pshakux_diag_session_end(int status)
 {
   const double seconds = Since(s_start);
