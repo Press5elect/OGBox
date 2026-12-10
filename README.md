@@ -9,14 +9,13 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.1.0:**
-- MSAA (Settings > Picture): smooth edges at any internal resolution, without blurring textures.
-- Language Auto follows the PS5's system language; a game's page has a Language row.
-- Full link-time optimisation, smoother frame pacing at 120 Hz, and fixes for games that
-  relaunch themselves.
+**What's new in 1.1.1:**
+- MSAA costs far less GPU time: games that slowed down with MSAA 4x keep their speed.
+- No bright line at the right and bottom edges at 2x-4x internal resolution.
+- A new startup video, fixes ported from other hakuX forks, and new 60 and 120 fps mods.
 
-**Latest release: [v1.1.0](https://github.com/Press5elect/OGBox/releases/tag/v1.1.0).** Download
-`OGBox-v1.1.0.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.1.1](https://github.com/Press5elect/OGBox/releases/tag/v1.1.1).** Download
+`OGBox-v1.1.1.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -32,7 +31,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.1.0 is the nineteenth public release, after a long run of
+This is **experimental** software. 1.1.1 is the twentieth public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 
