@@ -663,6 +663,8 @@ native core's work tree (oldest first; author: subject):
   ba8c5dd5b2 Claude: mm: a failed contiguous allocation says why
   afc075b4fe Claude: vp: an SSL entry of length 0 plays nothing this frame
   446f202854 Claude: apu: a scatter-gather page past the guest's table is skipped
+  82ff9d9fe3 Claude: hle: at a render scale, the right and bottom edge the shift leaves uncovered
+             isn't shown
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -15459,7 +15461,7 @@ index 23239b427e71ce8cfdb1957d519a10efefead841..15d9f5a3f92757c509695d9645dd90cb
                      v = vld1q_lane_u32(&pal[s[at[1]]], v, 1);
                      v = vld1q_lane_u32(&pal[s[at[2]]], v, 2);
 diff --git a/hw/xbox/hle/vk/back.c b/hw/xbox/hle/vk/back.c
-index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945921b064a 100644
+index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..d328d5f48eb93d771cfe54a72786bb4dcde34391 100644
 --- a/hw/xbox/hle/vk/back.c
 +++ b/hw/xbox/hle/vk/back.c
 @@ -44,6 +44,8 @@ static struct {
@@ -16229,13 +16231,34 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
      back_props_poll(g_back.st.swaps);
      hle_pcache_save(false);
      hle_pipe_flush(false);              /* the pipelines made, recorded (at most once a second) */
-@@ -1991,12 +2332,34 @@ static void cmd_swap_present(const HleCmdSwap *c)
+@@ -1989,14 +2330,53 @@ static void cmd_swap_present(const HleCmdSwap *c)
+         uint32_t dw, dh;
+         hle_disp_size(&dw, &dh);
          /* the part of src shown (HleCmdSwap.src_w / src_h), in its pixels */
-         const uint32_t sw = c->src_w ? MIN(src->w, c->src_w * src->scale) : src->w;
-         const uint32_t sh = c->src_h ? MIN(src->h, c->src_h * src->scale) : src->h;
+-        const uint32_t sw = c->src_w ? MIN(src->w, c->src_w * src->scale) : src->w;
+-        const uint32_t sh = c->src_h ? MIN(src->h, c->src_h * src->scale) : src->h;
 -        if (!g_gamma.identity && !g_gamma.off && !hle_disp_gamma_consumer() &&
 -            hle_gamma_pass(cb, g_back.cur, g_gamma.rgb, src, sw, sh, dst, dw, dh)) {
 -            overlay_blit(cb, dst, dw, dh);
++        uint32_t sw = c->src_w ? MIN(src->w, c->src_w * src->scale) : src->w;
++        uint32_t sh = c->src_h ? MIN(src->h, c->src_h * src->scale) : src->h;
++        /* At a render scale every position moves up and left by (scale - 1) / 2 image pixels
++         * (shader/ff.h HLE_TEXEL_EDGE_GLSL), so a quad over the whole screen stops that far
++         * short of the right and bottom: the last scale / 2 columns and rows (one at 2x and
++         * 3x, two at 4x) keep what was there before, and showed as a bright line where a
++         * full-screen pass darkens or colours the picture (OGBox issue #48, 4D530064 and
++         * 4D530004 at 2x-4x). They are not shown; the rest fills the screen as before.
++         * Rendering and the readback are unchanged. NC_HLE_EDGETRIM=0: shown, as in 1.1.0. */
++        static int s_trim = -1;
++        if (s_trim < 0) {
++            const char *e = getenv("NC_HLE_EDGETRIM");
++            s_trim = !e || strcmp(e, "0") != 0;
++        }
++        if (s_trim && src->scale > 1) {
++            const uint32_t edge = src->scale / 2;
++            sw = sw > edge * 2 ? sw - edge : sw;
++            sh = sh > edge * 2 ? sh - edge : sh;
++        }
 +        /* the display pass: the gamma ramp (a ramp that isn't the identity, which the presenter
 +         * doesn't apply) and the sharpening; an identity ramp where only the sharpening asks */
 +        static uint8_t s_identity[3][256];
@@ -16267,7 +16290,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
              return;
          }
          hle_surf_transition(cb, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-@@ -2017,11 +2380,12 @@ static void cmd_swap_present(const HleCmdSwap *c)
+@@ -2017,11 +2397,12 @@ static void cmd_swap_present(const HleCmdSwap *c)
          hle_img_barrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT,
                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -16281,7 +16304,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
  }
  
  /* A GPU-rendered texture subresource the CPU locks (swizzled textures,
-@@ -2046,7 +2410,7 @@ static bool readback_packed(const HleCmdReadback *c, VkBuffer buf, VkDeviceSize
+@@ -2046,7 +2427,7 @@ static bool readback_packed(const HleCmdReadback *c, VkBuffer buf, VkDeviceSize
      hle_surf_transition(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
      VkImage img = o->img;
      VkImageLayout il = o->general ? VK_IMAGE_LAYOUT_GENERAL : o->layout;
@@ -16290,7 +16313,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
          img = hle_surf_down(cb, o, il, level, layer, c->w, c->h);
          if (!img) {
              return false;
-@@ -2106,9 +2470,14 @@ static void cmd_readback(const HleCmdReadback *c)
+@@ -2106,9 +2487,14 @@ static void cmd_readback(const HleCmdReadback *c)
      bool linear = s && s->d.pitch && fi && (fi->flags & HLE_FI_LIN);
      bool written = s && s->img && s->layout != VK_IMAGE_LAYOUT_UNDEFINED;
      uint32_t w = s ? (c->w ? c->w : s->d.w) : 0, h = s ? (c->h ? c->h : s->d.h) : 0;
@@ -16307,7 +16330,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
      if (s && linear && written && (g_hram.zero_copy || fits) && hle_surf_ensure(s) &&
          (s->aspect & VK_IMAGE_ASPECT_COLOR_BIT) && s->texel_bytes &&
          c->pitch % s->texel_bytes == 0) {
-@@ -2116,9 +2485,10 @@ static void cmd_readback(const HleCmdReadback *c)
+@@ -2116,9 +2502,10 @@ static void cmd_readback(const HleCmdReadback *c)
          hle_surf_transition(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
          VkImage img = s->img;
          VkImageLayout il = s->layout;
@@ -16320,7 +16343,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
              img = hle_surf_down(cb, s, il, 0, 0, w, h);
              il = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
          }
-@@ -2126,13 +2496,13 @@ static void cmd_readback(const HleCmdReadback *c)
+@@ -2126,13 +2513,13 @@ static void cmd_readback(const HleCmdReadback *c)
          VkBufferImageCopy r = {
              .bufferOffset = fb ? c->fb - 1 : c->pa, .bufferRowLength = c->pitch / s->texel_bytes,
              .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
@@ -16336,7 +16359,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
              }
          }
          VkMemoryBarrier2 mb = {
-@@ -2176,7 +2546,8 @@ static void cmd_copy(const HleCmdCopy *c)
+@@ -2176,7 +2563,8 @@ static void cmd_copy(const HleCmdCopy *c)
                        s->img == d->img ? "same image" :
                        s->aspect != d->aspect ? "depth and colour" :
                        s->fmt != d->fmt && !(s->aspect & VK_IMAGE_ASPECT_COLOR_BIT) ?
@@ -16346,7 +16369,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
      if (why) {
          if (g_back.st.copy_skips++ < 8) {
              hle_log("hakuX-hle-back", "copy %u -> %u skipped: %s", c->src, c->dst, why);
-@@ -2187,7 +2558,7 @@ static void cmd_copy(const HleCmdCopy *c)
+@@ -2187,7 +2575,7 @@ static void cmd_copy(const HleCmdCopy *c)
      VkImageBlit2 br[HLE_CMD_MAX_RECTS];
      VkImageSubresourceLayers ss = { s->aspect, s->d.parent ? s->d.level : 0,
                                      s->d.parent ? s->d.face : 0, 1 };
@@ -16355,7 +16378,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
                                      d->d.parent ? d->d.face : 0, 1 };
      if (c->resolve) {
          /* a copy swap's downsample of the multisampled buffer into the back
-@@ -2212,11 +2583,13 @@ static void cmd_copy(const HleCmdCopy *c)
+@@ -2212,11 +2600,13 @@ static void cmd_copy(const HleCmdCopy *c)
          return;
      }
      int32_t k = (int32_t)s->scale, kd = (int32_t)d->scale;
@@ -16371,7 +16394,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
          if (r->x1 < 0 || r->y1 < 0 || c->x[i] < 0 || c->y[i] < 0 || w <= 0 || h <= 0) {
              continue;
          }
-@@ -2239,7 +2612,7 @@ static void cmd_copy(const HleCmdCopy *c)
+@@ -2239,7 +2629,7 @@ static void cmd_copy(const HleCmdCopy *c)
      }
      VkCommandBuffer cb = cb_get();
      hle_surf_transition(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -16380,7 +16403,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
      hle_surf_written(d);
      if (s->fmt == d->fmt && k == kd) {
          VkCopyImageInfo2 ci = {
-@@ -2281,7 +2654,7 @@ static void cmd_upload(const HleCmdUpload *c)
+@@ -2281,7 +2671,7 @@ static void cmd_upload(const HleCmdUpload *c)
          if (r->x1 < 0 || r->y1 < 0 || c->x[i] < 0 || c->y[i] < 0 || w <= 0 || h <= 0) {
              continue;
          }
@@ -16389,7 +16412,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
          if (!tmp) {
              why = "no scratch image";
              break;
-@@ -2317,8 +2690,10 @@ static void cmd_upload(const HleCmdUpload *c)
+@@ -2317,8 +2707,10 @@ static void cmd_upload(const HleCmdUpload *c)
          n++;
      }
      if (why) {
@@ -16402,7 +16425,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
          }
          return;
      }
-@@ -2428,6 +2803,7 @@ static void dispatch(const HleCmdHdr *h)
+@@ -2428,6 +2820,7 @@ static void dispatch(const HleCmdHdr *h)
      }
      switch (h->op) {
      case HLE_OP_DEVICE_CREATE:  cmd_device(p, false); break;
@@ -16410,7 +16433,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
      case HLE_OP_DEVICE_RESET:   cmd_device(p, true); break;
      case HLE_OP_OBJ_CREATE:
          hle_draw_forget_tex(((const HleCmdObj *)p)->s.id);
-@@ -2447,7 +2823,9 @@ static void dispatch(const HleCmdHdr *h)
+@@ -2447,7 +2840,9 @@ static void dispatch(const HleCmdHdr *h)
          break;
      }
      case HLE_OP_SET_RT:   cmd_set_rt(p); break;
@@ -16421,7 +16444,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
      case HLE_OP_CLEAR:
          cmd_clear(p);
          if (g_pix.active) {
-@@ -2471,6 +2849,12 @@ static void dispatch(const HleCmdHdr *h)
+@@ -2471,6 +2866,12 @@ static void dispatch(const HleCmdHdr *h)
      case HLE_OP_COPY:     cmd_copy(p); break;
      case HLE_OP_ZREAD:    cmd_zread(p); break;
      case HLE_OP_ZWRITE:   cmd_zwrite(p); break;
@@ -16434,7 +16457,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
      case HLE_OP_VSH:      hle_draw_cmd_vsh(p); break;
      case HLE_OP_VIS_BEGIN:
          g_vis.active = true;
-@@ -2548,8 +2932,9 @@ static void dispatch(const HleCmdHdr *h)
+@@ -2548,8 +2949,9 @@ static void dispatch(const HleCmdHdr *h)
  /* After draining: up to ~200 us waiting for the producer's next publish, in
   * WFE on the ring head (its store clears the exclusive monitor; interrupts
   * and the timer event stream bound each WFE), before sleeping on the kick
@@ -16446,7 +16469,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
  static bool ring_wait_brief(HleRing *r, uint32_t seen)
  {
  #if defined(__aarch64__)
-@@ -2571,6 +2956,36 @@ static bool ring_wait_brief(HleRing *r, uint32_t seen)
+@@ -2571,6 +2973,36 @@ static bool ring_wait_brief(HleRing *r, uint32_t seen)
              return false;
          }
      }
@@ -16483,7 +16506,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..9a810981708842b7813e1c18a8404945
  #else
      return false;
  #endif
-@@ -2585,8 +3000,10 @@ static void reap(void)
+@@ -2585,8 +3017,10 @@ static void reap(void)
      if (done != reaped) {
          reaped = done;
          hle_surf_reap(done);
