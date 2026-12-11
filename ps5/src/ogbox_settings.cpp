@@ -968,6 +968,13 @@ void Settings::setGlobal(const std::string &key, const std::string &v)
 	if (!o) {
 		return;
 	}
+	{
+		/* 1.1.1: as it is already (a direction held at the end of its choices): nothing written or logged */
+		const auto it = globalValues.find(key);
+		if (v == o->def ? it == globalValues.end() : it != globalValues.end() && it->second == v) {
+			return;
+		}
+	}
 	if (v == o->def) {
 		globalValues.erase(key);
 	} else {
@@ -982,6 +989,12 @@ void Settings::setOverride(const std::string &key, const std::string &v)
 	const Option *o = option(key);
 	if (!o || !o->perGame || gameKey.empty()) {
 		return;
+	}
+	{
+		const auto it = gameValues.find(key);
+		if (v.empty() ? it == gameValues.end() : it != gameValues.end() && it->second == v) {
+			return;   // (1.1.1: as it is already)
+		}
 	}
 	if (v.empty()) {
 		gameValues.erase(key);
