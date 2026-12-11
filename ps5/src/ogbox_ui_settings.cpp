@@ -237,57 +237,149 @@ float drawRows(ImDrawList *dl, ImVec2 p0, ImVec2 p1, const std::vector<SetRow> &
 	return total;
 }
 
-/* 0.0.6: the Xbox controller, drawn (a generic pad of its shape: two grips, the left stick high, the
- * D-pad and the right stick low, the face buttons and Black and White at the right, the triggers
- * above), each control's DualSense counterpart in a column at its side with a line to it; the
- * chosen one in the accent. */
+/* Fills a shape whose outline goes in and out (ear clipping; this imgui fills only convex ones). The
+ * outline is drawn after it, smoothed, so the fill's own edge needs none. */
+static void fillOutline(ImDrawList *dl, const std::vector<ImVec2> &pts, ImU32 col)
+{
+	const int n = static_cast<int>(pts.size());
+	if (n < 3) {
+		return;
+	}
+	const auto cross = [](ImVec2 a, ImVec2 b, ImVec2 c) { return (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x); };
+	float area = 0.0f;
+	for (int i = 0; i < n; i++) {
+		const ImVec2 a = pts[static_cast<size_t>(i)], b = pts[static_cast<size_t>((i + 1) % n)];
+		area += a.x * b.y - b.x * a.y;
+	}
+	std::vector<int> idx(static_cast<size_t>(n));
+	for (int i = 0; i < n; i++) {
+		idx[static_cast<size_t>(i)] = area > 0.0f ? i : n - 1 - i;
+	}
+	std::vector<int> tris;
+	tris.reserve(static_cast<size_t>(n) * 3);
+	while (idx.size() > 3) {
+		const size_t m = idx.size();
+		bool cut = false;
+		for (size_t i = 0; i < m && !cut; i++) {
+			const int ia = idx[(i + m - 1) % m], ib = idx[i], ic = idx[(i + 1) % m];
+			const ImVec2 a = pts[static_cast<size_t>(ia)], b = pts[static_cast<size_t>(ib)], c = pts[static_cast<size_t>(ic)];
+			if (cross(a, b, c) <= 0.0f) {
+				continue;   // (a corner that goes in)
+			}
+			bool inside = false;
+			for (size_t j = 0; j < m && !inside; j++) {
+				const int ij = idx[j];
+				if (ij == ia || ij == ib || ij == ic) {
+					continue;
+				}
+				const ImVec2 q = pts[static_cast<size_t>(ij)];
+				inside = cross(a, b, q) >= 0.0f && cross(b, c, q) >= 0.0f && cross(c, a, q) >= 0.0f;
+			}
+			if (inside) {
+				continue;
+			}
+			tris.insert(tris.end(), { ia, ib, ic });
+			idx.erase(idx.begin() + static_cast<std::ptrdiff_t>(i));
+			cut = true;
+		}
+		if (!cut) {
+			break;   // (a crossed outline: what is left is not filled)
+		}
+	}
+	if (idx.size() == 3) {
+		tris.insert(tris.end(), { idx[0], idx[1], idx[2] });
+	}
+	if (tris.empty()) {
+		return;
+	}
+	const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+	dl->PrimReserve(static_cast<int>(tris.size()), n);
+	const unsigned int base = dl->_VtxCurrentIdx;
+	for (const ImVec2 &q : pts) {
+		dl->PrimWriteVtx(q, uv, col);
+	}
+	for (const int t : tris) {
+		dl->PrimWriteIdx(static_cast<ImDrawIdx>(base + static_cast<unsigned int>(t)));
+	}
+}
+
+/* 0.0.6: the Xbox controller, drawn. 1.1.1: in the shape of the smaller Xbox pad (the left stick high
+ * beside a round middle, Back and Start at the left, the D-pad and the right stick low, the four coloured
+ * buttons in their well at the right with Black and White below them, the triggers behind the top; no
+ * logo), each control's DualSense counterpart in a column at its side with a line to it; the chosen one
+ * in the accent. Positions are on a 1040 x 770 drawing, scaled to fit. */
 void drawPadPicture(ImDrawList *dl, ImVec2 p0, ImVec2 p1, const std::vector<PadCallout> &pad, const std::string &focus)
 {
 	const Palette &p = P();
 	const float W = p1.x - p0.x, H = p1.y - p0.y;
-	// the body in the middle half
-	const float bw = std::min(W * 0.46f, H * 1.45f), bh = bw * 0.62f;
+	const float bw = std::min(W * 0.42f, H * 0.9f * 1040.0f / 770.0f), bh = bw * 770.0f / 1040.0f, k = bw / 1040.0f;
 	const ImVec2 c(p0.x + W * 0.5f, p0.y + H * 0.52f);
-	const auto at = [&](float u, float v) { return ImVec2(c.x + (u - 0.5f) * bw, c.y + (v - 0.5f) * bh); };
-	const ImU32 body = mix(p.surface2, IM_COL32(255, 255, 255, 255), 0.06f), edge = IM_COL32(255, 255, 255, 46);
-	/* the silhouette: the body and two grips, drawn once a little larger in the edge's colour and
-	 * then in the body's (one clean outline, no seams where they meet) */
-	const auto shape = [&](float grow, ImU32 col) {
-		dl->AddRectFilled(ImVec2(at(0.06f, 0.14f).x - grow, at(0.06f, 0.14f).y - grow), ImVec2(at(0.94f, 0.66f).x + grow, at(0.94f, 0.66f).y + grow),
-			col, bh * 0.26f + grow);
-		for (const float u : { 0.21f, 0.79f }) {
-			dl->AddCircleFilled(at(u, 0.72f), bh * 0.27f + grow, col, 48);
-			dl->AddCircleFilled(at(u + (u < 0.5f ? 0.04f : -0.04f), 0.58f), bh * 0.3f + grow, col, 48);
+	const ImVec2 o0(c.x - bw * 0.5f, c.y - bh * 0.5f);
+	const auto at = [&](float x, float y) { return ImVec2(o0.x + x * k, o0.y + y * k); };
+	const ImU32 shell = IM_COL32(33, 34, 38, 255), shellHi = IM_COL32(43, 44, 49, 255), deep = IM_COL32(20, 21, 24, 255);
+	const ImU32 rim = IM_COL32(255, 255, 255, 40);
+	// the outline: the right half from the top's middle round to the bottom's, the left half its mirror
+	static const float half[][2] = { { 520, 98 }, { 600, 90 }, { 680, 64 }, { 760, 36 }, { 840, 28 }, { 915, 50 }, { 965, 98 },
+		{ 996, 170 }, { 1014, 262 }, { 1027, 372 }, { 1035, 482 }, { 1032, 584 }, { 1012, 668 }, { 968, 732 }, { 905, 766 },
+		{ 840, 768 }, { 780, 742 }, { 738, 690 }, { 700, 622 }, { 655, 580 }, { 590, 564 }, { 520, 560 } };
+	const int hn = static_cast<int>(sizeof(half) / sizeof(half[0]));
+	std::vector<ImVec2> key;
+	for (int i = 0; i < hn; i++) {
+		key.push_back(ImVec2(half[i][0], half[i][1]));
+	}
+	for (int i = hn - 2; i > 0; i--) {
+		key.push_back(ImVec2(1040.0f - half[i][0], half[i][1]));
+	}
+	/* smoothed through its points (Catmull-Rom), in the drawing's units */
+	std::vector<ImVec2> outline;
+	const int kn = static_cast<int>(key.size()), steps = 6;
+	for (int i = 0; i < kn; i++) {
+		const ImVec2 a = key[static_cast<size_t>((i + kn - 1) % kn)], b = key[static_cast<size_t>(i)], d = key[static_cast<size_t>((i + 1) % kn)],
+			e = key[static_cast<size_t>((i + 2) % kn)];
+		for (int s = 0; s < steps; s++) {
+			const float t = static_cast<float>(s) / steps, t2 = t * t, t3 = t2 * t;
+			const auto cr = [&](float A, float B, float D, float E) {
+				return 0.5f * (2.0f * B + (-A + D) * t + (2.0f * A - 5.0f * B + 4.0f * D - E) * t2 + (-A + 3.0f * B - 3.0f * D + E) * t3);
+			};
+			outline.push_back(ImVec2(cr(a.x, b.x, d.x, e.x), cr(a.y, b.y, d.y, e.y)));
 		}
+	}
+	const auto placed = [&](float scale, float dy) {
+		std::vector<ImVec2> v;
+		v.reserve(outline.size());
+		for (const ImVec2 &q : outline) {
+			v.push_back(at(520.0f + (q.x - 520.0f) * scale, 400.0f + (q.y - 400.0f) * scale + dy));
+		}
+		return v;
 	};
-	shape(px(1.5f), edge);
-	shape(0.0f, body);
-	// where each control is on the body (u, v), its shape
+	// where each control is (on the drawing), its shape
 	struct Spot {
 		const char *key;
-		float u, v;
-		int shape;        // 0 a round button, 1 a stick, 2 a D-pad arm, 3 a trigger, 4 a small oval
+		float x, y;
+		int shape;        // 0 a round button, 1 a stick, 2 a D-pad arm, 3 a trigger, 4 a small round button
 		int dir;          // the D-pad arm's: 0 up, 1 down, 2 left, 3 right
 		bool right;       // its callout's column
+		ImU32 col;        // a face button's colour
 	};
 	/* (each column in the order of its controls' heights, so the lines don't cross) */
 	static const Spot spots[] = {
-		{ "pad_lt", 0.2f, 0.06f, 3, 0, false }, { "pad_back", 0.44f, 0.3f, 4, 0, false }, { "pad_lthumb", 0.2f, 0.36f, 1, 0, false },
-		{ "pad_up", 0.36f, 0.52f, 2, 0, false }, { "pad_left", 0.36f, 0.52f, 2, 2, false },
-		{ "pad_right", 0.36f, 0.52f, 2, 3, false }, { "pad_down", 0.36f, 0.52f, 2, 1, false },
-		{ "pad_rt", 0.8f, 0.06f, 3, 0, true }, { "pad_start", 0.56f, 0.3f, 4, 0, true }, { "pad_y", 0.8f, 0.24f, 0, 0, true },
-		{ "pad_x", 0.73f, 0.35f, 0, 0, true }, { "pad_b", 0.87f, 0.35f, 0, 0, true }, { "pad_a", 0.8f, 0.46f, 0, 0, true },
-		{ "pad_white", 0.9f, 0.5f, 0, 0, true }, { "pad_rthumb", 0.64f, 0.56f, 1, 0, true }, { "pad_black", 0.86f, 0.59f, 0, 0, true },
+		{ "pad_lt", 250, 22, 3, 0, false, 0 }, { "pad_lthumb", 230, 225, 1, 0, false, 0 }, { "pad_back", 125, 335, 4, 0, false, 0 },
+		{ "pad_up", 375, 395, 2, 0, false, 0 }, { "pad_start", 182, 412, 4, 0, false, 0 }, { "pad_left", 375, 395, 2, 2, false, 0 },
+		{ "pad_right", 375, 395, 2, 3, false, 0 }, { "pad_down", 375, 395, 2, 1, false, 0 },
+		{ "pad_rt", 790, 22, 3, 0, true, 0 }, { "pad_y", 815, 142, 0, 0, true, IM_COL32(232, 196, 36, 255) },
+		{ "pad_x", 738, 226, 0, 0, true, IM_COL32(44, 112, 222, 255) }, { "pad_b", 892, 226, 0, 0, true, IM_COL32(214, 44, 44, 255) },
+		{ "pad_a", 815, 308, 0, 0, true, IM_COL32(64, 172, 64, 255) }, { "pad_black", 905, 372, 4, 0, true, IM_COL32(12, 12, 14, 255) },
+		{ "pad_white", 830, 436, 4, 0, true, IM_COL32(226, 226, 228, 255) }, { "pad_rthumb", 655, 395, 1, 0, true, 0 },
 	};
-	const float r = bh * 0.06f;
+	static const char *const faceLetter[] = { "Y", "X", "B", "A" };
+	const float armW = 27.0f, armL = 74.0f;
 	/* where a control's line ends: a D-pad arm's middle */
 	const auto anchor = [&](const Spot &s) {
-		const ImVec2 q = at(s.u, s.v);
+		const float l = armL * 0.62f;
 		if (s.shape != 2) {
-			return q;
+			return at(s.x, s.y);
 		}
-		const float l = r * 1.6f;
-		return s.dir == 0 ? ImVec2(q.x, q.y - l) : s.dir == 1 ? ImVec2(q.x, q.y + l) : s.dir == 2 ? ImVec2(q.x - l, q.y) : ImVec2(q.x + l, q.y);
+		return s.dir == 0 ? at(s.x, s.y - l) : s.dir == 1 ? at(s.x, s.y + l) : s.dir == 2 ? at(s.x - l, s.y) : at(s.x + l, s.y);
 	};
 	const auto find = [&](const char *key) -> const PadCallout * {
 		for (const PadCallout &o : pad) {
@@ -300,48 +392,91 @@ void drawPadPicture(ImDrawList *dl, ImVec2 p0, ImVec2 p1, const std::vector<PadC
 	float &pulse = value("padpic.pulse", 0.0f);
 	pulse += access().still ? 0.0f : dt();   // (1.0.4: Reduce motion: a steady light)
 	const float glowA = 0.55f + 0.25f * std::sin(pulse * 4.0f);
-	// the controls
+	const auto glow = [&](ImVec2 q, float rr) {
+		dl->AddCircleFilled(q, rr, alpha(p.accent, 0.28f * glowA), 32);
+	};
+	// the triggers, behind the top
 	for (const Spot &s : spots) {
+		if (s.shape != 3) {
+			continue;
+		}
 		const bool on = focus == s.key;
-		const ImU32 fill = on ? p.accent : IM_COL32(255, 255, 255, 34);
-		const ImU32 line = on ? p.accent : IM_COL32(255, 255, 255, 70);
-		const ImVec2 q = at(s.u, s.v);
+		const ImVec2 a = at(s.x - 92.0f, s.y - 16.0f), b = at(s.x + 92.0f, s.y + 60.0f);
+		if (on) {
+			dl->AddRectFilled(ImVec2(a.x - 8.0f * k, a.y - 8.0f * k), ImVec2(b.x + 8.0f * k, b.y), alpha(p.accent, 0.3f * glowA), 30.0f * k);
+		}
+		dl->AddRectFilled(a, b, on ? p.accent : IM_COL32(34, 35, 39, 255), 28.0f * k);
+		dl->AddRect(a, b, rim, 28.0f * k, ImDrawCornerFlags_All, px(1.2f));
+	}
+	// the shell: its edge, the body, a lighter top
+	{
+		const std::vector<ImVec2> body = placed(1.0f, 0.0f), top = placed(0.955f, -6.0f);
+		fillOutline(dl, body, shell);
+		fillOutline(dl, top, shellHi);
+		dl->AddPolyline(body.data(), static_cast<int>(body.size()), rim, true, px(1.5f));
+	}
+	// the round middle (no logo)
+	dl->AddCircleFilled(at(520, 206), 104.0f * k, deep, 48);
+	dl->AddCircleFilled(at(520, 206), 90.0f * k, IM_COL32(10, 10, 12, 255), 48);
+	dl->AddCircle(at(520, 206), 90.0f * k, IM_COL32(255, 255, 255, 22), 48, px(1.2f));
+	// the face buttons' well, the D-pad's dish
+	dl->AddCircleFilled(at(815, 225), 128.0f * k, deep, 48);
+	dl->AddCircleFilled(at(375, 395), 98.0f * k, deep, 48);
+	dl->AddCircleFilled(at(375, 395), 86.0f * k, IM_COL32(16, 16, 18, 255), 48);
+	// the controls
+	for (size_t si = 0; si < sizeof(spots) / sizeof(spots[0]); si++) {
+		const Spot &s = spots[si];
+		const bool on = focus == s.key;
+		const ImVec2 q = at(s.x, s.y);
 		switch (s.shape) {
-		case 0:
+		case 0: {
+			const float rr = 38.0f * k;
 			if (on) {
-				dl->AddCircleFilled(q, r * 1.9f, alpha(p.accent, 0.25f * glowA), 24);
+				glow(q, rr * 1.9f);
 			}
-			dl->AddCircleFilled(q, r, fill, 24);
-			break;
-		case 1:
-			if (on) {
-				dl->AddCircleFilled(q, r * 2.6f, alpha(p.accent, 0.25f * glowA), 32);
-			}
-			dl->AddCircleFilled(q, r * 1.8f, IM_COL32(0, 0, 0, 90), 32);
-			dl->AddCircleFilled(q, r * 1.35f, fill, 32);
-			dl->AddCircle(q, r * 1.8f, line, 32, px(1.5f));
-			break;
-		case 2: {
-			const float a = r * 0.85f, l = r * 2.2f;
-			const ImVec2 d = s.dir == 0 ? ImVec2(0, -1) : s.dir == 1 ? ImVec2(0, 1) : s.dir == 2 ? ImVec2(-1, 0) : ImVec2(1, 0);
-			const ImVec2 e(q.x + d.x * l, q.y + d.y * l), m(q.x + d.x * a, q.y + d.y * a);
-			const ImVec2 n(d.y, d.x);
-			dl->AddQuadFilled(ImVec2(m.x - n.x * a, m.y - n.y * a), ImVec2(e.x - n.x * a, e.y - n.y * a), ImVec2(e.x + n.x * a, e.y + n.y * a),
-				ImVec2(m.x + n.x * a, m.y + n.y * a), fill);
-			if (s.dir == 0) {
-				dl->AddRectFilled(ImVec2(q.x - a, q.y - a), ImVec2(q.x + a, q.y + a), IM_COL32(255, 255, 255, 34));
-			}
+			dl->AddCircleFilled(q, rr, s.col, 32);
+			dl->AddCircleFilled(ImVec2(q.x - rr * 0.18f, q.y - rr * 0.22f), rr * 0.62f, IM_COL32(255, 255, 255, 40), 24);
+			dl->AddCircle(q, rr, on ? p.accent : IM_COL32(0, 0, 0, 110), 32, on ? px(3.0f) : px(1.2f));
+			const char *const letter = faceLetter[std::min<size_t>(si - 9, 3)];
+			const float fs = 40.0f * k;
+			const ImVec2 m = measure(F::Title, fs, letter);
+			text(dl, F::Title, fs, ImVec2(q.x - m.x * 0.5f, q.y - m.y * 0.5f), IM_COL32(255, 255, 255, 150), letter);
 			break;
 		}
-		case 3:
+		case 1: {
 			if (on) {
-				dl->AddRectFilled(ImVec2(q.x - bw * 0.1f, q.y - r * 1.8f), ImVec2(q.x + bw * 0.1f, q.y + r * 1.8f), alpha(p.accent, 0.25f * glowA),
-					r * 1.2f);
+				glow(q, 120.0f * k);
 			}
-			dl->AddRectFilled(ImVec2(q.x - bw * 0.08f, q.y - r * 1.1f), ImVec2(q.x + bw * 0.08f, q.y + r * 1.1f), fill, r);
+			dl->AddCircleFilled(q, 96.0f * k, deep, 48);
+			dl->AddCircle(q, 96.0f * k, IM_COL32(255, 255, 255, 26), 48, px(1.2f));
+			dl->AddCircleFilled(q, 64.0f * k, on ? p.accent : IM_COL32(38, 39, 43, 255), 48);
+			dl->AddCircle(q, 64.0f * k, on ? p.accent : IM_COL32(255, 255, 255, 34), 48, px(1.5f));
+			dl->AddCircle(q, 48.0f * k, IM_COL32(0, 0, 0, 70), 48, px(1.2f));
 			break;
+		}
+		case 2: {
+			const ImVec2 d = s.dir == 0 ? ImVec2(0, -1) : s.dir == 1 ? ImVec2(0, 1) : s.dir == 2 ? ImVec2(-1, 0) : ImVec2(1, 0);
+			const ImVec2 n(d.y, d.x);
+			const auto pt = [&](float along, float side) { return at(s.x + d.x * along + n.x * side, s.y + d.y * along + n.y * side); };
+			if (s.dir == 0) {
+				dl->AddRectFilled(at(s.x - armW, s.y - armW), at(s.x + armW, s.y + armW), IM_COL32(40, 41, 45, 255));
+			}
+			const ImU32 fill = on ? p.accent : IM_COL32(40, 41, 45, 255);
+			dl->AddQuadFilled(pt(armW, -armW), pt(armL, -armW), pt(armL, armW), pt(armW, armW), fill);
+			dl->AddLine(pt(armL, -armW), pt(armL, armW), on ? p.accent : IM_COL32(255, 255, 255, 30), px(1.2f));
+			break;
+		}
+		case 4: {
+			const float rr = 30.0f * k;
+			if (on) {
+				glow(q, rr * 2.0f);
+			}
+			dl->AddCircleFilled(q, rr + 6.0f * k, deep, 24);
+			dl->AddCircleFilled(q, rr, s.col ? s.col : IM_COL32(30, 31, 34, 255), 24);
+			dl->AddCircle(q, rr, on ? p.accent : IM_COL32(255, 255, 255, 40), 24, on ? px(3.0f) : px(1.2f));
+			break;
+		}
 		default:
-			dl->AddRectFilled(ImVec2(q.x - r * 1.0f, q.y - r * 0.55f), ImVec2(q.x + r * 1.0f, q.y + r * 0.55f), fill, r * 0.55f);
 			break;
 		}
 	}
