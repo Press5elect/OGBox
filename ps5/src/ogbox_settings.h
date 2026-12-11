@@ -20,11 +20,10 @@
 
 namespace ogbox {
 
-/* 0.0.1: Performance and Audio of their own; the order is the settings screen's */
+/* What kind of setting an option is: the core's (Graphics to Network: a change in a running game waits
+ * for the game's next start, and the first five may go into the quick menu), the game list's, the
+ * menus' or the controller's. Where the settings screen shows an option is layout()'s, below. */
 enum class Section { Graphics, Performance, Audio, Console, Video, Network, Library, Interface, Controller, Count };
-const char *sectionName(Section s);
-/* 0.0.1: a line on what a section holds */
-const char *sectionHelp(Section s);
 
 struct Choice {
 	const char *value;
@@ -51,6 +50,19 @@ const std::vector<Option> &options();
 std::vector<Choice> hdrWhiteChoices();
 std::vector<Choice> hdrPeakChoices();
 const Option *option(const std::string &key);
+
+/* The settings screen's pages and, on each, its options in groups in the order shown (a group named ""
+ * has no heading). The one table of where an option is: the screen draws from it (ogbox_main.cpp
+ * settingsModel) and tests/settings checks that every option has exactly one place. */
+enum class Page { Picture, Performance, Controller, Xbox, Advanced, Network, List, Interface, Updates };
+struct Group {
+	Page page;
+	const char *name;
+	std::vector<const char *> keys;
+};
+const std::vector<Group> &layout();
+/* An option no page lists: set from another screen (the quick menu's layout), or hidden. */
+bool unlisted(const std::string &key);
 
 class Settings {
 public:

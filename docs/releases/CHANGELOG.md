@@ -4,6 +4,31 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.2
+
+Added
+- What's New: a page with every version's changes, shown by itself once after an update, and from
+  Settings > Updates > What's New? at any time (it showed nothing before).
+
+Changed
+- Settings grouped by subject: anti-aliasing, scaling, HDR, textures, frame rate, shaders, sound,
+  system link and more each under its own heading.
+- The quick menu opens on Resume; its Apply row names the settings that wait for a restart and goes
+  away when they are put back; Restart the Game asks first; the left stick and held directions move
+  the cursor.
+- Applying a setting from the quick menu takes about half the time.
+- The controller picture in Settings > Controller has the shape of the smaller Xbox pad.
+
+Fixed
+- `4B4E0004`'s pause screen at 2x and up (the picture crept and broke into blocks).
+- Savestates in `4553000F` (each was refused while the game had its save open).
+- After loading a state, a game's next program came after a black screen with Switch programs
+  without restarting on.
+- A power cut while moving the data folder could leave the Xbox hard disk looking empty; the next
+  start now puts it back.
+- Covers that stayed loading after OGBox had run for a week; the kept previous version removed
+  when OGBox closed while checking it; a re-signed save's signature flushed to the drive.
+
 ## 1.1.1
 
 Added
@@ -599,8 +624,7 @@ Fixed
 
 ## 0.0.1 (initial release)
 
-The first public release, after the bring-up builds 0.1.1 to 0.1.59 (their notes are under
-Bring-up history, below).
+The first public release, after the bring-up builds 0.1.1 to 0.1.59.
 
 Added
 - **GPU on separate cores** (Settings > Performance, on by default): the emulated GPU's command

@@ -1404,7 +1404,8 @@ void RunDownload(const Setup& use, const Release& release)
 	MakeDirs(use.app_dir + ".update");
 	Outcome outcome = Outcome::Failed;
 	std::string error;
-	const int64_t free = FreeFor(use, release.zip_size + FREE_MARGIN);
+	// (asked for last, once the download can start: it removes the version kept from before when room is short)
+	int64_t free = -1;
 	if (!DirExists(dir))
 		error = "The title's folder cannot be written.";
 	else if (!IsHttps(release.zip_url))
@@ -1413,7 +1414,8 @@ void RunDownload(const Setup& use, const Release& release)
 		error = "The release's ZIP is larger than an update may be.";
 	else if (!use.http_download)
 		error = "Downloads are not available.";
-	else if (free >= 0 && static_cast<uint64_t>(free) < release.zip_size + FREE_MARGIN)
+	else if ((free = FreeFor(use, release.zip_size + FREE_MARGIN)) >= 0 &&
+	         static_cast<uint64_t>(free) < release.zip_size + FREE_MARGIN)
 		error = "There is not enough free space for the update: " + MiB(release.zip_size + FREE_MARGIN) +
 		        " are needed for the download, " + MiB(static_cast<uint64_t>(free)) + " are free.";
 	else
@@ -2560,6 +2562,9 @@ bool Install()
 		version = g_current.version;
 	}
 	g_worker.Join();
+	// The download's worker is over: a Cancel() that came after its last look at the stop flag left
+	// it set, and the kept copy's hashing (KeepPrevious) took it for this install's.
+	g_stop = false;
 	return Apply(use, version, false);
 }
 
@@ -2606,7 +2611,8 @@ void RunRollBack(const Setup& use)
 	if (!error.empty())
 	{
 		// A kept copy that cannot be put back is not offered again.
-		if (PathExists(kept_dir + "manifest"))
+		// (not when the check was cut short by OGBox closing: the copy is not known to be bad)
+		if (!g_stop && PathExists(kept_dir + "manifest"))
 		{
 			Say(log, "the kept version is refused, and removed: %s", error.c_str());
 			RemoveTree(kept_dir);

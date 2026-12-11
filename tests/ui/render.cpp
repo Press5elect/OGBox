@@ -646,6 +646,26 @@ int main(int argc, char **argv)
 	}
 	light.rowSel = 10;
 
+	// What's new: after an update, the versions since the one the console had (made-up changes)
+	ui::NewsView news;
+	news.head = { logo, "What's New Since 1.1.0", "2 versions, newest first  \xE2\x80\x94  3 added  \xC2\xB7  2 changed  \xC2\xB7  3 fixed", {} };
+	news.lines = {
+		{ 0, "OGBox 1.2.0", 0 }, { 1, "Added", 1 },
+		{ 2, "What's New as a page of its own: every version's changes, newest first, shown by itself once after an update.", 1 },
+		{ 2, "Settings grouped by what they are for: anti-aliasing, scaling, HDR, textures, frame rate, shaders and sound each under a heading.", 1 },
+		{ 1, "Changed", 2 },
+		{ 2, "The quick menu's Apply row names the settings that wait for a restart, and goes away when each is put back.", 2 },
+		{ 2, "Restart the Game asks, as Quit the Game does.", 2 },
+		{ 1, "Fixed", 3 },
+		{ 2, "Delete, replace and empty questions open on Go back.", 3 },
+		{ 2, "A save's export keeps the backup made before until the new one is in its place.", 3 },
+		{ 0, "OGBox 1.1.1", 0 }, { 1, "Added", 1 }, { 2, "A new startup video: the reactor, along one of four camera paths.", 1 },
+		{ 1, "Fixed", 3 }, { 2, "A bright line at the right and bottom edges at 2x-4x internal resolution.", 3 },
+		{ 3, "The full notes of each release are on its page on GitHub.", 0 },
+	};
+	news.footer = { { "UD", "Scroll" }, { "L1", "Page up" }, { "R1", "Page down" }, { "O", "Back" } };
+	news.footerRight = "OGBox 1.2.0";
+
 	std::vector<Frame> frames = {
 		{ "home", [&](ImDrawList *dl, ImVec2 S) {
 			ui::backdrop(dl, S, { games[2].tint, blurs[2], games[2].id });
@@ -697,6 +717,10 @@ int main(int argc, char **argv)
 		{ "game", [&](ImDrawList *dl, ImVec2 S) {
 			ui::backdrop(dl, S, { games[2].tint, blurs[2], games[2].id });
 			ui::drawGamePage(dl, S, gp, 1.0f);
+		} },
+		{ "news", [&](ImDrawList *dl, ImVec2 S) {
+			ui::backdrop(dl, S, { 0, {}, "news", { 0.2f, 0.3f }, 0.6f });
+			ui::drawNews(dl, S, news);
 		} },
 		{ "settings", [&](ImDrawList *dl, ImVec2 S) {
 			ui::backdrop(dl, S, { 0, {}, "settings", { 0.2f, 0.3f }, 0.6f });
@@ -909,7 +933,7 @@ int main(int argc, char **argv)
 		const std::vector<std::string> again = { "home", "home-list", "home-shelves", "home-grid", "home-flow", "home-bookcase",
 			"home-table", "home-showcase", "home-wheel", "home-wall", "home-discs", "game", "game-states", "settings", "network", "controller",
 			"keyboard", "mods", "storage", "storage-moving", "hdd", "quick", "quick-edit", "notice", "hud", "popup", "loading",
-			"loading-long", "loading-failed", "loading-code", "interface" };
+			"loading-long", "loading-failed", "loading-code", "interface", "news" };
 		const size_t n = frames.size();
 		for (int hd = 0; hd < 2; hd++) {
 			for (size_t i = 0; i < n; i++) {

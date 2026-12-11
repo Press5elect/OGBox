@@ -847,6 +847,7 @@ struct Covers::Impl {
 		for (;;) {
 			pump();
 			std::string name;
+			double restUntil = 0.0;
 			{
 				std::unique_lock<std::mutex> lock(mutex);
 				if (queue.empty() && inflight == 0) {
@@ -862,9 +863,10 @@ struct Covers::Impl {
 				name = queue.front();
 				queue.pop_front();
 				inflight++;
+				restUntil = offlineUntil;   // (another worker's to set: read with the lock held)
 			}
 			const double now = static_cast<double>(std::time(nullptr));
-			if (!xbe(name) && now < offlineUntil) {
+			if (!xbe(name) && now < restUntil) {
 				std::lock_guard<std::mutex> lock(mutex);
 				asked.erase(name);      // asked again later
 				batchDone++;
@@ -917,13 +919,17 @@ struct Covers::Impl {
 				pshakux_log("covers: %s from %s (%zu bytes), kept in %s", xbe(name) ? name.substr(0, 13).c_str() : name.c_str(),
 					from, bytes, coversDir().c_str());
 			} else if (status == 404 || status == 415) {
-				writeFile(pathOf(name, ".none"), std::string());
+				if (writeFile(pathOf(name, ".none"), std::string())) {
+					asked.erase(name);   // (asked again once the mark is a week old; not when it could not be kept)
+				}
 				missing++;
 				pshakux_log("covers: %s: %s has none", name.c_str(), from);
 			} else if (status >= 300 && status < 400) {
 				/* a redirect not followed (to https, or too many hops) is this cover's: it is passed over, the
 				 * network's rest is not for it (every cover would wait a minute for one) */
-				writeFile(pathOf(name, ".none"), std::string());
+				if (writeFile(pathOf(name, ".none"), std::string())) {
+					asked.erase(name);
+				}
 				missing++;
 				pshakux_log("covers: %s: %s: HTTP %d, a redirect not followed: passed over", name.c_str(), from, status);
 			} else {
@@ -1177,7 +1183,9 @@ struct About::Impl {
 				writeFile(pathOf(name, ".txt"), title + "\n" + text);
 				pshakux_log("about: %s: Wikipedia's \"%s\" (%zu characters)", name.c_str(), title.c_str(), text.size());
 			} else if (status == 404) {
-				writeFile(pathOf(name, ".none"), std::string());
+				if (writeFile(pathOf(name, ".none"), std::string())) {
+					asked.erase(name);   // (asked again once the mark is a month old; not when it could not be kept)
+				}
 				pshakux_log("about: %s: no Wikipedia article about the game", name.c_str());
 			} else {
 				asked.erase(name);

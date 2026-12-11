@@ -393,7 +393,6 @@ struct SettingsView {
 	std::vector<SetRow> rows;
 	int rowSel{ 0 };
 	std::vector<PadCallout> pad;  // 0.0.6: the controller's picture above the rows ("" none)
-	ImU32 glowTint{ 0 };
 	std::vector<Hint> footer;
 	std::string footerRight;
 };
@@ -497,6 +496,25 @@ struct QuickView {
 	std::vector<Hint> footer;
 };
 void drawQuickMenu(ImDrawList *dl, ImVec2 screen, const QuickView &v, float appear);
+
+// ---- What's new: the changelog, a page that scrolls (Crux2's and PSSwanStation's) ----------------
+
+struct NewsLine {
+	int kind{ 0 };                // 0 a version's heading, 1 a section's (Added, Changed, Fixed), 2 a point, 3 a paragraph
+	std::string text;
+	int section{ 0 };             // 1 added, 2 changed, 3 fixed
+};
+struct NewsView {
+	Head head;
+	std::vector<NewsLine> lines;
+	std::string empty;            // said when there are no lines
+	float move{ 0.0f };           // this frame: scroll speed, -1..1 (down positive)
+	int page{ 0 };                // this frame: a page up (-1) or down (1); -2 the start, 2 the end
+	bool fresh{ false };          // just opened: from its top, no glide
+	std::vector<Hint> footer;
+	std::string footerRight;
+};
+void drawNews(ImDrawList *dl, ImVec2 screen, const NewsView &v);
 
 // ---- before the game list: the notice, the boot screen -------------------------------------------
 

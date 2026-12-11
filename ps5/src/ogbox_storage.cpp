@@ -43,6 +43,26 @@ std::mutex g_rootMutex;
 std::string g_root;          // read once, then as set
 bool g_rootRead{ false };
 
+/* 1.1.1: the move's journal, beside the note: "from", "to", then a line for each step taken that only
+ * a rename did ("rename <part>"; "aside <part> <path>": the new folder's own copy put aside first).
+ * Written and flushed before the step. */
+std::string journalPath()
+{
+	return std::string(kStorageFile) + ".moving";
+}
+
+bool journalAdd(const std::string &line, bool fresh)
+{
+	const int fd = open(journalPath().c_str(), O_WRONLY | O_CREAT | (fresh ? O_TRUNC : O_APPEND), 0666);
+	if (fd < 0) {
+		return false;
+	}
+	const std::string text = line + "\n";
+	const bool ok = write(fd, text.data(), text.size()) == static_cast<ssize_t>(text.size()) && fsync(fd) == 0;
+	close(fd);
+	return ok;
+}
+
 std::string trim(const std::string &s)
 {
 	const size_t a = s.find_first_not_of(" \t\r\n");
@@ -138,6 +158,7 @@ std::string storageRoot()
 	std::lock_guard<std::mutex> lock(g_rootMutex);
 	if (!g_rootRead) {
 		g_rootRead = true;
+		finishStorageMove();   // (before the note is read: it may put a part back)
 		g_root = kConfigRoot;
 		if (FILE *f = std::fopen(kStorageFile, "r")) {
 			const std::string noted = noteRoot(f);
@@ -933,6 +954,15 @@ bool StorageMove::run(const std::string &from, const std::string &to, std::strin
 		h.wanted = helper && seen.compare(0, 6, "/data/") == 0;
 	}
 	c.helper = &h;
+	if (ok) {
+		const std::string j = journalPath();
+		mkdir(j.substr(0, j.find_last_of('/')).c_str(), 0777);   // (the note's folder)
+	}
+	if (ok && !journalAdd(from + "\n" + to, true)) {
+		why = journalPath() + " can't be written: " + std::strerror(errno);
+		ok = false;
+	}
+	std::vector<std::pair<std::string, std::string>> asides;   // (the new folder's copy put aside, where it was)
 	const uint64_t copyBegan = nowNs();
 	for (const char *part : storageParts()) {
 		if (!ok) {
@@ -950,12 +980,17 @@ bool StorageMove::run(const std::string &from, const std::string &to, std::strin
 			/* the new folder had one already (OGBox's data from before): the moved one wins, the
 			 * old one kept beside it */
 			const std::string aside = dst + ".old-" + std::to_string(static_cast<long long>(time(nullptr)));
+			journalAdd(std::string("aside ") + part + " " + aside, false);
 			if (rename(dst.c_str(), aside.c_str()) != 0) {
 				/* 1.0.4: not copied into it then (the two were mixed, the old one's files among the moved) */
 				why = dst + " is there already and can't be put aside (" + std::strerror(errno) + ")";
 				ok = false;
 				break;
 			}
+			asides.emplace_back(aside, dst);
+		}
+		if (!resuming) {
+			journalAdd(std::string("rename ") + part, false);
 		}
 		if (!resuming && rename(src.c_str(), dst.c_str()) == 0) {
 			const uint64_t b = treeBytes(dst);
@@ -998,10 +1033,18 @@ bool StorageMove::run(const std::string &from, const std::string &to, std::strin
 		for (const auto &r : renamed) {
 			rename(r.first.c_str(), r.second.c_str());   // what was renamed, back where it was
 		}
+		for (const auto &a : asides) {
+			struct stat st;
+			if (lstat(a.second.c_str(), &st) != 0) {
+				rename(a.first.c_str(), a.second.c_str());   // (1.1.1: the new folder's own copy, back in its place)
+			}
+		}
+		unlink(journalPath().c_str());
 		pshakux_log("storage: the move stopped: %s; the data folder stays %s (what was copied is left in %s)", why.c_str(),
 			from.c_str(), to.c_str());
 		return false;
 	}
+	unlink(journalPath().c_str());   // (the note names the new folder: nothing to put back)
 	for (const auto &p : copied) {
 		unlink(copyingMark(to + "/" + p.second).c_str());
 	}
@@ -1039,6 +1082,66 @@ bool StorageMove::run(const std::string &from, const std::string &to, std::strin
 	}
 	pshakux_log("storage: the data folder is now %s", to.c_str());
 	return true;
+}
+
+void finishStorageMove()
+{
+	FILE *f = std::fopen(journalPath().c_str(), "r");
+	if (!f) {
+		return;
+	}
+	std::vector<std::string> lines;
+	char line[2048];
+	while (std::fgets(line, sizeof(line), f)) {
+		lines.push_back(trim(line));
+	}
+	std::fclose(f);
+	std::string noted = kConfigRoot;
+	if (FILE *n = std::fopen(kStorageFile, "r")) {
+		const std::string r = noteRoot(n);
+		std::fclose(n);
+		if (!r.empty()) {
+			noted = r;
+		}
+	}
+	if (lines.size() >= 2 && !lines[0].empty() && !lines[1].empty() && noted == lines[0]) {
+		/* the note still names the old folder: what was renamed goes back, then what was put aside */
+		const std::string &from = lines[0], &to = lines[1];
+		pshakux_log("storage: a move from %s to %s stopped before its end: what it renamed is put back", from.c_str(), to.c_str());
+		for (size_t i = 2; i < lines.size(); i++) {
+			if (lines[i].compare(0, 7, "rename ") != 0) {
+				continue;
+			}
+			const std::string part = lines[i].substr(7), src = from + "/" + part, dst = to + "/" + part;
+			struct stat st;
+			if (part.empty() || part.find('/') != std::string::npos || lstat(src.c_str(), &st) == 0 || lstat(dst.c_str(), &st) != 0 ||
+				lstat(copyingMark(dst).c_str(), &st) == 0) {
+				continue;   // (not renamed, or a copy: the copy's own mark goes on with it)
+			}
+			if (rename(dst.c_str(), src.c_str()) == 0) {
+				pshakux_log("storage: %s put back in %s", part.c_str(), from.c_str());
+			} else {
+				pshakux_log("storage: %s can't be put back in %s (%s): it is in %s", part.c_str(), from.c_str(), std::strerror(errno),
+					to.c_str());
+			}
+		}
+		for (size_t i = 2; i < lines.size(); i++) {
+			if (lines[i].compare(0, 6, "aside ") != 0) {
+				continue;
+			}
+			const size_t sp = lines[i].find(' ', 6);
+			if (sp == std::string::npos) {
+				continue;
+			}
+			const std::string part = lines[i].substr(6, sp - 6), aside = lines[i].substr(sp + 1), dst = to + "/" + part;
+			struct stat st;
+			if (aside.compare(0, dst.size() + 5, dst + ".old-") == 0 && lstat(dst.c_str(), &st) != 0 && lstat(aside.c_str(), &st) == 0 &&
+				rename(aside.c_str(), dst.c_str()) == 0) {
+				pshakux_log("storage: %s's copy that was in %s put back", part.c_str(), to.c_str());
+			}
+		}
+	}
+	unlink(journalPath().c_str());
 }
 
 } // namespace ogbox

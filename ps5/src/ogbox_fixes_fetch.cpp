@@ -402,9 +402,22 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 		if (listed.count(path) || path.compare(0, 5, "mods/") != 0)
 			continue;
 		const std::string place = titleDir + "/" + path;
-		fetchedNow.erase(path);
-		if (unlink(place.c_str()) != 0)
+		/* only the copy this fetched: a file put there since (a build installed over it) stays, as a
+		 * developer build's own does above, and is this one's no more */
+		std::string have;
+		if (!sha.empty() && ReadAll(place, have, kMostBytes) && PS5Update::Sha256Hex(have.data(), have.size()) != sha)
+		{
+			fetchedNow.erase(path);
+			fixes_log("fixes: %s is no longer on GitHub; the file there is not the one fetched: kept", path.c_str());
 			continue;
+		}
+		if (unlink(place.c_str()) != 0)
+		{
+			if (errno == ENOENT)
+				fetchedNow.erase(path);   // (already gone; any other failure: asked again at the next fetch)
+			continue;
+		}
+		fetchedNow.erase(path);
 		report.removed++;
 		fixes_log("fixes: removed %s (no longer on GitHub)", path.c_str());
 		const size_t s1 = path.find('/', 5), s2 = path.find('/', s1 + 1);

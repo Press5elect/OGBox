@@ -100,11 +100,10 @@ namespace {
 std::vector<Option> makeOptions()
 {
 	std::vector<Option> o;
-	/* OGBox 0.0.1: the settings in eight sections, each about one thing (the picture, how games
-	 * run, the sound, the Xbox, its video modes, the network, the game list, the menus), with
-	 * shorter words; the keys and values are as before, so settings.txt and a game's own carry
-	 * over. */
-	// ---- Graphics: how the picture looks
+	/* In the settings screen's order: its pages and, on each, the groups of layout() below (the words
+	 * and choices are kept short; the keys and values never change, so settings.txt and a game's
+	 * settings carry over). settings.txt is written in this order too. */
+	// ---- Picture
 	o.push_back({ "render_scale", Section::Graphics, "Internal resolution",
 		"1x: the Xbox's default. 2x for a 1080p screen, 3x for a 1440p screen, 4x for a 4K screen. Above that the "
 		"picture is drawn larger than the screen and shrunk to it, smoother, at a much higher cost (7x to 12x: "
@@ -112,11 +111,13 @@ std::vector<Option> makeOptions()
 		{ { "1", "1x (Xbox default)" }, { "2", "2x" }, { "3", "3x" }, { "4", "4x" }, { "5", "5x" }, { "6", "6x" },
 			{ "7", "7x" }, { "8", "8x" }, { "9", "9x" }, { "10", "10x" }, { "11", "11x" }, { "12", "12x" } },
 		"1", true });
-	/* 0.0.9: 7x to 12x only when asked for (Settings > Advanced) */
-	o.push_back({ "high_res", Section::Performance, "Internal resolutions above 6x",
-		"Unlocks Internal resolution's 7x to 12x. Warning: performance may vary, and it may crash OGBox or the "
-		"console. A 720p game stops at 6x.",
-		{ { "0", "Off" }, { "1", "On" } }, "0", false });
+	o.push_back({ "aspect", Section::Graphics, "Aspect ratio", "The picture's shape on the TV. Auto: as the game draws it.",
+		{ { "auto", "Auto" }, { "4:3", "4:3" }, { "16:9", "16:9" }, { "stretch", "Stretch to the screen" } },
+		"auto", true });
+	/* 0.1.59: the overscan a TV hides, cropped (hakuX-lr's 3/80 a side: the picture keeps its shape) */
+	o.push_back({ "crop_overscan", Section::Graphics, "Crop overscan",
+		"Hides the picture's edges (3.75% a side) as a TV of the time did, where some games leave garbage or black "
+		"borders.", kOnOff, "0", true });
 	/* 0.1.58: the anti-aliasing (the key stays "fxaa": its "1" is FXAA, as before) */
 	o.push_back({ "fxaa", Section::Graphics, "Anti-aliasing",
 		"Smooths jagged edges. FXAA: the lightest and softest. SMAA: sharper. SSAA: the best picture quality, but it "
@@ -125,6 +126,11 @@ std::vector<Option> makeOptions()
 		"Sharpening brings back detail).",
 		{ { "0", "Off" }, { "1", "FXAA" }, { "smaa", "SMAA" }, { "ssaa", "SSAA" }, { "ssaa_smaa", "SSAA + SMAA" },
 			{ "quincunx", "Quincunx" } }, "0", true });
+	/* 0.0.9: SSAA's down-sampling filter (ssaa.frag: the box average, or Lanczos-2) */
+	o.push_back({ "ssaa_filter", Section::Graphics, "SSAA down-sampling",
+		"For SSAA: Soft: default. Sharp: a Lanczos filter, crisper edges and less shimmer on fine patterns, with a "
+		"faint halo along hard edges.",
+		{ { "soft", "Soft" }, { "sharp", "Sharp (Lanczos)" } }, "soft", true });
 	/* MSAA: the game's 3D drawn with the GPU's multisampling at the internal resolution (hakuX-native's
 	 * vk/back.c, NC_HLE_MSAA 2 or 4); with Anti-aliasing's filters or without */
 	o.push_back({ "msaa", Section::Graphics, "MSAA",
@@ -132,57 +138,6 @@ std::vector<Option> makeOptions()
 		"without blurring textures. 4x is smoother than 2x and costs more. Uses more video memory, the more at "
 		"higher internal resolutions.",
 		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" } }, "0", true });
-	/* 0.0.9: SSAA's down-sampling filter (ssaa.frag: the box average, or Lanczos-2) */
-	o.push_back({ "ssaa_filter", Section::Graphics, "SSAA down-sampling",
-		"For SSAA: Soft: default. Sharp: a Lanczos filter, crisper edges and less shimmer on fine patterns, with a "
-		"faint halo along hard edges.",
-		{ { "soft", "Soft" }, { "sharp", "Sharp (Lanczos)" } }, "soft", true });
-	/* 0.0.9: the CRT look (crt.frag), the picture's last pass */
-	o.push_back({ "crt", Section::Graphics, "CRT look",
-		"The picture as a TV of the time showed it: the scanlines between the game's lines (and, Strong, the "
-		"screen's red, green and blue stripes). Replaces the upscaling filter. Best on a 4K screen.",
-		{ { "off", "Off" }, { "light", "Light" }, { "strong", "Strong" } }, "off", true });
-	/* 0.0.9: HDR output (ogbox_main.cpp hdrUpdate, hdr.frag; the driver's ps5/patches/mesa-27/0019).
-	 * The app's, for the menus too: not a game's own. */
-	{
-		Option hdr{ "hdr", Section::Graphics, "HDR",
-			"Sends the picture to the TV as HDR10, with the game's brightest parts brighter (HDR highlights). Needs "
-			"the console's own HDR on (Settings > Screen and Video > Video Output) and a TV that takes HDR; without "
-			"them the picture stays SDR. The TV goes into HDR mode while OGBox runs whether this is on or off.",
-			kOnOff, "0", false };
-		hdr.now = true;
-		o.push_back(hdr);
-		Option white{ "hdr_white", Section::Graphics, "HDR white level",
-			"203 nits is HDR's reference level; raise it if the picture looks dim.",
-			hdrWhiteChoices(), "203", false };
-		white.now = true;
-		o.push_back(white);
-		Option peak{ "hdr_highlights", Section::Graphics, "HDR highlights",
-			"Set it to the TV's peak brightness. Off: the SDR picture.",
-			hdrPeakChoices(), "1000", false };
-		peak.now = true;
-		o.push_back(peak);
-	}
-	/* 0.0.9: the game's picture lighter or darker, its contrast and its colour (adjust.frag, a pass over
-	 * the picture before it is scaled: ogbox_main.cpp recordPost); a game's own, at once in a game */
-	o.push_back({ "pic_brightness", Section::Graphics, "Brightness",
-		"For a game that is too dark or too bright.",
-		rangeChoices(-50, 50, 5, "0 (default)"), "0", true });
-	o.push_back({ "pic_contrast", Section::Graphics, "Contrast",
-		"Spreads the game's darks and lights apart (+) or brings them together (-), about the middle grey. Much more "
-		"than +20 loses detail in the darkest and brightest parts.",
-		rangeChoices(-50, 50, 5, "0 (default)"), "0", true });
-	o.push_back({ "pic_colour", Section::Graphics, "Colour",
-		"More (+) or less (-) colour in the game's picture; -50 is black and white.",
-		rangeChoices(-50, 50, 5, "0 (default)", "(monochrome)"), "0", true });
-	/* 0.0.9: a pass over the picture before it is scaled (ogbox_main.cpp recordPost) */
-	o.push_back({ "deband", Section::Graphics, "Debanding",
-		"Smooths the colour bands in skies, fog and dark gradients, more visible at high internal resolutions; edges "
-		"and detail are kept. Low: the fine steps of 32-bit colour. High: the wider ones of 16-bit colour.",
-		{ { "0", "Off" }, { "low", "Low" }, { "high", "High" } }, "0", true });
-	o.push_back({ "aspect", Section::Graphics, "Aspect ratio", "The picture's shape on the TV. Auto: as the game draws it.",
-		{ { "auto", "Auto" }, { "4:3", "4:3" }, { "16:9", "16:9" }, { "stretch", "Stretch to the screen" } },
-		"auto", true });
 	/* 0.0.6: Bilinear (Sharp) and FSR1 (AMD's EASU) in place of Snapdragon GSR ("sgsr" reads as FSR1) */
 	o.push_back({ "upscale", Section::Graphics, "Upscaling filter",
 		"Bilinear: the default. FSR1 scales the picture up to 4K; it does nothing at an internal resolution above 4x.",
@@ -193,8 +148,13 @@ std::vector<Option> makeOptions()
 		"For FSR1: AMD's sharpening after the upscale (RCAS), as FSR1 is meant to be used. Medium: the default. "
 		"Off: FSR1's upscale alone, softer.",
 		{ { "off", "Off" }, { "low", "Low" }, { "medium", "Medium" }, { "high", "High" } }, "medium", true });
-	/* 0.0.1: the depth vertex programs store, exactly their screen-space z (hakuX-native's
-	 * shader/ff.h HLE_ZEXACT_IN_GLSL); off: the GPU's own, with its early depth test */
+	o.push_back({ "sharpen", Section::Graphics, "Sharpening", "CAS: sharpens the picture's edges and details.",
+		{ { "0", "Off" }, { "30", "Low" }, { "60", "Medium" }, { "90", "High" } }, "0", true });
+	/* 0.0.9: the CRT look (crt.frag), the picture's last pass */
+	o.push_back({ "crt", Section::Graphics, "CRT look",
+		"The picture as a TV of the time showed it: the scanlines between the game's lines (and, Strong, the "
+		"screen's red, green and blue stripes). Replaces the upscaling filter. Best on a 4K screen.",
+		{ { "off", "Off" }, { "light", "Light" }, { "strong", "Strong" } }, "off", true });
 	/* 0.0.7: the display's mode, asked of the driver at the title's start (Crux2's switches) */
 	o.push_back({ "output_refresh", Section::Graphics, "Display refresh rate",
 		"60 Hz: the default. 120 Hz: the console's display is put into its 119.88 Hz mode; each frame of a 60 fps game is "
@@ -223,8 +183,18 @@ std::vector<Option> makeOptions()
 	o.push_back({ "framegen_quality", Section::Graphics, "Optical flow quality",
 		"For FSR 3 optical flow: the picture the motion is found on (at most 540, 720 or 1080 lines).",
 		{ { "0", "Performance" }, { "1", "Balanced" }, { "2", "Best" } }, "1", true });
-	o.push_back({ "exact_depth", Section::Graphics, "Exact depth",
-		"Helps games that struggle with flickering textures.", kOnOff, "1", true });
+	/* 0.0.9: the game's picture lighter or darker, its contrast and its colour (adjust.frag, a pass over
+	 * the picture before it is scaled: ogbox_main.cpp recordPost); a game's own, at once in a game */
+	o.push_back({ "pic_brightness", Section::Graphics, "Brightness",
+		"For a game that is too dark or too bright.",
+		rangeChoices(-50, 50, 5, "0 (default)"), "0", true });
+	o.push_back({ "pic_contrast", Section::Graphics, "Contrast",
+		"Spreads the game's darks and lights apart (+) or brings them together (-), about the middle grey. Much more "
+		"than +20 loses detail in the darkest and brightest parts.",
+		rangeChoices(-50, 50, 5, "0 (default)"), "0", true });
+	o.push_back({ "pic_colour", Section::Graphics, "Colour",
+		"More (+) or less (-) colour in the game's picture; -50 is black and white.",
+		rangeChoices(-50, 50, 5, "0 (default)", "(monochrome)"), "0", true });
 	/* 0.0.3: dithering into 16-bit targets (hakuX's vk/draw.c NC_HLE_DITHER); 0.0.6: with Force 32-bit
 	 * colour (NC_HLE_FORCE32) as one of its choices */
 	o.push_back({ "dither", Section::Graphics, "16-bit dithering",
@@ -234,6 +204,32 @@ std::vector<Option> makeOptions()
 		"no dots; a few games look wrong with it. Off: no dots, but visible colour bands.",
 		{ { "off", "Off" }, { "xbox", "As on the Xbox" }, { "fine", "Scaled dithering" }, { "force32", "Force 32-bit" } },
 		"xbox", true });
+	/* 0.0.9: a pass over the picture before it is scaled (ogbox_main.cpp recordPost) */
+	o.push_back({ "deband", Section::Graphics, "Debanding",
+		"Smooths the colour bands in skies, fog and dark gradients, more visible at high internal resolutions; edges "
+		"and detail are kept. Low: the fine steps of 32-bit colour. High: the wider ones of 16-bit colour.",
+		{ { "0", "Off" }, { "low", "Low" }, { "high", "High" } }, "0", true });
+	/* 0.0.9: HDR output (ogbox_main.cpp hdrUpdate, hdr.frag; the driver's ps5/patches/mesa-27/0019).
+	 * The app's, for the menus too: not a game's own. */
+	{
+		Option hdr{ "hdr", Section::Graphics, "HDR",
+			"Sends the picture to the TV as HDR10, with the game's brightest parts brighter (HDR highlights). Needs "
+			"the console's own HDR on (Settings > Screen and Video > Video Output) and a TV that takes HDR; without "
+			"them the picture stays SDR. The TV goes into HDR mode while OGBox runs whether this is on or off.",
+			kOnOff, "0", false };
+		hdr.now = true;
+		o.push_back(hdr);
+		Option white{ "hdr_white", Section::Graphics, "HDR white level",
+			"203 nits is HDR's reference level; raise it if the picture looks dim.",
+			hdrWhiteChoices(), "203", false };
+		white.now = true;
+		o.push_back(white);
+		Option peak{ "hdr_highlights", Section::Graphics, "HDR highlights",
+			"Set it to the TV's peak brightness. Off: the SDR picture.",
+			hdrPeakChoices(), "1000", false };
+		peak.now = true;
+		o.push_back(peak);
+	}
 	/* 0.0.4: anisotropic filtering and sharpening (hakuX's NC_HLE_ANISO and NC_HLE_SHARPEN) */
 	o.push_back({ "aniso", Section::Graphics, "Anisotropic filtering",
 		"Textures seen at a slant stay sharp. Off: as the game draws them.",
@@ -270,12 +266,6 @@ std::vector<Option> makeOptions()
 		"same for a second. Text, masks, normal maps and pixel-art textures stay as they are. Uses up to 1 GB of "
 		"the GPU's memory. An HD texture pack's textures are not upscaled again.",
 		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" } }, "0", true });
-	/* 1.0.4: upscaled DXT textures kept in DXT (hakuX-native's tex/texbc.h; NC_HLE_TEXUP_BC=0 for RGBA8) */
-	o.push_back({ "tex_upscale_bc", Section::Graphics, "Upscaled texture format",
-		"For compressed (DXT) textures, which most games use: Compressed keeps the upscaled texture in the same "
-		"compressed format as the original, so the GPU reads 4 to 8 times less memory for it. Uncompressed stores "
-		"every texel in full: slower at 4x, with no block steps in the new detail.",
-		{ { "1", "Compressed" }, { "0", "Uncompressed" } }, "1", true });
 	/* RTE (Runtime Texture Enhancement, vendor/rte): the upscaled images made by RTE's compute filters
 	 * (NC_HLE_RTE=1, NC_HLE_RTE_ALGO), or by the core's own pass (Built-in). Test build GJ on the
 	 * console: RTE looked better at no frame-rate cost that could be measured, so it is the default. */
@@ -289,18 +279,25 @@ std::vector<Option> makeOptions()
 	o.push_back({ "tex_upscale_sharp", Section::Graphics, "Texture upscaling sharpening",
 		"For the FSR 1 + sharpening filter: how much AMD's sharpening adds to the upscaled textures.",
 		{ { "low", "Low" }, { "medium", "Medium" }, { "high", "High" } }, "medium", true });
+	/* 1.0.4: upscaled DXT textures kept in DXT (hakuX-native's tex/texbc.h; NC_HLE_TEXUP_BC=0 for RGBA8) */
+	o.push_back({ "tex_upscale_bc", Section::Graphics, "Upscaled texture format",
+		"For compressed (DXT) textures, which most games use: Compressed keeps the upscaled texture in the same "
+		"compressed format as the original, so the GPU reads 4 to 8 times less memory for it. Uncompressed stores "
+		"every texel in full: slower at 4x, with no block steps in the new detail.",
+		{ { "1", "Compressed" }, { "0", "Uncompressed" } }, "1", true });
 	/* 1.0.4: alpha-tested textures' smaller levels keep level 0's coverage (hakuX-native's tex/alpha_cov.h,
 	 * NC_HLE_ALPHA_AA 1 or 2) */
 	o.push_back({ "alpha_aa", Section::Graphics, "Foliage coverage",
 		"Leaves, grass and fences that thin out and flicker in the distance stay as full as up close. Alpha-tested: "
 		"the cut-out textures. And blended: blended ones too, for a game whose foliage is also see-through.",
 		{ { "0", "Off" }, { "1", "Alpha-tested" }, { "2", "Alpha-tested and blended" } }, "0", true });
-	o.push_back({ "sharpen", Section::Graphics, "Sharpening", "CAS: sharpens the picture's edges and details.",
-		{ { "0", "Off" }, { "30", "Low" }, { "60", "Medium" }, { "90", "High" } }, "0", true });
-	/* 0.1.59: the overscan a TV hides, cropped (hakuX-lr's 3/80 a side: the picture keeps its shape) */
-	o.push_back({ "crop_overscan", Section::Graphics, "Crop overscan",
-		"Hides the picture's edges (3.75% a side) as a TV of the time did, where some games leave garbage or black "
-		"borders.", kOnOff, "0", true });
+	o.push_back({ "ff_pixel_light", Section::Graphics, "Per-pixel lighting",
+		"The game's lights worked out for each pixel instead of each corner of a model: rounder highlights, no "
+		"lights that pop on large flat surfaces. Only for games lit without vertex programs; the log says if a game is.",
+		kOnOff, "0", true });
+	o.push_back({ "shadow_pcf", Section::Graphics, "Shadow softness",
+		"For games with shadow maps: softer shadow edges. Xbox (2x2): the Xbox's own filter. Soft, wide: as wide as Softer for the cost of Soft (four turned taps; a fine grain at 1x).",
+		{ { "0", "Xbox (2x2)" }, { "3", "Soft (3x3)" }, { "4", "Soft, wide (4 taps)" }, { "5", "Softer (5x5)" } }, "0", true });
 	/* 1.0.4: the core's lighting and shadow options (hakuX-native): 1x glow and blur targets read through a
 	 * B-spline (NC_HLE_SMALLRT_FILTER, the core's default on), shadow buffers' compare over 3 x 3 or 5 x 5
 	 * (NC_HLE_SHADOW_PCF), fixed-function lights per pixel (NC_HLE_FF_PIXEL_LIGHT), ambient occlusion from
@@ -317,13 +314,6 @@ std::vector<Option> makeOptions()
 		"Draws glow and blur effects at the Xbox's resolution, as the Xbox blends them: less ghosting round "
 		"lights above 1x. Off: more of them at the internal resolution.",
 		kOnOff, "1", true });
-	o.push_back({ "shadow_pcf", Section::Graphics, "Shadow softness",
-		"For games with shadow maps: softer shadow edges. Xbox (2x2): the Xbox's own filter. Soft, wide: as wide as Softer for the cost of Soft (four turned taps; a fine grain at 1x).",
-		{ { "0", "Xbox (2x2)" }, { "3", "Soft (3x3)" }, { "4", "Soft, wide (4 taps)" }, { "5", "Softer (5x5)" } }, "0", true });
-	o.push_back({ "ff_pixel_light", Section::Graphics, "Per-pixel lighting",
-		"The game's lights worked out for each pixel instead of each corner of a model: rounder highlights, no "
-		"lights that pop on large flat surfaces. Only for games lit without vertex programs; the log says if a game is.",
-		kOnOff, "0", true });
 	o.push_back({ "ao", Section::Graphics, "Ambient occlusion",
 		"Darkens corners and creases from the game's depth, drawn under the HUD. Works by itself for games without "
 		"vertex programs; for the others set Near and Far below (the log says which a game is and why none is drawn).",
@@ -345,15 +335,7 @@ std::vector<Option> makeOptions()
 	o.push_back({ "ao_fov", Section::Graphics, "Ambient occlusion field of view",
 		"For games drawn with vertex programs: the camera's vertical field of view.",
 		{ { "45", "45 degrees" }, { "60", "60 degrees" }, { "75", "75 degrees" }, { "90", "90 degrees" } }, "60", true });
-	// ---- Performance: how games run
-	/* 0.0.1: the HLE GPU's two threads (the push-buffer decoder, the renderer) on cores of their own */
-	o.push_back({ "gpu_cores", Section::Performance, "GPU on separate cores",
-		"Runs the Xbox GPU on processor cores of its own. Turn it off when a game stutters or freezes.", kOnOff, "1",
-		true });
-	// OGBox 0.1.29: hakuX PR #14 (pjperez), the app's "Frame pacing" (off by default)
-	o.push_back({ "frame_pacing", Section::Performance, "Frame pacing",
-		"Helps the input lag of a game whose drawing can't keep up.", kOnOff, "0", true });
-	o.push_back({ "uncapped", Section::Performance, "Uncapped frame rate", "For debugging only.", kOnOff, "0", true });
+	// ---- Performance and sound
 	/* OGBox 1.0.4: the speed limit (after ProsperoEden's): the Xbox's whole clock at a percentage (hakuX-native's
 	 * NC_SPEED: its timers, RDTSC, vblank and sound); changed in a running game it applies at once
 	 * (pshx_core_set_speed) */
@@ -364,6 +346,17 @@ std::vector<Option> makeOptions()
 		"the game). Not a frame-rate unlock. Changing it in a running game applies at once.",
 		{ { "100", "100% (Xbox speed)" }, { "150", "150%" }, { "200", "200%" }, { "300", "300%" }, { "0", "Unlimited" } },
 		"100", true });
+	/* 0.0.6: "Drive timing" turned over ("console_timing" 0 reads as on) */
+	o.push_back({ "fast_drive", Section::Console, "Fast disc drive", "Faster game loads; might freeze some games.",
+		kOnOff, "0", true });
+	/* 0.0.6: which corner ("1", as before: the top right) */
+	o.push_back({ "show_fps", Section::Interface, "FPS counter",
+		"The frame rate and frame time in a corner while playing.",
+		{ { "0", "Off" }, { "tl", "Top left" }, { "1", "Top right" }, { "bl", "Bottom left" }, { "br", "Bottom right" } }, "1", false });
+	// OGBox 0.1.29: hakuX PR #14 (pjperez), the app's "Frame pacing" (off by default)
+	o.push_back({ "frame_pacing", Section::Performance, "Frame pacing",
+		"Helps the input lag of a game whose drawing can't keep up.", kOnOff, "0", true });
+	o.push_back({ "uncapped", Section::Performance, "Uncapped frame rate", "For debugging only.", kOnOff, "0", true });
 	// 0.0.2: off by default (the console draws everything); on, a draw whose shader isn't built yet is skipped
 	o.push_back({ "async_shaders", Section::Performance, "Compile shaders in the background",
 		"The first time a game runs, expect hitches while this is off. On, the hitches are gone, but some textures or "
@@ -371,10 +364,6 @@ std::vector<Option> makeOptions()
 		kOnOff, "0", true });
 	o.push_back({ "prebuild_shaders", Section::Performance, "Build cached shaders at start",
 		"Builds the shaders a game used before, before it starts.", kOnOff, "1", true });
-	// ---- Audio (0.1.59's APU, hakuX-lr's: its DSP programs run, or the fast mix; the voices' resampler)
-	o.push_back({ "audio_dsp", Section::Audio, "Audio processing",
-		"Fast: the game's voices mixed directly. Full DSP: the Xbox's own audio programs run; experimental.",
-		{ { "fast", "Fast" }, { "full", "Full DSP" } }, "fast", true });
 	/* OGBox 1.0.2: the game's own mix, its DSP program's (the GP's output: NC_APU_MON=gp), by default;
 	 * the fast mix's routing of the 3D and effect bins (6 and up) is a table of DirectSound's, and
 	 * the reverb send is left out of it, so some games' balance was off */
@@ -383,62 +372,85 @@ std::vector<Option> makeOptions()
 		"balanced as the game sets them, with its reverb. Fast: OGBox mixes the voices itself; lighter, "
 		"without the game's effects. If the game's program stops making sound, that run switches to Fast.",
 		{ { "game", "As on the Xbox" }, { "fast", "Fast" } }, "game", true });
-	/* the MCPX's own resampler (xemu PR #3105, measured on a console) is the default */
-	o.push_back({ "audio_resampler", Section::Audio, "Resampler",
-		"Normal: the Xbox's own 8-point interpolation. Sinc: cleaner highs than the Xbox. Linear: a little dull.",
-		{ { "mcpx", "Normal" }, { "sinc", "Sinc" }, { "linear", "Linear" } }, "mcpx", true });
 	/* the 3D voices' HRTF filters (NC_APU_HRTF; the core's default is on) */
 	o.push_back({ "audio_hrtf", Section::Audio, "HRTF",
 		"Positional sound: the filters the Xbox puts on 3D voices so their direction can be heard on headphones. "
 		"Turn off for a plain pan.",
 		kOnOff, "1", true });
-	// ---- Console: the Xbox itself
+	// ---- Controller
+	{
+		for (int i = 0; i < static_cast<int>(XboxControl::Count); i++) {
+			const XboxControl c = static_cast<XboxControl>(i);
+			const bool startBack = c == XboxControl::Start || c == XboxControl::Back;
+			std::vector<Choice> choices;
+			for (const PadSource &s : padSources()) {
+				if (s.bits != src::automatic || startBack) {
+					choices.push_back({ s.value, s.label });
+				}
+			}
+			const PadMap def;
+			const char *defValue = "none";
+			for (const PadSource &s : padSources()) {
+				if (s.bits == def.source[i]) {
+					defValue = s.value;
+					break;
+				}
+			}
+			Option p{ padKey(c), Section::Controller, padLabel(c), "",
+				std::move(choices), defValue, true };
+			p.now = true;
+			o.push_back(p);
+		}
+		const std::vector<Choice> dead = { { "0", "Off" }, { "5", "5%" }, { "10", "10%" }, { "15", "15%" }, { "20", "20%" },
+			{ "25", "25%" }, { "30", "30%" }, { "35", "35%" }, { "40", "40%" } };
+		const auto add = [&](const char *key, const char *label, const char *description, std::vector<Choice> choices,
+			const char *def) {
+			Option p{ key, Section::Controller, label, description, std::move(choices), def, true };
+			p.now = true;
+			o.push_back(p);
+		};
+		add("pad_sticks", "Sticks", "Swapped: the left stick is the Xbox's right, and the right its left.", { { "normal", "Normal" }, { "swapped", "Swapped" } }, "normal");
+		add("pad_invert_ly", "Invert left stick", "Up is down and down is up.", kOnOff, "0");
+		add("pad_invert_ry", "Invert right stick", "Up is down and down is up.", kOnOff, "0");
+		add("pad_dead_l", "Left stick deadzone", "How far the stick moves before the game sees it: raise it if a game drifts.", dead, "0");
+		add("pad_dead_r", "Right stick deadzone", "How far the stick moves before the game sees it: raise it if a game drifts.", dead, "0");
+		add("pad_dead_t", "Trigger deadzone", "How far a trigger is pressed before the game sees it.", dead, "0");
+		/* 0.0.6: the rumble's strength, as PSWin's game profiles have it (a percent of what the game asks for) */
+		add("pad_rumble", "Rumble strength", "How strongly the controller rumbles when a game asks.", { { "0", "Off" }, { "10", "10%" }, { "20", "20%" }, { "30", "30%" },
+			{ "40", "40%" }, { "50", "50%" }, { "60", "60%" }, { "70", "70%" }, { "80", "80%" }, { "90", "90%" }, { "100", "100%" } },
+			"100");
+		/* 1.0.8: the Xbox Live Communicator (native/dev/xblc.c): a headset in each controller's slot A,
+		 * hearing that player's DualSense microphone; its speaker in the game's sound. Off until a
+		 * console has shown it working. */
+		add("comm", "Xbox Communicator", "A headset in each controller's first slot, for games with voice chat: the "
+			"game hears your DualSense's microphone (or a headset on it), and the voices it plays come out with "
+			"its sound.", kOnOff, "0");
+		add("comm_volume", "Microphone volume", "How loud your microphone is to the game.", { { "25", "25%" }, { "50", "50%" },
+			{ "75", "75%" }, { "100", "100%" }, { "150", "150%" }, { "200", "200%" }, { "300", "300%" }, { "400", "400%" } },
+			"100");
+	}
+	// ---- XBOX
 	o.push_back({ "language", Section::Console, "Language",
 		"Affects the in-game language. Auto uses the PS5's system language, or English where the Xbox has no such language.",
 		{ { "auto", "Auto (PS5 language)" }, { "en", "English" }, { "ja", "Japanese" }, { "de", "Deutsch" },
 			{ "fr", "Fran\xC3\xA7" "ais" }, { "es", "Espa\xC3\xB1ol" }, { "it", "Italiano" }, { "ko", "Korean" },
 			{ "zh", "Chinese" }, { "pt", "Portugu\xC3\xAAs" } },
 		"auto", true });
-	/* 0.0.7: the boot log kept in memory, written only when something goes wrong (ps5_bootlog.cpp) */
-	o.push_back({ "log_mode", Section::Performance, "Boot log",
-		"Only when something goes wrong: the log is kept in memory and written to ogbox-boot.log only after a crash, a "
-		"failed game, 15 s without a new frame, or the quick menu's Save the Log (no writing to the drive otherwise). "
-		"Always written: every line goes to the file as it happens. Takes effect at the next start of OGBox.",
-		{ { "problems", "Only when something goes wrong" }, { "always", "Always written" } }, "problems", false });
-	/* 1.0.4: the cache drives' write-back through the write broker (platform/ps5_wbremote.h): the console
-	 * holds a title's own writes back after about 1.3 GiB, the broker's (a payload) not */
-	o.push_back({ "fast_writes", Section::Performance, "Fast writes on the console's storage (helper)",
-		"On: with the data folder on the console's storage, a helper started with the game writes what the game puts on "
-		"its cache drives (the console slows OGBox's own writes down after about 1.3 GB written, the helper's not). If "
-		"the helper can't start or stops, OGBox writes them itself. Nothing changes with the data folder on USB storage. "
-		"Takes effect at the next start of a game.", kOnOff, "1", false });
-	/* 1.0.4: Settings > Advanced > Diagnostics: two of the core's A/B switches for a test run (coreArgs: the
-	 * environment switches hakuX-native reads); they were one "Core experiment" choice until 1.0.4 */
-	o.push_back({ "one_gpu_device", Section::Performance, "One GPU device",
-		"For testing only: the emulator's graphics render on the same GPU device as OGBox's own and the picture is "
-		"copied on the GPU, not read back. Off: two devices, as normal. Takes effect at the next start of a game.",
-		kOnOff, "0", true });
-	o.push_back({ "guest_ram_import", Section::Performance, "Guest RAM imported",
-		"For testing only: the Xbox's RAM is imported into the GPU, so vertex data is read in place instead of "
-		"copied. Off: copied, as normal. Takes effect at the next start of a game.", kOnOff, "0", true });
-	/* 1.0.5: Crux2's Mesa patch 0021 (RADV_PS5_STREAM_ZERO, read once by the driver: ogbox_display.cpp sets it
-	 * before the first Vulkan call, so a change waits for OGBox's next start); on by default from 1.0.5's
-	 * release, after test build FI ran with it on */
-	o.push_back({ "stream_zero", Section::Performance, "Fast buffer clearing",
-		"The graphics driver clears new memory with a faster method (it can shorten hitches when large render "
-		"targets are made). On: the default. Off: the usual way. Takes effect the next time OGBox starts.", kOnOff, "1", false });
-	/* 1.0.9 (test build GU): the game's XBE switch in process (hakuX-native's nc_core_reboot) */
-	o.push_back({ "xbe_switch", Section::Console, "Switch programs without restarting",
-		"When a game starts another of its programs (some do between the menus and a level), the next "
-		"one starts in place: the last picture stays on screen and a 120 Hz screen mode is kept. Off: OGBox starts "
-		"again with it and the screen goes black meanwhile, as before. Takes effect at the next start of a game.",
-		kOnOff, "1", true });   // 1.0.9: on by default (the owner's word, after GU)
-	o.push_back({ "console_ram", Section::Console, "Memory",
-		"The Xbox's RAM. Auto: 128 MB only when a patch needs it to run. 64 MB: the Xbox's default.",
-		{ { "auto", "Auto" }, { "64", "64 MB" }, { "128", "128 MB" } }, "auto", true });
-	/* 0.0.6: "Drive timing" turned over ("console_timing" 0 reads as on) */
-	o.push_back({ "fast_drive", Section::Console, "Fast disc drive", "Faster game loads; might freeze some games.",
-		kOnOff, "0", true });
+	o.push_back({ "av_pack", Section::Video, "Video cable", "The cable the Xbox thinks it has: it decides which video modes games may use.",
+		{ { "hdtv", "HDTV (component): all modes" }, { "standard", "Standard AV (composite): 480i only" },
+			{ "svideo", "S-Video: 480i only" } },
+		"hdtv", true });
+	o.push_back({ "screen_format", Section::Video, "Screen format",
+		"The TV the Xbox thinks it has. Games that support widescreen or letterbox use it.",
+		{ { "normal", "Normal (4:3)" }, { "letterbox", "Letterbox" }, { "widescreen", "Widescreen (16:9)" } },
+		"normal", true });
+	o.push_back({ "480p", Section::Video, "480p", "Progressive 640x480 instead of interlaced.", kOnOff, "1", true });
+	o.push_back({ "720p", Section::Video, "720p",
+		"1280x720 in games that offer it. Heavier: consider a lower resolution scale.", kOnOff, "0", true });
+	o.push_back({ "1080i", Section::Video, "1080i",
+		"1920x1080 in the few games that offer it. Much heavier: use resolution scale 1x.", kOnOff, "0", true });
+	o.push_back({ "pal60", Section::Video, "PAL 60 Hz",
+		"European games run at 60 Hz instead of 50 Hz where they offer it.", kOnOff, "0", true });
 	{
 		Option days{ "clock_days", Section::Console, "Clock offset: days",
 			"Moves the Xbox's clock from the PS5's time. Games date their saves by it, and some hold events on given "
@@ -455,18 +467,6 @@ std::vector<Option> makeOptions()
 		hours.unit = " hours";
 		o.push_back(hours);
 	}
-	// ---- Video modes: the Xbox's own video settings
-	o.push_back({ "screen_format", Section::Video, "Screen format",
-		"The TV the Xbox thinks it has. Games that support widescreen or letterbox use it.",
-		{ { "normal", "Normal (4:3)" }, { "letterbox", "Letterbox" }, { "widescreen", "Widescreen (16:9)" } },
-		"normal", true });
-	o.push_back({ "480p", Section::Video, "480p", "Progressive 640x480 instead of interlaced.", kOnOff, "1", true });
-	o.push_back({ "720p", Section::Video, "720p",
-		"1280x720 in games that offer it. Heavier: consider a lower resolution scale.", kOnOff, "0", true });
-	o.push_back({ "1080i", Section::Video, "1080i",
-		"1920x1080 in the few games that offer it. Much heavier: use resolution scale 1x.", kOnOff, "0", true });
-	o.push_back({ "pal60", Section::Video, "PAL 60 Hz",
-		"European games run at 60 Hz instead of 50 Hz where they offer it.", kOnOff, "0", true });
 	/* OGBox: the Xbox hard disk's size the kernel reports (hakuX's NC_HDD_SIZE_GB): the folder has no
 	 * size of its own; a retail-sized E: holding more than it had nothing free for a game */
 	o.push_back({ "hdd_size", Section::Console, "Hard disk size",
@@ -476,17 +476,62 @@ std::vector<Option> makeOptions()
 		{ { "auto", "Automatic" }, { "8", "8 GB (the Xbox's)" }, { "16", "16 GB" }, { "32", "32 GB" },
 			{ "64", "64 GB" }, { "128", "128 GB" } },
 		"auto", false });
-	o.push_back({ "av_pack", Section::Video, "Video cable", "The cable the Xbox thinks it has: it decides which video modes games may use.",
-		{ { "hdtv", "HDTV (component): all modes" }, { "standard", "Standard AV (composite): 480i only" },
-			{ "svideo", "S-Video: 480i only" } },
-		"hdtv", true });
-	// ---- Network
-	o.push_back({ "network", Section::Network, "Connection",
-		"System link: play with the consoles on your network, or over the Internet through XLink Kai. Xbox Live through "
-		"Insignia is set for each game: a game's Settings > Network.",
-		{ { "off", "Off (no cable)" }, { "lan", "LAN: consoles on this network" },
-			{ "kai", "XLink Kai: over the Internet" } },
-		"off", false });
+	// ---- Advanced
+	/* 0.0.9: 7x to 12x only when asked for (Settings > Advanced) */
+	o.push_back({ "high_res", Section::Graphics, "Internal resolutions above 6x",
+		"Unlocks Internal resolution's 7x to 12x. Warning: performance may vary, and it may crash OGBox or the "
+		"console. A 720p game stops at 6x.",
+		{ { "0", "Off" }, { "1", "On" } }, "0", false });
+	/* 0.0.1: the depth vertex programs store, exactly their screen-space z (hakuX-native's
+	 * shader/ff.h HLE_ZEXACT_IN_GLSL); off: the GPU's own, with its early depth test */
+	o.push_back({ "exact_depth", Section::Graphics, "Exact depth",
+		"Helps games that struggle with flickering textures.", kOnOff, "1", true });
+	/* 0.0.1: the HLE GPU's two threads (the push-buffer decoder, the renderer) on cores of their own */
+	o.push_back({ "gpu_cores", Section::Performance, "GPU on separate cores",
+		"Runs the Xbox GPU on processor cores of its own. Turn it off when a game stutters or freezes.", kOnOff, "1",
+		true });
+	/* the MCPX's own resampler (xemu PR #3105, measured on a console) is the default */
+	o.push_back({ "audio_resampler", Section::Audio, "Resampler",
+		"Normal: the Xbox's own 8-point interpolation. Sinc: cleaner highs than the Xbox. Linear: a little dull.",
+		{ { "mcpx", "Normal" }, { "sinc", "Sinc" }, { "linear", "Linear" } }, "mcpx", true });
+	o.push_back({ "console_ram", Section::Console, "Memory",
+		"The Xbox's RAM. Auto: 128 MB only when a patch needs it to run. 64 MB: the Xbox's default.",
+		{ { "auto", "Auto" }, { "64", "64 MB" }, { "128", "128 MB" } }, "auto", true });
+	/* 1.0.9 (test build GU): the game's XBE switch in process (hakuX-native's nc_core_reboot) */
+	o.push_back({ "xbe_switch", Section::Console, "Switch programs without restarting",
+		"When a game starts another of its programs (some do between the menus and a level), the next "
+		"one starts in place: the last picture stays on screen and a 120 Hz screen mode is kept. Off: OGBox starts "
+		"again with it and the screen goes black meanwhile, as before. Takes effect at the next start of a game.",
+		kOnOff, "1", true });   // 1.0.9: on by default (the owner's word, after GU)
+	/* 1.0.4: the cache drives' write-back through the write broker (platform/ps5_wbremote.h): the console
+	 * holds a title's own writes back after about 1.3 GiB, the broker's (a payload) not */
+	o.push_back({ "fast_writes", Section::Performance, "Fast writes on the console's storage (helper)",
+		"On: with the data folder on the console's storage, a helper started with the game writes what the game puts on "
+		"its cache drives (the console slows OGBox's own writes down after about 1.3 GB written, the helper's not). If "
+		"the helper can't start or stops, OGBox writes them itself. Nothing changes with the data folder on USB storage. "
+		"Takes effect at the next start of a game.", kOnOff, "1", false });
+	/* 0.0.7: the boot log kept in memory, written only when something goes wrong (ps5_bootlog.cpp) */
+	o.push_back({ "log_mode", Section::Performance, "Boot log",
+		"Only when something goes wrong: the log is kept in memory and written to ogbox-boot.log only after a crash, a "
+		"failed game, 15 s without a new frame, or the quick menu's Save the Log (no writing to the drive otherwise). "
+		"Always written: every line goes to the file as it happens. Takes effect at the next start of OGBox.",
+		{ { "problems", "Only when something goes wrong" }, { "always", "Always written" } }, "problems", false });
+	/* 1.0.4: Settings > Advanced > Diagnostics: two of the core's A/B switches for a test run (coreArgs: the
+	 * environment switches hakuX-native reads); they were one "Core experiment" choice until 1.0.4 */
+	o.push_back({ "one_gpu_device", Section::Performance, "One GPU device",
+		"For testing only: the emulator's graphics render on the same GPU device as OGBox's own and the picture is "
+		"copied on the GPU, not read back. Off: two devices, as normal. Takes effect at the next start of a game.",
+		kOnOff, "0", true });
+	o.push_back({ "guest_ram_import", Section::Performance, "Guest RAM imported",
+		"For testing only: the Xbox's RAM is imported into the GPU, so vertex data is read in place instead of "
+		"copied. Off: copied, as normal. Takes effect at the next start of a game.", kOnOff, "0", true });
+	/* 1.0.5: Crux2's Mesa patch 0021 (RADV_PS5_STREAM_ZERO, read once by the driver: ogbox_display.cpp sets it
+	 * before the first Vulkan call, so a change waits for OGBox's next start); on by default from 1.0.5's
+	 * release, after test build FI ran with it on */
+	o.push_back({ "stream_zero", Section::Performance, "Fast buffer clearing",
+		"The graphics driver clears new memory with a faster method (it can shorten hitches when large render "
+		"targets are made). On: the default. Off: the usual way. Takes effect the next time OGBox starts.", kOnOff, "1", false });
+	// ---- Network and shares
 	/* 1.0.4: Xbox Live through Insignia, a game's choice (off unless chosen for it): with it on the game runs
 	 * as on the Xbox (Settings::online: no patch, mod, cheat or trainer, the Xbox's speed; the menus keep
 	 * the Mods screen shut). Insignia bans players whose games run patched or faster, and nobody plays
@@ -503,6 +548,19 @@ std::vector<Option> makeOptions()
 		"Games connect to Insignia only with Xbox Live: Insignia on in their own settings.",
 		kOnOff, "0", false });
 	{
+		Option dns{ "insignia_dns", Section::Network, "DNS server",
+			"Insignia's (46.101.64.175) when empty. Change it only if your provider blocks that one.",
+			{}, "", false };
+		dns.text = true;
+		o.push_back(dns);
+	}
+	o.push_back({ "network", Section::Network, "Connection",
+		"System link: play with the consoles on your network, or over the Internet through XLink Kai. Xbox Live through "
+		"Insignia is set for each game: a game's Settings > Network.",
+		{ { "off", "Off (no cable)" }, { "lan", "LAN: consoles on this network" },
+			{ "kai", "XLink Kai: over the Internet" } },
+		"off", false });
+	{
 		Option peers{ "lan_peers", Section::Network, "Other consoles",
 			"Consoles the network's broadcasts don't reach, by address, separated by commas: 10.147.17.5, 10.147.17.9:3075.",
 			{}, "", false };
@@ -513,11 +571,6 @@ std::vector<Option> makeOptions()
 			{}, "", false };
 		kai.text = true;
 		o.push_back(kai);
-		Option dns{ "insignia_dns", Section::Network, "DNS server",
-			"Insignia's (46.101.64.175) when empty. Change it only if your provider blocks that one.",
-			{}, "", false };
-		dns.text = true;
-		o.push_back(dns);
 	}
 	// 0.0.8: the saves kept in sync with a share or a USB drive (ogbox_save_sync.h)
 	o.push_back({ "save_sync", Section::Network, "Keep saves in sync",
@@ -533,7 +586,7 @@ std::vector<Option> makeOptions()
 		place.text = true;
 		o.push_back(place);
 	}
-	// ---- Game list (OGBox 0.1.43): which places its left column shows
+	// ---- Game list
 	{
 		const auto place = [&o](const char *key, const char *label, const char *description,
 						 std::vector<Choice> choices, const char *def) {
@@ -566,18 +619,11 @@ std::vector<Option> makeOptions()
 				{ "bookcase", "Bookcase" }, { "table", "Table" }, { "showcase", "Showcase" }, { "wheel", "Wheel" },
 				{ "wall", "Wall" }, { "discs", "Discs" } },
 			"covers");
-		place("list_layout", "View", "The folder's discs as a list, or as a grid of their covers.",
-			{ { "list", "List" }, { "grid", "Grid of covers" } }, "list");
-		place("list_names", "Names", "The discs' names as their files have them, or without the extension and the "
-			"bracketed parts (region, languages, revision).",
-			{ { "file", "File names" }, { "short", "Short names" } }, "file");
 		place("list_sort", "Order", "The folder's discs by name, or the ones played last first.",
 			{ { "name", "By name" }, { "played", "Last played first" } }, "name");
 		place("list_sizes", "Disc sizes", "Each disc's size beside its name.", kOnOff, "1");
-		place("list_details", "Details panel", "The selected disc's details on the right: its cover, its database "
-			"entry (Redump's name, region, languages, serial), its mods and patches.", kOnOff, "1");
 	}
-	// ---- Interface: OGBox's menus
+	// ---- Interface
 	{
 		/* 0.1.52 */
 		Option theme{ "theme", Section::Interface, "Theme",
@@ -601,28 +647,6 @@ std::vector<Option> makeOptions()
 		intro.now = true;
 		o.push_back(intro);
 	}
-	{
-		/* 0.0.1: the updater (Crux2's) */
-		Option up{ "update_check", Section::Interface, "Look for updates at start",
-			"Asks GitHub whether a newer OGBox is out each time OGBox starts, and offers it with what is new. "
-			"Nothing is downloaded without asking. Settings > Updates asks at any time.",
-			kOnOff, "1", false };
-		up.now = true;
-		o.push_back(up);
-	}
-	{
-		/* 1.0.2: game fixes from GitHub (ogbox_fixes_fetch.h) */
-		Option fx{ "fixes_fetch", Section::Interface, "Download game fixes at start",
-			"Each time OGBox starts, fetches the newest game fixes, mods and XBE patches from OGBox's GitHub, "
-			"so a fixed game needs no new OGBox. Says which games got fixes.",
-			kOnOff, "1", false };
-		fx.now = true;
-		o.push_back(fx);
-	}
-	/* 0.0.6: which corner ("1", as before: the top right) */
-	o.push_back({ "show_fps", Section::Interface, "FPS counter",
-		"The frame rate and frame time in a corner while playing.",
-		{ { "0", "Off" }, { "tl", "Top left" }, { "1", "Top right" }, { "bl", "Bottom left" }, { "br", "Bottom right" } }, "1", false });
 	{
 		/* 0.1.53 */
 		Option qm{ "quick_menu", Section::Interface, "Quick menu button",
@@ -689,57 +713,24 @@ std::vector<Option> makeOptions()
 		adv.now = true;
 		o.push_back(adv);
 	}
-	// ---- Controller: which DualSense button is each of the Xbox's, the sticks, the deadzones
+	// ---- Updates
 	{
-		for (int i = 0; i < static_cast<int>(XboxControl::Count); i++) {
-			const XboxControl c = static_cast<XboxControl>(i);
-			const bool startBack = c == XboxControl::Start || c == XboxControl::Back;
-			std::vector<Choice> choices;
-			for (const PadSource &s : padSources()) {
-				if (s.bits != src::automatic || startBack) {
-					choices.push_back({ s.value, s.label });
-				}
-			}
-			const PadMap def;
-			const char *defValue = "none";
-			for (const PadSource &s : padSources()) {
-				if (s.bits == def.source[i]) {
-					defValue = s.value;
-					break;
-				}
-			}
-			Option p{ padKey(c), Section::Controller, padLabel(c), "",
-				std::move(choices), defValue, true };
-			p.now = true;
-			o.push_back(p);
-		}
-		const std::vector<Choice> dead = { { "0", "Off" }, { "5", "5%" }, { "10", "10%" }, { "15", "15%" }, { "20", "20%" },
-			{ "25", "25%" }, { "30", "30%" }, { "35", "35%" }, { "40", "40%" } };
-		const auto add = [&](const char *key, const char *label, const char *description, std::vector<Choice> choices,
-			const char *def) {
-			Option p{ key, Section::Controller, label, description, std::move(choices), def, true };
-			p.now = true;
-			o.push_back(p);
-		};
-		add("pad_sticks", "Sticks", "Swapped: the left stick is the Xbox's right, and the right its left.", { { "normal", "Normal" }, { "swapped", "Swapped" } }, "normal");
-		add("pad_invert_ly", "Invert left stick", "Up is down and down is up.", kOnOff, "0");
-		add("pad_invert_ry", "Invert right stick", "Up is down and down is up.", kOnOff, "0");
-		add("pad_dead_l", "Left stick deadzone", "How far the stick moves before the game sees it: raise it if a game drifts.", dead, "0");
-		add("pad_dead_r", "Right stick deadzone", "How far the stick moves before the game sees it: raise it if a game drifts.", dead, "0");
-		add("pad_dead_t", "Trigger deadzone", "How far a trigger is pressed before the game sees it.", dead, "0");
-		/* 0.0.6: the rumble's strength, as PSWin's game profiles have it (a percent of what the game asks for) */
-		add("pad_rumble", "Rumble strength", "How strongly the controller rumbles when a game asks.", { { "0", "Off" }, { "10", "10%" }, { "20", "20%" }, { "30", "30%" },
-			{ "40", "40%" }, { "50", "50%" }, { "60", "60%" }, { "70", "70%" }, { "80", "80%" }, { "90", "90%" }, { "100", "100%" } },
-			"100");
-		/* 1.0.8: the Xbox Live Communicator (native/dev/xblc.c): a headset in each controller's slot A,
-		 * hearing that player's DualSense microphone; its speaker in the game's sound. Off until a
-		 * console has shown it working. */
-		add("comm", "Xbox Communicator", "A headset in each controller's first slot, for games with voice chat: the "
-			"game hears your DualSense's microphone (or a headset on it), and the voices it plays come out with "
-			"its sound.", kOnOff, "0");
-		add("comm_volume", "Microphone volume", "How loud your microphone is to the game.", { { "25", "25%" }, { "50", "50%" },
-			{ "75", "75%" }, { "100", "100%" }, { "150", "150%" }, { "200", "200%" }, { "300", "300%" }, { "400", "400%" } },
-			"100");
+		/* 0.0.1: the updater (Crux2's) */
+		Option up{ "update_check", Section::Interface, "Look for updates at start",
+			"Asks GitHub whether a newer OGBox is out each time OGBox starts, and offers it with what is new. "
+			"Nothing is downloaded without asking. Settings > Updates asks at any time.",
+			kOnOff, "1", false };
+		up.now = true;
+		o.push_back(up);
+	}
+	{
+		/* 1.0.2: game fixes from GitHub (ogbox_fixes_fetch.h) */
+		Option fx{ "fixes_fetch", Section::Interface, "Download game fixes at start",
+			"Each time OGBox starts, fetches the newest game fixes, mods and XBE patches from OGBox's GitHub, "
+			"so a fixed game needs no new OGBox. Says which games got fixes.",
+			kOnOff, "1", false };
+		fx.now = true;
+		o.push_back(fx);
 	}
 	return o;
 }
@@ -763,9 +754,21 @@ void readFile(const std::string &path, std::map<std::string, std::string> &out)
 	if (!f) {
 		return;
 	}
-	char line[1024];
-	while (std::fgets(line, sizeof(line), f)) {
-		const std::string s = trim(line);
+	char part[1024];
+	std::string whole;
+	for (;;) {
+		/* a line of any length (the quick menu's layout can pass one buffer's: its end was cut off) */
+		const bool got = std::fgets(part, sizeof(part), f) != nullptr;
+		if (got) {
+			whole += part;
+			if (whole.back() != '\n') {
+				continue;   // (more of this line to come, or the file's end: the next read says)
+			}
+		} else if (whole.empty()) {
+			break;
+		}
+		const std::string s = trim(whole);
+		whole.clear();
 		if (s.empty() || s[0] == '#') {
 			continue;
 		}
@@ -824,38 +827,6 @@ void writeFile(const std::string &path, const std::map<std::string, std::string>
 
 } // namespace
 
-const char *sectionName(Section s)
-{
-	switch (s) {
-	case Section::Graphics: return "Graphics";
-	case Section::Performance: return "Performance";
-	case Section::Audio: return "Audio";
-	case Section::Console: return "Console";
-	case Section::Video: return "Video modes";
-	case Section::Network: return "Network and shares";
-	case Section::Library: return "Game list";
-	case Section::Interface: return "Interface";
-	case Section::Controller: return "Controller";
-	default: return "";
-	}
-}
-
-const char *sectionHelp(Section s)
-{
-	switch (s) {
-	case Section::Graphics: return "How the picture looks: its resolution, anti-aliasing, shape and scaling.";
-	case Section::Performance: return "How games run: the processor cores, frame pacing and shaders.";
-	case Section::Audio: return "How the Xbox's sound is made.";
-	case Section::Console: return "The Xbox itself: its language, memory, drive timing and clock.";
-	case Section::Video: return "The Xbox's own video settings, as its dashboard sets them. Games that support a mode use it.";
-	case Section::Network: return "Xbox Live through Insignia, or system link with consoles on your network or over XLink Kai.";
-	case Section::Library: return "Which places the game list shows, and how it looks. Changes apply at once.";
-	case Section::Interface: return "OGBox's menus: the theme, updates, the FPS counter, the quick menu button and accessibility.";
-	case Section::Controller: return "Which DualSense button is each of the Xbox's, the sticks and their deadzones. A game can have its own.";
-	default: return "";
-	}
-}
-
 const std::vector<Option> &options()
 {
 	static const std::vector<Option> all = makeOptions();
@@ -870,6 +841,68 @@ const Option *option(const std::string &key)
 		}
 	}
 	return nullptr;
+}
+
+const std::vector<Group> &layout()
+{
+	static const std::vector<Group> l = {
+		// ---- Picture: what is seen first, then the screen, then the game's textures and lights
+		{ Page::Picture, "", { "render_scale", "aspect", "crop_overscan" } },
+		{ Page::Picture, "Anti-aliasing", { "fxaa", "ssaa_filter", "msaa" } },
+		{ Page::Picture, "Scaling and sharpening", { "upscale", "fsr_sharpness", "sharpen", "crt" } },
+		{ Page::Picture, "Display", { "output_refresh", "vrr" } },
+		{ Page::Picture, "Frame generation", { "framegen", "framegen_rate", "framegen_quality" } },
+		{ Page::Picture, "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour", "dither", "deband" } },
+		{ Page::Picture, "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
+		{ Page::Picture, "Texture filtering", { "aniso", "lod_bias", "tex_role" } },
+		{ Page::Picture, "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
+			"tex_upscale_bc", "alpha_aa" } },
+		{ Page::Picture, "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "glow_rule", "ao",
+			"ao_strength", "ao_radius", "ao_near", "ao_far", "ao_fov" } },
+		// ---- Performance and sound: what a player tunes most
+		{ Page::Performance, "", { "speed_limit", "fast_drive" } },
+		{ Page::Performance, "Frame rate", { "show_fps", "frame_pacing", "uncapped" } },
+		{ Page::Performance, "Shaders", { "async_shaders", "prebuild_shaders" } },
+		{ Page::Performance, "Sound", { "audio_mixing", "audio_hrtf" } },
+		// ---- Controller: the buttons on the controller's picture, in its order (left column, then right)
+		{ Page::Controller, "", { "pad_lt", "pad_lthumb", "pad_up", "pad_down", "pad_left", "pad_right", "pad_back", "pad_rt",
+			"pad_y", "pad_x", "pad_b", "pad_a", "pad_white", "pad_black", "pad_start", "pad_rthumb" } },
+		{ Page::Controller, "Sticks and triggers", { "pad_sticks", "pad_invert_ly", "pad_invert_ry", "pad_dead_l", "pad_dead_r",
+			"pad_dead_t" } },
+		{ Page::Controller, "Rumble", { "pad_rumble" } },
+		{ Page::Controller, "Voice", { "comm", "comm_volume" } },
+		// ---- XBOX: the Xbox's own settings, as its dashboard has them
+		{ Page::Xbox, "", { "language" } },
+		{ Page::Xbox, "Video", { "av_pack", "screen_format", "480p", "720p", "1080i", "pal60" } },
+		{ Page::Xbox, "Clock", { "clock_days", "clock_hours" } },
+		{ Page::Xbox, "Xbox hard disk", { "hdd_size" } },
+		// ---- Advanced: the emulator's own switches (hidden till asked for)
+		{ Page::Advanced, "Graphics", { "high_res", "exact_depth", "gpu_cores" } },
+		{ Page::Advanced, "Sound", { "audio_resampler" } },
+		{ Page::Advanced, "Xbox", { "console_ram", "xbe_switch" } },
+		{ Page::Advanced, "Storage and log", { "fast_writes", "log_mode" } },
+		{ Page::Advanced, "Diagnostics", { "one_gpu_device", "guest_ram_import", "stream_zero" } },
+		// ---- Network and shares
+		{ Page::Network, "Xbox Live", { "insignia", "dash_insignia", "insignia_dns" } },
+		{ Page::Network, "System link", { "network", "lan_peers", "kai_engine" } },
+		{ Page::Network, "Saves", { "save_sync", "save_sync_place" } },
+		// ---- Game list
+		{ Page::List, "Places", { "list_games", "list_internal", "list_usb", "list_ext", "list_network" } },
+		{ Page::List, "How it looks", { "home_layout", "list_covers", "list_sort", "list_sizes" } },
+		// ---- Interface: OGBox's menus
+		{ Page::Interface, "", { "theme", "rain", "startup_video" } },
+		{ Page::Interface, "DualSense", { "quick_menu", "circle_confirms", "menu_vibration", "light_bar" } },
+		{ Page::Interface, "Accessibility", { "text_size", "high_contrast", "reduce_motion" } },
+		{ Page::Interface, "Advanced", { "show_advanced" } },
+		// ---- Updates
+		{ Page::Updates, "", { "update_check", "fixes_fetch" } },
+	};
+	return l;
+}
+
+bool unlisted(const std::string &key)
+{
+	return key == "quick_layout";   // (edited in the quick menu: TRIANGLE there)
 }
 
 std::string gameSettingsPath(const std::string &key)
@@ -935,6 +968,13 @@ void Settings::setGlobal(const std::string &key, const std::string &v)
 	if (!o) {
 		return;
 	}
+	{
+		/* 1.1.1: as it is already (a direction held at the end of its choices): nothing written or logged */
+		const auto it = globalValues.find(key);
+		if (v == o->def ? it == globalValues.end() : it != globalValues.end() && it->second == v) {
+			return;
+		}
+	}
 	if (v == o->def) {
 		globalValues.erase(key);
 	} else {
@@ -949,6 +989,12 @@ void Settings::setOverride(const std::string &key, const std::string &v)
 	const Option *o = option(key);
 	if (!o || !o->perGame || gameKey.empty()) {
 		return;
+	}
+	{
+		const auto it = gameValues.find(key);
+		if (v.empty() ? it == gameValues.end() : it != gameValues.end() && it->second == v) {
+			return;   // (1.1.1: as it is already)
+		}
 	}
 	if (v.empty()) {
 		gameValues.erase(key);
@@ -1173,12 +1219,9 @@ std::vector<std::string> Settings::coreArgs() const
 	// 0.1.59: the APU (native/dev/apu/apu.c config_init)
 	// 0.0.4: said either way: hakuX's own default is full DSP wherever its DSP JIT is built in (it is
 	// now), so leaving it out for Fast ran full DSP all the same
-	// 0.0.4: Fast only. Full DSP's option is hidden (experimental, as in xemu: some games' EP programs
-	// never finish a frame, xemu issue #2901) and a setting saved as "full" before is not applied;
-	// the code stays (env NC_APU_DSP=1 in boot.txt still turns it on, for testing: then this says
-	// nothing)
-	// 1.0.2: Sound mixing: the game's own (its GP program's output; its EP program is not waited for)
-	// or Fast. boot.txt's env NC_APU_DSP still wins, for testing.
+	// 1.0.2: Sound mixing: the game's own (its GP program's output; its EP program is not waited for:
+	// some games' never finish a frame, xemu issue #2901) or Fast. boot.txt's env NC_APU_DSP still
+	// wins, for testing. (The older "audio_dsp" setting is gone: nothing read it.)
 	if (!std::getenv("NC_APU_DSP")) {
 		if (value("audio_mixing") == "fast") {
 			a.push_back("NC_APU_DSP=0");

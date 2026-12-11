@@ -179,6 +179,24 @@ void testFirstSyncSendsAndThenNothing()
 	expect(parseRecords(formatRecords(records)).size() == records.size(), "the list read back");
 }
 
+/* a share's backends write a file as <name>.part and put the old one aside as <name>.old.part: what a
+ * write that was cut off leaves there is not a save's file */
+void testLeftoverPartFilesPassedOver()
+{
+	Files fs;
+	Records records;
+	fs.put(H + "/AAAA0001/save.dat", "progress 1");
+	Result r = run(fs, records);
+	expect(r.sent == 1 && r.failed == 0, "part files: the save sent first");
+	fs.put(T + "/AAAA0001/save.dat.part", "half of another console's write");
+	fs.put(T + "/AAAA0001/save.dat.old.part", "what it put aside");
+	r = run(fs, records);
+	expect(r.sent == 0 && r.brought == 0 && r.unchanged == 1 && r.failed == 0, "part files: the save counts as unchanged");
+	expect(fs.get(H + "/AAAA0001/save.dat.part") == "<none>" && fs.get(H + "/AAAA0001/save.dat.old.part") == "<none>",
+		"part files: not brought to the hard disk");
+	expect(fs.get(H + "/AAAA0001/save.dat") == "progress 1", "part files: the save as it was");
+}
+
 void testChangedHereGoesThereWhole()
 {
 	Files fs;
@@ -539,6 +557,7 @@ void testListThere()
 int main()
 {
 	testFirstSyncSendsAndThenNothing();
+	testLeftoverPartFilesPassedOver();
 	testChangedHereGoesThereWhole();
 	testChangedThereComesHere();
 	testNewThereComesHereWithItsGame();
