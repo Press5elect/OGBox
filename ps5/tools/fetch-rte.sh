@@ -22,7 +22,8 @@ ps5=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(dirname "$ps5")
 vendor="$root/vendor/rte"
 # 065ef4e65f (2026-12-11): FSRCNN (NC_HLE_RTE_ALGO=fsrcnn), 6x, the edge filter's code shared.
-revision=065ef4e65fb782a60a421cb629c8e6a8057e9493
+# 3b70ded008 (2026-12-11): FSRCNN in half precision (NC_HLE_RTE_FP16=1).
+revision=3b70ded00800e7ba7ee012989626f8c7564185dd
 source=${RTE_MIRROR:-https://github.com/Press5elect/RTE}
 [[ -d $source ]] && source=$(cd "$source" && pwd)
 

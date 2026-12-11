@@ -11011,6 +11011,8 @@ public:
 						(pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
 					(key == "tex_upscale_sharp" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
 						pageValue("tex_upscale_filter") != "easu-rcas")) ||
+					(key == "tex_upscale_fp16" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
+						pageValue("tex_upscale_filter") != "fsrcnn")) ||
 					(key == "kai_engine" && pageValue("network") != "kai") ||
 					(key == "lan_peers" && pageValue("network") != "lan") ||
 					(key == "save_sync_place" && pageValue("save_sync") != "1")) {
