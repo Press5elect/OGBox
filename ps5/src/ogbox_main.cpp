@@ -1292,7 +1292,6 @@ public:
 		double optionsSince{ -1.0 };          // OPTIONS held since (the "held" mode)
 		double startPulseUntil{ 0.0 };        // a short OPTIONS press: the Xbox's Start, this long
 		bool liveHint{ false };               // 1.0.4: with Insignia, "keep holding" said for this hold
-		double restartArmed{ 0.0 };
 		double openedAt{ 0.0 };
 		std::vector<uint8_t> thumb;           // the frozen picture, 320 wide, for a state's card
 		uint32_t thumbW{ 0 }, thumbH{ 0 };
@@ -1304,10 +1303,12 @@ public:
 		std::string pendingLoad;              // a state to start the game with, next frame
 		bool pendingRestart{ false };
 		bool applyPending{ false };           // 0.0.7: a setting changed that takes the game's next start
+		std::string waitingAtOpen;            // the changes that waited as the menu opened (said again as it closes when they differ)
 		bool edit{ false };                   // 0.0.7: TRIANGLE: choosing what the menu shows, and its order
 		std::vector<std::pair<std::string, bool>> editList;   // every entry, shown or not, in its order
 		std::string applyPath;                // the state the game restarts from to apply settings
 	} qm;
+	std::map<std::string, std::string> runStart;   // each setting's value as this run started
 	bool touchBack[PAD_PLAYERS]{};            // a touch pad click began on its left half (Back)
 	bool touchWas[PAD_PLAYERS]{};
 	ogbox::PadMap padMap;                     // Settings > Controller, the game's own on top
@@ -2561,6 +2562,10 @@ public:
 		}
 		prefs.load(key);
 		runKey = key;   // 0.1.53: the quick menu's states and settings
+		runStart.clear();   // the settings this run started with: what "Apply Changes Now" compares with
+		for (const ogbox::Option &o : ogbox::options()) {
+			runStart[o.key] = prefs.value(o.key);
+		}
 		runOnline = prefs.online();
 		/* 1.0.4: with Insignia no save state at all: one can hold the game patched, modded or cheated, and a
 		 * file beside it saying it doesn't could be made by hand. No quick menu either (it pauses the game,
@@ -6834,6 +6839,8 @@ public:
 		const ogbox::Option *opt{ nullptr };
 	};
 
+	static constexpr const char *kNoTitleId = "Not for this game: it has no title ID to keep states and settings under.";
+
 	/* 1.0.7: the FPS counter too (#32): a global setting the quick menu changes at once */
 	static bool quickOptLive(const ogbox::Option &o)
 	{
@@ -6914,6 +6921,74 @@ public:
 			v.push_back(quickEntry(id));
 		}
 		return v;
+	}
+
+	/* A setting the running game takes only at its next start (afterGameChange's rule: the core's sections,
+	 * less the ones the picture or the core take at once). */
+	static bool needsRestart(const ogbox::Option &o)
+	{
+		const std::string k = o.key;
+		if (k == "speed_limit" || liveKey(k)) {
+			return false;
+		}
+		return o.section == ogbox::Section::Graphics || o.section == ogbox::Section::Performance ||
+			o.section == ogbox::Section::Audio || o.section == ogbox::Section::Console || o.section == ogbox::Section::Video ||
+			o.section == ogbox::Section::Network;
+	}
+
+	/* Does this setting, as it is now, wait for the game's next start? Its value differs from the one the
+	 * run started with (put back, it waits no more). Anti-aliasing is taken at once, but SSAA and Quincunx
+	 * also raise the internal resolution at the start. */
+	bool waitsForRestart(const ogbox::Option &o) const
+	{
+		const auto was = runStart.find(o.key);
+		if (was == runStart.end()) {
+			return false;
+		}
+		const std::string now = prefs.value(o.key);
+		if (std::string(o.key) == "fxaa") {
+			const auto kind = [](const std::string &v) { return v == "ssaa" || v == "ssaa_smaa" ? 1 : v == "quincunx" ? 2 : 0; };
+			return kind(now) != kind(was->second);
+		}
+		return needsRestart(o) && now != was->second;
+	}
+
+	std::vector<const ogbox::Option *> quickWaiting() const
+	{
+		std::vector<const ogbox::Option *> v;
+		for (const ogbox::Option &o : ogbox::options()) {
+			if (waitsForRestart(o)) {
+				v.push_back(&o);
+			}
+		}
+		return v;
+	}
+
+	/* "Apply Changes Now" is in the menu while a change waits and gone when none does (each put back): the
+	 * cursor stays on the entry it was on as the row comes and goes above it. */
+	void refreshApply()
+	{
+		const bool waits = !quickWaiting().empty();
+		if (waits == qm.applyPending) {
+			return;
+		}
+		qm.applyPending = waits;
+		if (!qm.edit) {
+			qm.sel = std::max(0, qm.sel + (waits ? 1 : -1));
+		}
+	}
+
+	/* The waiting changes' names, for the Apply row's second line and the words as the menu closes */
+	static std::string waitingNames(const std::vector<const ogbox::Option *> &w)
+	{
+		std::string s;
+		for (size_t i = 0; i < w.size() && i < 2; i++) {
+			s += (s.empty() ? "" : ", ") + std::string(w[i]->label);
+		}
+		if (w.size() > 2) {
+			s += " and " + std::to_string(w.size() - 2) + " more";
+		}
+		return s;
 	}
 
 	/* The row the cursor starts on: the menu's first, not "Apply Changes Now" above it while a change
@@ -7025,7 +7100,7 @@ public:
 		if (runKey.empty()) {
 			/* no title ID to keep a game's setting under (setOverride keeps none): said, and no "Apply Changes
 			 * Now" for a change that wasn't made */
-			showToast("Not changed: this game has no title ID to keep its settings under.");
+			showToast(kNoTitleId);
 			return;
 		}
 		if (std::string(o.key) == "render_scale" && prefs.global("high_res") != "1") {
@@ -7104,7 +7179,9 @@ public:
 		qm.edit = false;   // 0.0.7: it opens as the menu, never in its editing
 		qm.openedAt = now_seconds();
 		qm.optionsDown = false;
-		qm.restartArmed = 0.0;
+		refreshApply();
+		qm.sel = quickFirstRow();
+		qm.waitingAtOpen = waitingNames(quickWaiting());
 		pshx_core_pause(true);
 		/* the frozen picture, 320 wide, for a state saved now */
 		qm.thumb.clear();
@@ -7140,6 +7217,14 @@ public:
 		qm.open = false;
 		qm.sub = Quick::Sub::None;
 		prefs.flush();   // 0.0.7: the quick menu's setting rows, written as it closes
+		{
+			/* changes made in this opening that the game takes only at a start: said once as it goes on */
+			const std::vector<const ogbox::Option *> w = quickWaiting();
+			const std::string names = waitingNames(w);
+			if (!w.empty() && names != qm.waitingAtOpen && relaunchAsked == false) {
+				showToast(names + (w.size() == 1 ? " changes" : " change") + " at the game's next start, or now with Apply Changes Now.");
+			}
+		}
 		for (ogbox::ReleaseGate &g : menuGate) {
 			g.arm();   // 1.0.9 (#40): Resume's X or CIRCLE was also the game's jump or melee
 		}
@@ -7830,6 +7915,9 @@ public:
 		const uint32_t pressed = menuPad.pressed, held = menuPad.held;
 		const double now = now_seconds();
 		const bool holdMode = prefs.global("quick_menu") == "options_hold";
+		if (qm.open) {
+			refreshApply();   // (Game Settings' "put back" and "reset section" change values without afterGameChange)
+		}
 		/* a save under way: its end */
 		if (!qm.busy.empty() && qm.result && qm.result->load() != 0) {
 			const bool ok = qm.result->load() == 1;
@@ -8058,6 +8146,9 @@ public:
 			quickClose();
 			break;
 		case QR_SAVE:
+			if (runKey.empty()) {
+				showToast(kNoTitleId);
+			}
 			quickSave(qm.slot, Quick::After::Resume);
 			break;
 		case QR_LOAD: {
@@ -8065,19 +8156,26 @@ public:
 			if (st.used) {
 				qm.pendingLoad = st.path;
 				qm.busy = "Loading slot " + std::to_string(qm.slot);
+			} else {
+				showToast("Slot " + std::to_string(qm.slot) + " is empty: LEFT and RIGHT choose another.");
 			}
 			break;
 		}
 		case QR_SETTINGS:
+			if (runKey.empty()) {
+				showToast(kNoTitleId);
+			}
 			if (!runKey.empty()) {
 				openSettings(runKey, boot.image == "none" ? std::string("Xbox dashboard") : ogbox::shortName(baseName(boot.image)));
 				qm.sub = Quick::Sub::Settings;
 			}
 			break;
 		case QR_MODS:
-			if (!runKey.empty() && insigniaOn(runKey)) {
+			if (runKey.empty()) {
+				showToast(kNoTitleId);
+			} else if (insigniaOn(runKey)) {
 				insigniaRefusal();   // 1.0.4
-			} else if (!runKey.empty()) {
+			} else {
 				openMods(runKey, boot.image == "none" ? std::string("Xbox dashboard")
 					: ogbox::shortName(baseName(boot.image)));   // (not the disc: the game reads it)
 				qm.sub = Quick::Sub::Mods;
@@ -8092,12 +8190,15 @@ public:
 			quickClose();
 			break;
 		case QR_RESTART:
-			if (now < qm.restartArmed) {
-				qm.pendingRestart = true;
-				qm.busy = "Restarting";
-			} else {
-				qm.restartArmed = now + 4.0;
-			}
+			/* asked as Quit is (it was "press again" within 4 s, a third way beside Quit's question and Apply's
+			 * none); opens on "Go back", as every question whose answer can't be undone */
+			openPopup("Restart the game", "The game starts again from its beginning. What it hasn't saved is lost." +
+				std::string(qm.applyPending ? " The changed settings apply." : ""), { "Restart", "Go back" }, [this](int i) {
+					if (i == 0) {
+						qm.pendingRestart = true;
+						qm.busy = "Restarting";
+					}
+				}, 1);
 			break;
 		case QR_QUIT:
 			openPopup("Quit the game", "Save where you are, to go on from there next time?",
@@ -8127,7 +8228,7 @@ public:
 			v.cover = uiCover(coverNames(fake));
 		}
 		const ogbox::StateSlot slot = ogbox::stateSlot(runKey, qm.slot);
-		const bool restartArmed = now_seconds() < qm.restartArmed;
+		const std::vector<const ogbox::Option *> waiting = quickWaiting();
 		const std::string slotText = "\xE2\x86\x90 slot " + std::to_string(qm.slot) + " \xE2\x86\x92";
 		struct RowText {
 			const char *key;
@@ -8143,7 +8244,7 @@ public:
 			{ "settings", "Game Settings", "", ui::Icon::Gear, runKey.empty() },
 			{ "mods", "Game Patches", "next start", ui::Icon::Puzzle, runKey.empty() },
 			{ "drawlog", "Log What the GPU Draws", "debugging only", ui::Icon::Info, false },
-			{ "restart", restartArmed ? "Restart: press again" : "Restart the Game", "", ui::Icon::Restart, false },
+			{ "restart", "Restart the Game", "", ui::Icon::Restart, false },
 			{ "quit", "Quit the Game", "", ui::Icon::Power, false },
 			{ "savelog", "Save the Log", pshakux_log_in_memory() ? "for a problem report" : "being written", ui::Icon::Info, false },
 		};
@@ -8152,21 +8253,26 @@ public:
 			ui::ListRow r;
 			r.key = e.id;
 			if (e.action == QR_APPLY) {
-				r.title = "Apply Changes Now";
-				r.right = "restarts the game here";
+				/* what waits, by name, and what the row does: where the game is is kept */
+				r.title = waiting.size() > 1 ? "Apply " + std::to_string(waiting.size()) + " Changes Now" : "Apply Change Now";
+				r.sub = waitingNames(waiting);
+				r.right = "continues from here";
 				r.icon = ui::Icon::Restart;
 				r.accent = true;
 			} else if (e.opt) {
 				r.title = e.opt->label;
 				r.icon = ui::Icon::Gear;
 				r.right = "\xE2\x86\x90 " + ogbox::Settings::label(*e.opt, prefs.value(e.opt->key)) + " \xE2\x86\x92";
+				if (waitsForRestart(*e.opt)) {
+					r.dot = ui::P().warn;   // its value waits for the game's next start (the Apply row names it)
+				}
 			} else if (e.action >= 0 && e.action < QR_COUNT) {
 				const RowText &rt = rows[e.action];
 				r.title = rt.text;
 				r.right = rt.note;
 				r.icon = rt.icon;
 				r.dim = rt.dim;
-				r.danger = e.action == QR_QUIT || (e.action == QR_RESTART && restartArmed);
+				r.danger = e.action == QR_QUIT;
 			}
 			return r;
 		};
@@ -8179,6 +8285,11 @@ public:
 				r.danger = false;
 				r.dim = false;
 				r.accent = false;
+				r.dot = 0;
+				r.sub.clear();
+				if (it.first == "apply") {
+					continue;
+				}
 				r.toggle = it.second ? 1 : 0;
 				if (it.first == "resume" || it.first == "quit") {
 					r.right = "always shown";
@@ -8194,6 +8305,9 @@ public:
 			}
 			v.sel = std::max(0, std::min(qm.sel, static_cast<int>(v.rows.size()) - 1));
 			action = entries.empty() ? -1 : entries[static_cast<size_t>(v.sel)].action;
+			if (!waiting.empty()) {
+				v.status = waiting.size() == 1 ? "Paused \xC2\xB7 1 change waits" : "Paused \xC2\xB7 " + std::to_string(waiting.size()) + " changes wait";
+			}
 		}
 		// the slot's card, beside the panel, for the state rows
 		if (action == QR_SAVE || action == QR_LOAD) {
@@ -10382,29 +10496,17 @@ public:
 			const bool ssaaWas = ssaaOn, quincunxWas = quincunxOn;
 			readPictureSettings();
 			refreshFrameGen(k);
-			if (ssaaOn != ssaaWas || quincunxOn != quincunxWas) {
-				markApply();   // (SSAA also raises the internal resolution, at the game's start)
-			}
+			(void)ssaaWas;
+			(void)quincunxWas;
+			refreshApply();   // (SSAA also raises the internal resolution, at the game's start)
 			return;
 		}
-		const bool core = o.section == ogbox::Section::Graphics || o.section == ogbox::Section::Performance ||
-			o.section == ogbox::Section::Audio || o.section == ogbox::Section::Console || o.section == ogbox::Section::Video ||
-			o.section == ogbox::Section::Network;
-		if (core && !qm.applyPending) {
-			markApply();
+		const bool was = qm.applyPending;
+		refreshApply();
+		if (qm.applyPending && !was) {
 			pshakux_log("settings: %s changes at the game's next start: the quick menu offers to apply it now", k.c_str());
-		}
-	}
-
-	/* "Apply Changes Now" comes in at the top of the quick menu: the cursor stays on the entry it was on */
-	void markApply()
-	{
-		if (qm.applyPending) {
-			return;
-		}
-		qm.applyPending = true;
-		if (!qm.edit) {
-			qm.sel++;
+		} else if (!qm.applyPending && was) {
+			pshakux_log("settings: every setting is as the game started with: nothing to apply");
 		}
 	}
 
