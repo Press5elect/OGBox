@@ -162,6 +162,7 @@ add_library(samples OBJECT
 	src/ogbox_library.cpp
 	src/ogbox_storage.cpp
 	src/ogbox_saves.cpp
+	src/ogbox_news.cpp
 	src/ogbox_save_sync.cpp
 	src/ogbox_resign.cpp
 	src/ogbox_fixes_fetch.cpp

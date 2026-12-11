@@ -287,6 +287,9 @@ ca_bundle=${CA_BUNDLE:-$(python3 -c 'import certifi; print(certifi.where())' 2>/
     { echo "no certificate bundle: pip install certifi, or set CA_BUNDLE to a cacert.pem" >&2; exit 2; }
 cp "$ca_bundle" "$app/cacert.pem"
 [[ -f $root/README.md ]] && cp "$root/README.md" "$app/README.md"
+# What changed in each version, read by Settings > Updates > What's New? (and shown by itself once after
+# an update)
+cp "$root/docs/releases/CHANGELOG.md" "$app/CHANGELOG.md"
 mv "$work/eboot.elf.new" "$work/eboot.elf"
 archive_revision=$(sed -n 's/^revision: //p' "$(dirname "$(dirname "$archive")")/PROVENANCE.txt" 2>/dev/null || true)
 printf '==> %s: %s (eboot.bin %s bytes; RADV %s %s; %d libc names bound by the title)\n' "$title_id" "$app" \

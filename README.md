@@ -125,6 +125,10 @@ OGBox's own files are replaced. Your settings, the Xbox hard disk, save states, 
 games are left alone. OGBox then closes, ready to be started again, and if a power cut interrupts
 an update, it's undone at the next start.
 
+The first start after an update opens a **What's new** page with the changes since the version
+you had, and **Settings > Updates > What's New?** shows every version's changes at any time (UP and
+DOWN or a stick scroll, L1 and R1 go a page).
+
 The offer's **What's new** shows the notes of every release since yours (the right stick scrolls),
 and **Skip this version** stops that version being offered at each start; a newer one is offered
 again, and **Updates** in Settings still installs it. After an update, the files of the version it

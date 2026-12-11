@@ -86,6 +86,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <sstream>
 #include <condition_variable>   // (0.0.4; prelude.h has them: this file is in a namespace)
 #include <deque>
 #include <set>
@@ -112,6 +113,7 @@
 #include "core/ogbox_mods.h"
 #include "core/ogbox_patches.h"
 #include "core/ogbox_trainers.h"
+#include "ogbox_news.h"
 #include "ogbox_settings.h"
 #include "ogbox_framegen.h"
 #include "ogbox_take.h"
@@ -141,6 +143,7 @@ namespace {
 
 constexpr const char *kBootFile = "/data/homebrew/PPSA99251/boot.txt";
 constexpr const char *kNoticeSeenFile = "/data/ogbox/notice-seen.txt";   // 0.0.6: the version whose notice was read
+constexpr const char *kNewsSeenFile = "/data/ogbox/news-seen.txt";       // the version whose What's new was shown
 
 /* The version whose start notice was read ("" none). */
 std::string noticeSeenFor()
@@ -1098,7 +1101,18 @@ public:
 	unsigned shotsTaken{ 0 };
 
 	// ---- OGBox 0.1.26: the menus (the boot screen, the game list, the settings, the mods) ----
-	enum class Screen { Notice, Boot, Library, Settings, Mods, Storage, Hdd };
+	enum class Screen { Notice, Boot, Library, Settings, Mods, Storage, Hdd, News };
+	/* What's new (Crux2's and PSSwanStation's): the changelog beside eboot.bin as a page that scrolls, from
+	 * Settings > Updates (every version) and by itself once after an update (the versions since the one the
+	 * console had) */
+	struct NewsPage {
+		ogbox::News news;
+		std::string title, subtitle;
+		Screen back{ Screen::Library };
+		bool fresh{ false };
+		bool looked{ false };                 // this start: whether an update came was looked at
+		bool hadBefore{ false };              // OGBox's settings were on the console as this start began (not a first start)
+	} newsPage;
 	Screen screen{ Screen::Library };
 	Screen afterNotice{ Screen::Boot };       // 0.0.1: where the experimental build's notice goes on CROSS
 	/* 0.0.1: the updater (Crux2's): the state last answered, whether the user asked (a check by
@@ -2468,6 +2482,10 @@ public:
 			 * splash (or the first start's question) */
 			/* 0.0.6: only once a version (a fresh install, or after an update): the version it was read
 			 * for is kept in /data/ogbox/notice-seen.txt */
+			{
+				struct stat had;
+				newsPage.hadBefore = stat("/data/ogbox/settings.txt", &had) == 0;   // (before anything of this start is written)
+			}
 			if (false && !boot.back && noticeSeenFor() != pshakux_build_label()) {   // 0.0.7: no notice (Press5elect)
 				afterNotice = screen;
 				screen = Screen::Notice;
@@ -4945,6 +4963,19 @@ public:
 			hddInput(pressed);
 			return;
 		}
+		if (screen == Screen::News) {
+			if (pressed & (PAD_CROSS | PAD_CIRCLE)) {
+				screen = newsPage.back;
+				screenSince = now_seconds();
+			}
+			return;   // (its scrolling is read where it is drawn: drawNewsPage)
+		}
+		if (screen == Screen::Library && !gp.open) {
+			newsAfterUpdate();
+			if (screen == Screen::News) {
+				return;
+			}
+		}
 		if (screen == Screen::Notice) {
 			/* 0.0.1: CROSS, after a second (a press held from the launch is not an answer) */
 			if ((pressed & PAD_CROSS) && now_seconds() - screenSince > 1.0) {
@@ -6804,6 +6835,7 @@ public:
 			case Screen::Settings: drawSettingsScreen(); break;
 			case Screen::Mods: drawMods(); break;
 			case Screen::Storage: drawStorage(); break;
+			case Screen::News: drawNewsPage(); break;
 			case Screen::Hdd: drawHdd(); break;
 			}
 			crashTick();      // 1.0.4
@@ -7301,6 +7333,10 @@ public:
 		qm.busy.clear();   // ("Loading slot N" kept every button of the menu away)
 		if (!qm.open && pshx_core_state() != PSHX_CORE_IDLE) {
 			pshx_core_pause(false);   // (the exit's pause: the game goes on)
+		}
+		if (!qm.applyPath.empty() && statePath == qm.applyPath) {
+			std::remove(qm.applyPath.c_str());   // (Apply's state, a whole one: no start reads it now)
+			qm.applyPath.clear();
 		}
 		showToast("The console refused to start the game again.");
 	}
@@ -7948,11 +7984,12 @@ public:
 				relaunchToLibrary();
 				return;
 			}
-			showToast(ok ? (slot == ogbox::kQuitSlot ? std::string("Saved where you are") : "Saved to slot " + std::to_string(slot))
-				: "Not saved: " + *qm.why);
 			if (ok) {
 				quickClose();
 			}
+			/* (after the close, whose own word on waiting settings took this one's place) */
+			showToast(ok ? (slot == ogbox::kQuitSlot ? std::string("Saved where you are") : "Saved to slot " + std::to_string(slot))
+				: "Not saved: " + *qm.why);
 		}
 		if (!qm.pendingLoad.empty()) {
 			const std::string path = qm.pendingLoad;
@@ -10707,51 +10744,147 @@ public:
 		acts.push_back(a);
 	}
 
-	/* 0.0.6: the newest release notes in the README beside eboot.bin (its first "### " under "## Release
-	 * notes"), as text: the Added / Changed / Fixed headings and their points. */
-	std::string whatsNew() const
+	/* The changelog the build put beside eboot.bin (docs/releases/CHANGELOG.md): "" when it isn't there. */
+	std::string changelogText() const
 	{
-		std::ifstream in(getAssetPath() + "../README.md");
-		std::string line, out;
-		bool inNotes = false, inVersion = false;
-		while (std::getline(in, line)) {
-			if (line.rfind("## Release notes", 0) == 0) {
-				inNotes = true;
-				continue;
+		std::ifstream in(getAssetPath() + "../CHANGELOG.md", std::ios::binary);
+		std::stringstream all;
+		all << in.rdbuf();
+		return all.str();
+	}
+
+	/* What's new, as a page: the versions after `since` ("" every one) up to the one running. */
+	void openNews(const std::string &since, Screen back)
+	{
+		const std::string running = pshakux_build_version();
+		newsPage.news = ogbox::readNews(changelogText(), running, since);
+		const ogbox::News &n = newsPage.news;
+		newsPage.title = since.empty() ? "What's New" : "What's New Since " + since;
+		newsPage.subtitle = since.empty() ? "Every version, newest first. This is " + std::string(pshakux_build_label()) + "."
+			: n.versions.size() == 1 ? "OGBox " + running : std::to_string(n.versions.size()) + " versions, newest first";
+		const std::string summary = ogbox::newsSummary(n);
+		if (!summary.empty()) {
+			newsPage.subtitle += "  \xE2\x80\x94  " + summary;
+		}
+		newsPage.back = back;
+		newsPage.fresh = true;
+		screen = Screen::News;
+		screenSince = now_seconds();
+		pshakux_log("what's new: shown (%zu version(s)%s%s, %zu lines)", n.versions.size(), since.empty() ? "" : " since ",
+			since.c_str(), n.lines.size());
+	}
+
+	/* Once a start, at the game list: after an update (the version in news-seen.txt is older than this
+	 * one), what changed since. A first start has nothing new; a console that had OGBox before this file
+	 * was kept (its settings were there as this start began) is shown this version's changes. */
+	void newsAfterUpdate()
+	{
+		if (newsPage.looked || pop.open || kb.isOpen()) {
+			return;
+		}
+		newsPage.looked = true;
+		const std::string running = pshakux_build_version();
+		std::string seen;
+		if (FILE *f = std::fopen(kNewsSeenFile, "r")) {
+			char buf[64] = "";
+			if (std::fgets(buf, sizeof(buf), f)) {
+				seen = buf;
+				seen.erase(seen.find_last_not_of(" \r\n") + 1);
 			}
-			if (!inNotes) {
-				continue;
+			std::fclose(f);
+		}
+		if (running.empty() || seen == running) {
+			return;
+		}
+		if (FILE *f = std::fopen(kNewsSeenFile, "w")) {
+			std::fputs(running.c_str(), f);
+			std::fclose(f);
+		}
+		if (seen.empty() && !newsPage.hadBefore) {
+			pshakux_log("what's new: a first start (%s): nothing to show", running.c_str());
+			return;
+		}
+		if (seen.empty()) {
+			/* a console that had OGBox before this file was kept: the version before this one, by the
+			 * changelog (this version's changes alone) */
+			const ogbox::News all = ogbox::readNews(changelogText(), running, "");
+			if (all.versions.size() < 2 || ogbox::versionParts(all.versions[0]) != ogbox::versionParts(running)) {
+				pshakux_log("what's new: no entry for %s in the changelog: nothing to show", running.c_str());
+				return;
 			}
-			if (line.rfind("### ", 0) == 0) {
-				if (inVersion) {
-					break;
-				}
-				inVersion = true;
-				continue;
-			}
-			if (line.rfind("## ", 0) == 0) {
-				break;
-			}
-			if (!inVersion || line.find_first_not_of(" \t\r") == std::string::npos) {
-				continue;   // (a line of only spaces is an empty one: its "next line" had nothing to take)
-			}
-			std::string t = line;
-			for (const char *mark : { "**", "`" }) {
-				for (size_t at = t.find(mark); at != std::string::npos; at = t.find(mark)) {
-					t.erase(at, std::strlen(mark));
-				}
-			}
-			if (t.rfind("- ", 0) == 0) {
-				out += "\n\xE2\x80\xA2 " + t.substr(2);
-			} else if (t.find_first_not_of(" \t\r") == std::string::npos) {
-				continue;   // (only marks: nothing left to show)
-			} else if (t.rfind("  ", 0) == 0) {
-				out += " " + t.substr(t.find_first_not_of(' '));   // a point's next line
-			} else {
-				out += (out.empty() ? "" : "\n\n") + t;   // Added, Changed, Fixed
+			seen = all.versions[1];
+		}
+		if (ogbox::versionParts(seen).empty() || ogbox::versionParts(seen) >= ogbox::versionParts(running)) {
+			pshakux_log("what's new: %s ran before this %s: nothing to show", seen.c_str(), running.c_str());
+			return;
+		}
+		if (seen[0] == 'v' || seen[0] == 'V') {
+			seen.erase(0, 1);
+		}
+		seen = seen.substr(0, seen.find(' '));   // ("1.1.0 - developer build": its number, for the page's title)
+		if (ogbox::readNews(changelogText(), running, seen).lines.empty()) {
+			pshakux_log("what's new: nothing listed after %s: nothing to show", seen.c_str());
+			return;
+		}
+		openNews(seen, Screen::Library);
+	}
+
+	void drawNewsPage()
+	{
+		ui::NewsView v;
+		v.head.logo = uiLogo();
+		v.head.title = newsPage.title;
+		v.head.subtitle = newsPage.subtitle;
+		for (const ogbox::News::Line &l : newsPage.news.lines) {
+			v.lines.push_back({ static_cast<int>(l.kind), l.text, l.section });
+		}
+		v.empty = "The list of changes (CHANGELOG.md) is missing from OGBox's folder. Install this version again to put it back "
+			"(Settings > Updates).";
+		/* UP and DOWN held, either stick; L1 / R1 a page; L2 / R2 the start and the end */
+		if (menuPad.held & PAD_DOWN) {
+			v.move += 0.7f;
+		}
+		if (menuPad.held & PAD_UP) {
+			v.move -= 0.7f;
+		}
+		for (const float s : { menuPad.left_y, menuPad.right_y }) {
+			if (std::fabs(s) > 0.2f) {
+				v.move += s;
 			}
 		}
-		return out.empty() ? std::string("This version's notes aren't in its folder (README.md).") : out;
+		v.move = std::max(-1.5f, std::min(1.5f, v.move));
+		const uint32_t p = menuPad.pressed;
+		v.page = (p & PAD_R1) ? 1 : (p & PAD_L1) ? -1 : menuPad.r2 > 0.55f ? 2 : menuPad.l2 > 0.55f ? -2 : 0;
+		v.fresh = newsPage.fresh;
+		newsPage.fresh = false;
+		v.footer = { { "UD", "Scroll" }, { "L1", "Page up" }, { "R1", "Page down" }, { "O", "Back" } };
+		v.footerRight = std::string("OGBox ") + pshakux_build_label();
+		bd.key = "news";
+		bd.blur = ui::Tex{};
+		bd.tint = 0;
+		bd.focus = ImVec2(0.2f, 0.3f);
+		bd.strength = 0.6f;
+		ImDrawList *dl = beginUiScreen("##news");
+		ui::drawNews(dl, ImVec2(static_cast<float>(width), static_cast<float>(height)), v);
+		endUiScreen();
+	}
+
+	/* In a game the page isn't there (the game's picture has the screen): the same lines as a popup's text. */
+	std::string whatsNewText() const
+	{
+		const ogbox::News n = ogbox::readNews(changelogText(), pshakux_build_version(), "");
+		std::string out;
+		int versions = 0;
+		for (const ogbox::News::Line &l : n.lines) {
+			if (l.kind == ogbox::News::Kind::Version && ++versions > 1) {
+				break;   // this version's
+			}
+			if (l.kind == ogbox::News::Kind::Version) {
+				continue;
+			}
+			out += l.kind == ogbox::News::Kind::Bullet ? "\n\xE2\x80\xA2 " + l.text : (out.empty() ? "" : "\n\n") + l.text;
+		}
+		return out.empty() ? std::string("The list of changes (CHANGELOG.md) is missing from OGBox's folder.") : out;
 	}
 
 	/* 0.0.6: Settings > About's credits: who made what OGBox is built on. */
@@ -10965,8 +11098,15 @@ public:
 					[this]() { downloadCheats(false); }, rows, acts, ui::Icon::Puzzle);
 			}
 			/* 0.0.6: this version's release notes (the README beside eboot.bin) */
-			actionRow("news", "What's New?", "this version", "What was added, changed and fixed in this version.",
-				[this]() { openPopup(std::string("What's new in OGBox ") + pshakux_build_label(), whatsNew(), { "Close" }, [](int) {}); },
+			actionRow("news", "What's New?", "every version", "What was added, changed and fixed in each version, newest first.",
+				[this]() {
+					if (library) {
+						openNews(std::string(), Screen::Settings);
+					} else {
+						openPopup(std::string("What's new in OGBox ") + pshakux_build_label(), "The right stick scrolls.\n\n" + whatsNewText(),
+							{ "Close" }, [](int) {});
+					}
+				},
 				rows, acts, ui::Icon::Info);
 			break;
 		case SP_ABOUT:

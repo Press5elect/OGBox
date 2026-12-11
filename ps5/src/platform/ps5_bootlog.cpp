@@ -859,13 +859,23 @@ extern "C" void pshakux_log_drain_crash(void)
   if (s_memory.load(std::memory_order_acquire))
   {
     // 0.0.7: the memory log first, then the ring's newest lines (if no other thread holds it)
-    const bool locked = pthread_mutex_trylock(&s_ring_lock) == 0;
+    bool locked = pthread_mutex_trylock(&s_ring_lock) == 0;
     s_memory.store(false, std::memory_order_release);
     // Another thread in pshakux_log_keep is writing the memory log out right now (it does so without
     // the lock): it is left to it. Both wrote it at once, twice over and through each other, and each
     // emptied what the other was still writing from. (This thread's own keep, stopped by the crash:
     // written again here, whole.)
-    if (!(s_keeping && !pthread_equal(s_keeper, pthread_self())))
+    if (s_keeping && !pthread_equal(s_keeper, pthread_self()))
+    {
+      // It is given up to three seconds to finish, so that the crash report comes after the lines
+      // that led to it and not in among them (it needs the lock to finish: not held meanwhile).
+      if (locked)
+        pthread_mutex_unlock(&s_ring_lock);
+      for (int i = 0; i < 300 && s_keeping; i++)
+        usleep(10000);
+      locked = pthread_mutex_trylock(&s_ring_lock) == 0;
+    }
+    else
       HistWriteOut(s_log_fd, "OGBox stopped (the crash report follows)");
     if (!locked)
       return;

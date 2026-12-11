@@ -70,6 +70,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 // OGBox 0.1.26: the settings (a C++ namespace of OGBox's own: at file scope, not the sample's)
+#include "ogbox_news.h"
 #include "ogbox_settings.h"
 // OGBox 0.1.45: the game list's database, covers and history; the covers' textures
 #include "ogbox_library.h"

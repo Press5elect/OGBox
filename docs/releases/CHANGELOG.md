@@ -599,8 +599,7 @@ Fixed
 
 ## 0.0.1 (initial release)
 
-The first public release, after the bring-up builds 0.1.1 to 0.1.59 (their notes are under
-Bring-up history, below).
+The first public release, after the bring-up builds 0.1.1 to 0.1.59.
 
 Added
 - **GPU on separate cores** (Settings > Performance, on by default): the emulated GPU's command
