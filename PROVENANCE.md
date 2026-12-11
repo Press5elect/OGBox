@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.1.1.
+This record is current to OGBox 1.1.2.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's and `tiers14` for 1.1.1's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's and `tiers15` for 1.1.2's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -102,6 +102,19 @@ The following components contain OGBox's own PS5 implementation work, written by
     wrong (`native/dev/nv2a.c`);
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
+- **A scaled surface sampled point by point** (1.1.2), in hakuX-native `tiers15` and the patch: a
+  point-sampled lookup of a surface drawn at a render scale takes the console's texel
+  (`hw/xbox/hle/shader/psh.c`, `ff.h` `HLE_SCALED_POINT_GLSL`).
+- **States** (1.1.2), in hakuX-native `tiers15` and the patch: a run from a savestate switches
+  XBEs in process too (`native/core/core.c`); a savestate waits only while a save is being
+  written, not while its file is open (`native/kernel/io.c`); a cache file whose times moved is
+  hashed before it is compressed (`native/state/cache.c`); and the draw log gives a small
+  draw's vertices, the viewport and the filters (`hw/xbox/hle/pb/pbdraw.c`).
+- **The front end** (1.1.2): the settings drawn from one table of pages and groups
+  (`ogbox::layout()`), the quick menu's Apply row worked out from the run's starting values, the
+  What's New page read from the shipped changelog (`ps5/src/ogbox_news.cpp`; written for OGBox
+  after the pages of Press5elect's Crux2 and PSSwanStation), the controller picture drawn by code,
+  and the data folder move's journal (`ps5/src/ogbox_storage.cpp`).
 - **MSAA resolved once per use** (1.1.1), in hakuX-native `tiers14` and the patch: a multisampled
   pass leaves its samples in the multisampled images, and `hle_surf_transition` resolves them into
   the surface's image before its next other use (`hw/xbox/hle/vk/back.c` `hle_back_ms_resolve`,

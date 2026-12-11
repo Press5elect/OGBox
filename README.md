@@ -9,13 +9,13 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.1.1:**
-- MSAA costs far less GPU time: games that slowed down with MSAA 4x keep their speed.
-- No bright line at the right and bottom edges at 2x-4x internal resolution.
-- A new startup video, fixes ported from other hakuX forks, and new 60 and 120 fps mods.
+**What's new in 1.1.2:**
+- A What's New page, shown once after each update and any time from Settings > Updates.
+- Settings grouped by subject, and a clearer quick menu: Apply names what waits for a restart.
+- Fixes for savestates, a pause screen at 2x and up, and moving the data folder.
 
-**Latest release: [v1.1.1](https://github.com/Press5elect/OGBox/releases/tag/v1.1.1).** Download
-`OGBox-v1.1.1.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.1.2](https://github.com/Press5elect/OGBox/releases/tag/v1.1.2).** Download
+`OGBox-v1.1.2.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -31,7 +31,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.1.1 is the twentieth public release, after a long run of
+This is **experimental** software. 1.1.2 is the twenty-first public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 
@@ -119,7 +119,7 @@ default.
 ### Updates
 
 OGBox checks GitHub for a newer release each time it starts (you can turn that off in
-Settings > Interface), or when you choose **Updates** in Settings. It tells you what's new and
+Settings > Updates), or when you choose **Updates** in Settings. It tells you what's new and
 downloads nothing without asking. The download is checked against GitHub's SHA-256, then only
 OGBox's own files are replaced. Your settings, the Xbox hard disk, save states, `boot.txt` and
 games are left alone. OGBox then closes, ready to be started again, and if a power cut interrupts
@@ -201,7 +201,7 @@ Everything is checked against your exact release of the game first. One made for
 release is greyed out, so it can't be turned on by mistake. **Game fixes** are mods a game needs
 to run properly: they're always on and shown greyed out, so you can see what's applied.
 `ps5/mods/README.md` explains how to write your own. When it starts, OGBox fetches the mods and
-patches that are new or changed in this repository (Settings > Interface > Download game fixes at
+patches that are new or changed in this repository (Settings > Updates > Download game fixes at
 start, on by default), checks each against its listed checksum, and says which games got fixes.
 
 **Your own patches.** Copy `.jmp` (Jay's Magic Patcher), `.ips` and `.bps` patches into the data
@@ -218,7 +218,7 @@ number is shown), is greyed out. An IPS file can't say which release it is for, 
 to the game it was made for. Files over 4 MiB, names with `/`, `\`, `:` and the like or `..`, and
 more than 64 for one game are left out; the boot log lists every file it found for the game and
 whether it was applied. OGBox's updates, game-fix downloads and rollbacks never write in that
-folder (moving the data folder in Settings > Storage moves it with the rest).
+folder (moving the data folder in Settings > Data folder moves it with the rest).
 
 **HD texture packs.** OGBox can replace a game's textures with your own. Turn on **Dump textures**
 (Settings > Picture > Textures, for one game) and play: each texture the game uses is saved once
@@ -261,7 +261,7 @@ manager asks whether to delete it **here and on** the share too (or only here). 
 <share>...** lists the saves on the share by game, those of other consoles too, and deletes a save,
 or all of a game's, there (and on this console when it has it as well), so the next sync doesn't
 bring it back. Deleting can't be undone; another PS5 syncing with the same share still has its own
-copy and sends it back, so delete it there too. Settings > Network turns the sync on or off.
+copy and sends it back, so delete it there too. Settings > Network and shares turns the sync on or off.
 
 **Saves from a console.** Xbox games sign their saves with keys of the console's, which OGBox doesn't
 have (it signs as a console of its own), so a save made on an Xbox, in xemu or by an Xbox 360's
@@ -354,7 +354,7 @@ The source history of OGBox's own PS5 work, and the attribution it requires, are
   foundation, RADV on the console and the platform layer.
 - **Crux2's frame generation** (Press5elect; GPL-3.0-or-later), with **AMD FidelityFX** (FSR 3 optical
   flow; MIT), **MihawkGen** (Mihawk; GPL-3.0-or-later) and NVIDIA Image Scaling (MIT, carried in the
-  compute passes but not used by OGBox): Settings > Frame generation.
+  compute passes but not used by OGBox): Settings > Picture > Frame generation.
 - **hakuX-lr** (PortareOS and its contributors; GPL-3.0-or-later): graphics, audio, disc and kernel
   improvements taken into the core.
 - **xbased** (crazyriddler's hakuX fork, by way of Prodigy488's xbased-modern-gui; GPL-3.0-or-later):

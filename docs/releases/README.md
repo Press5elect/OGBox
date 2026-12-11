@@ -6,6 +6,7 @@ fixed, what was tested on a PS5, the installation steps, and the build's version
 
 | Release | Date | Main points |
 | --- | --- | --- |
+| [`v1.1.2`](v1.1.2.md) | 2026-12-11 | What's New page; settings grouped by subject; a clearer quick menu and faster Apply; `4B4E0004`'s pause screen at 2x+, states in `4553000F` |
 | [`v1.1.1`](v1.1.1.md) | 2026-12-10 | MSAA at a fraction of the GPU time; no bright edge at 2x-4x; a new startup video; fixes from other hakuX forks and new mods |
 | [`v1.1.0`](v1.1.0.md) | 2026-12-09 | MSAA; Auto language from the PS5; full LTO and smoother 120 Hz pacing; `4D530021` past its relaunch, `4D53004B` fixes and mods |
 | [`v1.0.9`](v1.0.9.md) | 2026-12-08 | A game's programs switch without a restart (the picture and 120 Hz kept); glow at Xbox resolution by default; the quick menu's closing press kept from the game |
