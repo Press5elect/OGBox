@@ -259,13 +259,16 @@ std::vector<Option> makeOptions()
 		"ones as DDS, the rest as PNG. Edit or upscale them and copy them to textures/<title ID> to make a "
 		"pack. Writing them can slow the game the first time it shows them.",
 		kOnOff, "0", true });
-	/* 1.0.4: texture upscaling at upload (hakuX-native's tex/texup.h, NC_HLE_TEXUP 2 or 4; its memory
-	 * budget, NC_HLE_TEXUP_MIB, left at the core's 1 GiB) */
+	/* 1.0.4: texture upscaling at upload (hakuX-native's tex/texup.h, NC_HLE_TEXUP 2, 4 or 6; its memory
+	 * budget, NC_HLE_TEXUP_MIB, left at the core's: 1 GiB, 2 GiB at 6x). 6x as Crux2 has it: RTE's
+	 * filters only (Built-in, or RTE unable to start, makes 4x), the image uncompressed */
 	o.push_back({ "tex_upscale", Section::Graphics, "Texture upscaling",
-		"Draws the game's textures again at 2x or 4x their size with an edge-keeping filter, once each stays the "
-		"same for a second. Text, masks, normal maps and pixel-art textures stay as they are. Uses up to 1 GB of "
-		"the GPU's memory. An HD texture pack's textures are not upscaled again.",
-		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" } }, "0", true });
+		"Draws the game's textures again at 2x, 4x or 6x their size with an edge-keeping filter, once each stays "
+		"the same for a second. Text, masks, normal maps and pixel-art textures stay as they are. Uses up to 1 GB "
+		"of the GPU's memory, 2 GB at 6x. 6x keeps every upscaled texture uncompressed and needs one of the "
+		"filters other than Built-in (with Built-in it is 4x). An HD texture pack's textures are not upscaled "
+		"again.",
+		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" }, { "6", "6x" } }, "0", true });
 	/* RTE (Runtime Texture Enhancement, vendor/rte): the upscaled images made by RTE's compute filters
 	 * (NC_HLE_RTE=1, NC_HLE_RTE_ALGO), or by the core's own pass (Built-in). Test build GJ on the
 	 * console: RTE looked better at no frame-rate cost that could be measured, so it is the default.
@@ -1263,7 +1266,7 @@ std::vector<std::string> Settings::coreArgs() const
 	if (value("tex_role") == "0") {
 		a.push_back("NC_HLE_TEXROLE=0");
 	}
-	if (value("tex_upscale") == "2" || value("tex_upscale") == "4") {
+	if (value("tex_upscale") == "2" || value("tex_upscale") == "4" || value("tex_upscale") == "6") {
 		a.push_back("NC_HLE_TEXUP=" + value("tex_upscale"));
 		if (value("tex_upscale_bc") == "0") {
 			a.push_back("NC_HLE_TEXUP_BC=0");
