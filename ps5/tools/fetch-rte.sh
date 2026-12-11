@@ -21,8 +21,8 @@ set -euo pipefail
 ps5=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(dirname "$ps5")
 vendor="$root/vendor/rte"
-# 13fefc06f3 (2026-12-06): the core, the shaders, the Vulkan backend, the emulator switches' reading.
-revision=13fefc06f3b0a52aff3a1c3f9cd62831d6f80c23
+# cbd1970c64 (2026-12-11): FSRCNN (NC_HLE_RTE_ALGO=fsrcnn), 6x, the edge filter's code shared.
+revision=cbd1970c64c394bdbf0910b882e8a1b86fc4f183
 source=${RTE_MIRROR:-https://github.com/Press5elect/RTE}
 [[ -d $source ]] && source=$(cd "$source" && pwd)
 

@@ -93,13 +93,14 @@
   },
   {
    "id": "rte",
-   "name": "RTE (Runtime Texture Enhancement): the HLE's texture upscaling's images drawn by compute shaders on its own device (NC_HLE_RTE=1, off unless set): OGBox's edge-directed filter, Lanczos-3, AMD FidelityFX Super Resolution 1.0's EASU and RCAS for textures, OGBox's BC1-BC3 encoder (vendor/rte, by ps5/tools/fetch-rte.sh)",
-   "licence": "GPL-3.0-or-later, with the attribution terms of its NOTICE (GPL-3.0 section 7(b): keep \"RTE by Press5elect\", and \"OGBox by Press5elect\" for the parts made from OGBox); its EASU and RCAS: MIT (AMD)",
-   "copyright": "Copyright (C) 2026 Press5elect (RTE by Press5elect); EASU and RCAS: Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.",
+   "name": "RTE (Runtime Texture Enhancement): the HLE's texture upscaling's images drawn by compute shaders on its own device (NC_HLE_RTE=1, off unless set): OGBox's edge-directed filter, Lanczos-3, AMD FidelityFX Super Resolution 1.0's EASU and RCAS for textures, FSRCNN with FSRCNN_Tensorflow's trained models, OGBox's BC1-BC3 encoder (vendor/rte, by ps5/tools/fetch-rte.sh)",
+   "licence": "GPL-3.0-or-later, with the attribution terms of its NOTICE (GPL-3.0 section 7(b): keep \"RTE by Press5elect\", and \"OGBox by Press5elect\" for the parts made from OGBox); its EASU and RCAS: MIT (AMD); FSRCNN's model weights: Apache-2.0 (Saafke, FSRCNN_Tensorflow)",
+   "copyright": "Copyright (C) 2026 Press5elect (RTE by Press5elect); EASU and RCAS: Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.; FSRCNN's model weights: Saafke (github.com/Saafke/FSRCNN_Tensorflow), Apache License 2.0",
    "modifications": "-",
    "texts": {
     "RTE-NOTICE.txt": "vendor/rte/NOTICE",
-    "FidelityFX-FSR-LICENSE.txt": "vendor/rte/licenses/FidelityFX-FSR-LICENSE.txt"
+    "FidelityFX-FSR-LICENSE.txt": "vendor/rte/licenses/FidelityFX-FSR-LICENSE.txt",
+    "FSRCNN_Tensorflow-LICENSE.txt": "vendor/rte/licenses/FSRCNN_Tensorflow-LICENSE.txt"
    },
    "artifacts": [
     "eboot.bin"

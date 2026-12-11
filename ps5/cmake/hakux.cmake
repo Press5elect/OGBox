@@ -244,6 +244,10 @@ if(PSHAKUX_RTE_DIR AND EXISTS ${PSHAKUX_RTE_DIR}/src/vk_backend.cpp)
 		${rte}/src/cache.cpp ${rte}/src/classifier.cpp ${rte}/src/config.cpp ${rte}/src/reference.cpp
 		${rte}/src/reference_bc.cpp ${rte}/src/reference_fsr.cpp ${rte}/src/rte_c.cpp ${rte}/src/scaler.cpp
 		${rte}/src/scheduler.cpp ${rte}/src/shaders.cpp ${rte}/src/vk_backend.cpp ${rte}/src/rte_vk_c.cpp)
+	if(EXISTS ${rte}/src/reference_fsrcnn.cpp)    # (FSRCNN: RTE from 2026-12-11)
+		target_sources(hakux_rte PRIVATE ${rte}/src/reference_fsrcnn.cpp)
+		set_source_files_properties(${rte}/src/reference_fsrcnn.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+	endif()
 	set_target_properties(hakux_rte PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 	target_include_directories(hakux_rte PRIVATE ${rte}/include ${rte}/src ${ROOT}/external)
 	target_compile_definitions(hakux_rte PRIVATE VK_NO_PROTOTYPES)

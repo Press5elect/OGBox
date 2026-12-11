@@ -267,13 +267,16 @@ std::vector<Option> makeOptions()
 		{ { "1", "Compressed" }, { "0", "Uncompressed" } }, "1", true });
 	/* RTE (Runtime Texture Enhancement, vendor/rte): the upscaled images made by RTE's compute filters
 	 * (NC_HLE_RTE=1, NC_HLE_RTE_ALGO), or by the core's own pass (Built-in). Test build GJ on the
-	 * console: RTE looked better at no frame-rate cost that could be measured, so it is the default. */
+	 * console: RTE looked better at no frame-rate cost that could be measured, so it is the default.
+	 * FSRCNN (RTE's step 5): a choice, not the default, until a console has shown what it costs. */
 	o.push_back({ "tex_upscale_filter", Section::Graphics, "Texture upscaling filter",
 		"How texture upscaling draws the larger textures. Edge-keeping: sharp edges without halos (the default). "
 		"Lanczos-3: sharper, with faint halos on hard edges. FSR 1: AMD's edge-adaptive upscale. FSR 1 + "
-		"sharpening: with AMD's sharpening after it. Built-in: the upscaler OGBox had before RTE.",
+		"sharpening: with AMD's sharpening after it. FSRCNN: a small trained network that redraws fine detail, "
+		"heavier on the GPU while textures are being made. Built-in: the upscaler OGBox had before RTE.",
 		{ { "edge-lanczos2", "Edge-keeping" }, { "lanczos3", "Lanczos-3" }, { "easu", "FSR 1" },
-			{ "easu-rcas", "FSR 1 + sharpening" }, { "builtin", "Built-in" } }, "edge-lanczos2", true });
+			{ "easu-rcas", "FSR 1 + sharpening" }, { "fsrcnn", "FSRCNN" }, { "builtin", "Built-in" } },
+		"edge-lanczos2", true });
 	/* FSR 1 + sharpening's RCAS strength, in AMD's stops as FSR1 sharpening's (NC_HLE_RTE_SHARPNESS) */
 	o.push_back({ "tex_upscale_sharp", Section::Graphics, "Texture upscaling sharpening",
 		"For the FSR 1 + sharpening filter: how much AMD's sharpening adds to the upscaled textures.",
@@ -1168,7 +1171,7 @@ std::vector<std::string> Settings::coreArgs() const
 		const std::string filter = value("tex_upscale_filter");
 		if (filter != "builtin") {
 			a.push_back("NC_HLE_RTE=1");
-			if (filter == "lanczos3" || filter == "easu" || filter == "easu-rcas") {
+			if (filter == "lanczos3" || filter == "easu" || filter == "easu-rcas" || filter == "fsrcnn") {
 				a.push_back("NC_HLE_RTE_ALGO=" + filter);
 			}
 			if (filter == "easu-rcas") {

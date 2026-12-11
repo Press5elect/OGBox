@@ -23,9 +23,9 @@ and `ui-nexus`).
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/vigilant-dijkstra-wadihm` (pushed) | Main `16d03a4` + RTE settings (`237a938`), the saves fix (`fda55a3`), the open-work rows for issue 37 and the gamertag + this handover. GM and GN work (the owner); then build GO's Communicator (front end, settings, link stub) and `ps5.patch` from core `0da5553` |
-| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
-| `/home/user/RTE` | `main` (pushed to github.com/Press5elect/RTE, the owner's word) | `5831772` (its `PROVENANCE.md`); OGBox pins `13fefc06f3`, fetched from GitHub by `fetch-rte.sh` (`RTE_MIRROR` for a local clone) |
+| `/home/user/OGBox` | `claude/vigilant-dijkstra-wadihm` (pushed) | 1.0.8 + build GP: the FSRCNN filter choice, RTE pinned at `cbd1970c64`, `ps5.patch` from core `ffa409f` (section "Build GP"). Before that: main `16d03a4` + RTE settings (`237a938`), the saves fix (`fda55a3`), the open-work rows for issue 37 and the gamertag + this handover. GM and GN work (the owner); then build GO's Communicator (front end, settings, link stub) and `ps5.patch` from core `0da5553` |
+| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (`0da5553` pushed; `ffa409f` local, not pushed: no word yet) on `wg-tu` | `ffa409f`: `fsrcnn` among `NC_HLE_RTE_ALGO`'s names in the log lines (build GP; in `ps5.patch`). `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
+| `/home/user/RTE` | `claude/vigilant-dijkstra-wadihm` (pushed, the owner's word 2026-12-11) on `main` `e3bcec4` (pushed: 6x) | `cbd1970`: FSRCNN (step 5). Not on RTE's main yet. OGBox pins `cbd1970c64`, fetched from GitHub by `fetch-rte.sh` (a clone has every branch; `RTE_MIRROR` for a local clone) |
 | `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
 | (lost) | `wg-defrag`, `wg-hotblock`, `ui-nexus` | Local only on a replaced machine, gone: `d1dc9ce009` (a defrag blit fix, never tested), `4b34329ba4` (build FX, no benefit shown), `48d3e67` (the Nexus Core theme, build FO, never answered). Rebuild only if asked |
 | hakux-native | `fq-work` (pushed, `4dbb4dab98`) | FQ to FT's core, superseded by `wg-sharp` |
@@ -36,10 +36,12 @@ no benefit shown) + `b8eac0e231` (the report-beside fix). So FQ's core carries `
 
 ## Test builds waiting on the owner
 
+**GP is the build to test** (FSRCNN, section "Build GP").
 **1.0.8 is published** (the owner): tag `v1.0.8` on `34c4a38`, the ZIP and its `.sha256` only; read back: the downloaded ZIP's SHA-256 is the notes' (`7584546b...`), the body is `docs/releases/v1.0.8.md` as committed, no game named. Missed: the README's top (shipped in the ZIP) still says "What's new in 1.0.7", "Latest release: v1.0.7", "the sixteenth"; fixed on the work branch (`a023eb0`) for main's next merge (it reaches players with the next release). Lesson for releasing.md: the README's top lines are part of the version commit. **GO works** (the owner: "it works!"). Log `0e60ae9c` (identity `793268b2b04f1b08`, `4D530064` in Online mode through Insignia): `microphone: player 1 (user ...), type 0, 16 kHz: open` (the first type tried), the game enumerated the Communicator (address 3, configuration 1) and kept 16 kHz; every 10 s 160,000 samples heard and 159,840-160,000 given to the game, the same back from it for the speaker; voice peaks to 32,149 at 100 %; no crash. 1.0.8 can go ahead: the Communicator stays off by default (a real Xbox has none plugged in). **GN works** (the owner). GN's log `07a3c68a`: identity `efabfcac68da3dd6`; seven games from CHD and ISO; no `Too many open files` and no failed reopens; the APU reaches the console with sound and no failed `sceAudioOut` calls; NAT started (libslirp still reports "4.7.0": the string comes from `libslirp-version.h`, which upstream has not bumped). 1.0.8 is held for microphone support, the Xbox Communicator (the owner's word): hakuX has no Communicator, and its OHCI skips isochronous EDs (`ED_F`). GM answered: **the owner: GM works.** `ps5/patches/hakux/ps5.patch` on the work branch is now made from core `f6aba00` (RTE `af3951a`, `ee445cb`, `f6aba00` added), the patch GM was built with. Release 1.0.8 waits on the owner's word. GL: (GK answered: names and the hard disk screen work; Import Saves fixed in GL). GJ answered: RTE works and looks better. RTE is on GitHub now (github.com/Press5elect/RTE, main `dca40c4`) and the build fetches it from there; GJ itself was built from the local clone at the same pin. Release 1.0.8 (main as it is) still waits on the owner's word too.
 
 | Tag | What | Question |
 | --- | --- | --- |
+| GP (ZIP sha256 starts `ccb0398d42233efd`, identity `efc02c37fe6c70cc`) | 1.0.8 + RTE `cbd1970`: **FSRCNN** as a fifth choice of Graphics > Textures > Texture upscaling filter (not the default), and RTE's 6x (not reachable from OGBox's settings, which offer 2x and 4x) | Texture upscaling 4x (then 2x), filter **FSRCNN**: do textures look better or worse than Edge-keeping in the same spot (fine detail, text, edges, cut-out leaves and fences)? The frame rate both ways, above all while a new area loads (that is when images are made). The log: `rte: compute shared memory 65536 bytes, FSRCNN yes` (or `no`: then every image is OGBox's own pass), `RTE by Press5elect: the images by RTE, filter fsrcnn`, RTE's GPU ms a frame and images made against the fallback in the 10 s lines. Other filters: as 1.0.8 |
 | GO (ZIP sha256 starts `8439e8ff0f8a8552`, identity `793268b2b04f1b08`) | GN + core `0da5553`: the Xbox Live Communicator in each controller's slot A, hearing that player's DualSense microphone; its speaker mixed into the game's sound; Settings > Controller > Voice: **Xbox Communicator** (off by default) and **Microphone volume** (section "Build GO") | Settings > Controller > Xbox Communicator on, then a game with voice chat (a game's own voice options, or Xbox Live through Insignia with another player): does the game see a headset (a voice or Communicator option that was greyed out comes alive), does it hear you (a voice test, a meter, the other player), and do you hear voices through the TV? The log's `microphone: player 1 ... open` line (or `refused` and the code), the `ohci: a Communicator in slot A` line, `communicator 1: N Hz` (the rate the game set) and every 10 s `communicator 1 in 10 s: ... heard, ... given ..., ... from it`. With it off: everything as GN |
 | GN (ZIP sha256 starts `9b4cf21e05c51755`, identity `efabfcac68da3dd6`) | GM (`ps5.patch` from core `f6aba00`) + five libraries moved to their newest master (the owner's word: nightly sources, a test build before 1.0.8): libslirp `8fd8cf0` (was `26be815`, 176 commits: Insignia's NAT), libnfs `03882db` (was `7613236`, 85: NFS shares), dsp56300 `425e1cd` (was `b36db2c`, 14: mostly Rust and CI bumps; OGBox's two patches apply), libchdr `72db197` (was `47d7941`, 7: CHD discs), rapidjson `297637b` (was `24b5e7a`, 1: a write overflow fix) | Before 1.0.8: a game from a CHD; a game with sound (the DSP, e.g. menu music); Insignia (the dashboard signs in, a game online); a game from an NFS share if one is set up; the updater's check (RapidJSON). Anything different from GM |
 | GM (ZIP sha256 starts `16c44c371f17b886`, identity `adc6d25231d4b018`) | GL + core `f6aba00`: a state's load keeps the console's accounts (section "Build GM") | GL's three questions, and: with a gamertag on the console, load a state saved before it was made (a slot, or Continue): the gamertag is still there afterwards. The owner lost a gamertag: the log of that session would show which load took it |
@@ -87,6 +89,41 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build GP: FSRCNN, RTE's trained upscaler (OGBox, RTE `cbd1970`, core `ffa409f`)
+
+The next step of RTE's plan (its `docs/phase0-audit.md` section 18, step 5). FSRCNN is a small
+trained super-resolution network (Dong, Loy and Tang, 2016); the weights are Saafke's
+FSRCNN_Tensorflow x2, x3 and x4 models (Apache-2.0, in RTE's NOTICE and licenses, and in OGBox's
+notices through `ps5/notices/components.json`).
+
+RTE (pushed to its work branch, not its main):
+- the network runs on a texture's premultiplied luma, one compute pass a model (an 8 x 8 tile and
+  all its layers in 23 KB of shared memory); colour and alpha are the Edge-keeping filter's, its
+  luma moved to FSRCNN's (within [0, alpha], so cut-outs don't bleed); 4x has its own model, 2x
+  too; 6x is x2 then x3;
+- a level correction of RTE's own: the trained x3 and x4 models move a flat area by up to 3 levels
+  in 255; the exact error is subtracted, so flat colours stay within 1;
+- the backend uploads the weights once (136 KB) in the frame's own command buffer; a device
+  without R32F storage images or 23 KB of shared memory says `FSRCNN no`, and the image falls to
+  OGBox's own pass.
+
+OGBox: the choice `fsrcnn` ("FSRCNN") in Texture upscaling filter, passed as
+`NC_HLE_RTE_ALGO=fsrcnn`; `ps5/cmake/hakux.cmake` compiles `reference_fsrcnn.cpp` when RTE has it;
+`fetch-rte.sh` pins `cbd1970c64`. Core `ffa409f`: the filter's name in the log lines (it printed
+`edge-lanczos2` for any filter past the fourth).
+
+Checked on the PC: RTE's tests on lavapipe, Mesa main of 2026-12-06 and again of 2026-12-11 (`8a34e9a0`, LLVM 23), with the validation layer (main `0c94381`)
+and synchronization validation: the C reference equals OpenCV 4.14's FSRCNN byte for byte at x2, x3
+and x4; the GPU within 1 of 255 of it in 0.002% of the bytes at 2x, 4x and 6x; the backend's images
+at 2x, 4x and 6x over RGBA8, BC1 and BC3, no validation message, nothing left alive; with the
+barrier between the network's write and the merge's read taken out, the layer reports the hazard;
+parity with OGBox's own filter unchanged. RTE builds with clang 20 and gcc with `-Werror`. GP
+builds (0 errors). OGBox's PC tests: all pass. On lavapipe (software) FSRCNN's GPU time was 2.5 to
+5 times Edge-keeping's; what it costs on the console is the question.
+
+Not checked: anything on a console. RADV reports 64 KB of shared memory on NAVI21 and R32F storage,
+so `FSRCNN yes` is expected, not seen.
 
 ## Build GO: the Xbox Live Communicator (OGBox, core `0da5553`)
 
