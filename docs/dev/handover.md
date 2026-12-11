@@ -97,6 +97,7 @@ xbased (crazyriddler/xbased, GPL-3.0-or-later) 1.3.0 (`3fe6f76`, 2026-12-08; its
 
 | Tag | What | Question |
 | --- | --- | --- |
+| IM (ZIP sha256 starts `7baa4fb4e99db90e`, identity `68fc90479f59c0cb`; branch `claude/vigilant-dijkstra-wadihm`) | IL + Graphics > Textures > **FSRCNN precision**: Full (default) or Half (RTE `3b70ded`'s `fsrcnn16`; section "Build IM") | Texture upscaling 4x or 6x with FSRCNN, Half against Full in the same spot: the 10 s `RTE:` GPU lines while an area loads (lower with Half?) and the textures (any difference visible?). The log: `rte: FSRCNN yes, in half precision`. Also IL's open question: After the frame against With the frame |
 | IL (ZIP sha256 starts `ea7d99f9bae9d79d`, identity `a79ebd7bb2e0aa1a`; branch `claude/vigilant-dijkstra-wadihm`) | IK + Graphics > Textures > **Texture upscaling work**: With the frame (default, as before) or After the frame (core `351a56fe93`, section "Build IL") | Texture upscaling 4x or 6x, a game that loads new areas: With the frame against After the frame. Fewer frame-rate dips while an area loads, and the upscaled textures still appear? The log: `texture upscaling: its work in a submission of its own, after the frame's`, the presenter's 10 s lines (longest gap between two frames), the 10 s `RTE:` GPU lines. Any Vulkan error or hang: the log |
 | IK (ZIP sha256 starts `3d8eccda95963918`, identity `414bd9611d798354`; branch `claude/vigilant-dijkstra-wadihm`) | OGBox 1.1.2 + RTE `065ef4e`: **FSRCNN** as a choice of Texture upscaling filter (GP's, confirmed) and **6x** as a choice of Texture upscaling, as Crux2 has it; core `tiers16` + `ffa409f` + `68982d824d` (section "Build IK") | Texture upscaling **6x** against 4x in the same spot, with Edge-keeping and with FSRCNN: sharper, and no shimmer on distant textures? The frame rate, above all while a new area loads. The log: `texture upscaling: 6x, ..., 2048 MiB of images at most; DXT textures' images RGBA8 (6x: ...)`, the 10 s lines (`texture upscaling 6x: N images, X of 2048 MiB`; `RTE: ... images by RTE, ... by OGBox's own pass`). Built-in with 6x should log `6x needs RTE ...: 4x`. Everything else: as 1.1.2 |
 | IG (ZIP sha256 starts `c8731a6836c4b913`, identity `6159c935416f01ad`) | IF + OGBox `e7b79a8`, core unchanged. The owner asked for the quick menu made consistent and its Apply row friendlier, with mock-ups (drawn by the UI code from a copy of `tests/ui/render.cpp` in the scratchpad; on the report page, not in the repository). `runStart` keeps each setting's value as the run started (after `prefs.load`); `waitsForRestart` compares with it (`needsRestart`: the core's sections less `liveKey` and `speed_limit`; `fxaa` only when SSAA or Quincunx comes or goes); `refreshApply` sets `qm.applyPending` from it at each change, at the opening and each frame the menu is open, moving the cursor with the row; `markApply` is gone. The Apply row: its count and the names (two, then a count) on a second line, right words that say the game continues from where it is; a waiting setting's row has a warn-colour dot; the head says how many wait; closing the menu after changing some says once (a toast) that they take the next start. So IF's open point (Apply staying after a value is put back) is closed. Restart: a popup opening on Go back, as Quit (`restartArmed` removed). Greyed rows pressed say why (empty slot, no title ID: `kNoTitleId`). Labels stay in title case, as the game page's actions are. PC tests pass; console build clean. Not run on a console. | Change a setting that needs a restart in the quick menu: is the Apply row clear, does it go when the value is put back, does Apply continue from the same place? Is Restart's question better than pressing twice? |
@@ -199,6 +200,37 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build IM: FSRCNN in half precision (RTE `3b70ded`, core `95bd13c907`, OGBox `8617d70`)
+
+**IL's answer** (the owner's boot log `c00eee98`, "it works, proceed to next phase"): identity
+`a79ebd7bb2e0aa1a` (IL), `54540019` at 6x with FSRCNN: 220 images, about 1 GB, all by RTE, none
+by OGBox's own pass, 59.9 fps once loaded; while an area loaded RTE's GPU time reached 37 ms in a
+frame and the longest gap between two frames 73.5 ms. 6x works on the console. **After the frame
+was not on in that run** (no `NC_HLE_TEXUP_SIDE`): IL's question is still open. The log also
+says `rte: shaderFloat16 yes`, so the owner chose FSRCNN in fp16 as the next phase.
+
+**RTE** (`3b70ded`, local, not pushed): `fsrcnn16.comp` keeps the weights as packed f16 pairs and
+each layer in shared memory as f16 channel pairs (12 KB instead of 23 KB), and reads each input
+value once for all the outputs it feeds; the last layer and the level correction stay fp32. It
+runs when the application asks (`RteVkHost.float16`) on a device that enabled `shaderFloat16`,
+else the fp32 shader as before; `logCaps()` says `FSRCNN yes, in half precision`. Checked on the
+PC (lavapipe, validation layer on, 0 messages): colour times alpha within 3 in 255 of the fp32
+reference (mean 0.14); the stored colour can differ more where alpha is near 0 (dividing by a
+tiny alpha), traced to the f16 weights alone; BC blocks from it 0.6% further from the texels than
+the reference's; 2x, 4x and 6x. RTE's 8 tests pass; clang 20 and gcc with `-Werror` clean.
+lavapipe's times (fp32 against fp16, 6x 91-103 against 75-82 ms) are a CPU's, not the console's.
+
+**Core** (`95bd13c907`, `vk/vkdev.c`, `vk/draw.c`): `NC_HLE_RTE_FP16=1` (with `NC_HLE_RTE=1`) on
+a 1.3 device that offers `shaderFloat16` enables it in the device (`caps.f16`) and sets
+`RteVkHost.float16`. Without the switch the device is made exactly as before. The one-device
+path checks the title's device has it like any other feature.
+
+**OGBox** (`8617d70`): Graphics > Textures > **FSRCNN precision**: Full (default) or Half;
+greyed unless texture upscaling is on with the FSRCNN filter. RTE pin `3b70ded`.
+
+Checked on the PC: IM builds (0 errors; the build says `+dirty` for this file only); OGBox's PC tests pass. Not checked: anything on a
+console, above all whether Half is faster there. Default Full.
 
 ## Build IL: texture upscaling's work after the frame (core `351a56fe93`, OGBox `e0cd77e`)
 
