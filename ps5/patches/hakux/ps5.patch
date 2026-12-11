@@ -673,6 +673,7 @@ native core's work tree (oldest first; author: subject):
   5e03d983ec Claude: io: a savestate waits while a save is being written, not while its file is open
   593ae61846 Claude: core: a run from a savestate switches XBEs in process too
   38d3638cc0 Claude: state: a cache file whose times moved is hashed before it is compressed
+  5e408ba52e Claude: hle/vk: MSAA leaves swizzled targets at 1x
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -15658,7 +15659,7 @@ index 23239b427e71ce8cfdb1957d519a10efefead841..15d9f5a3f92757c509695d9645dd90cb
                      v = vld1q_lane_u32(&pal[s[at[1]]], v, 1);
                      v = vld1q_lane_u32(&pal[s[at[2]]], v, 2);
 diff --git a/hw/xbox/hle/vk/back.c b/hw/xbox/hle/vk/back.c
-index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548d856aaec 100644
+index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..d2d8cac50c220036410a306f08620a76ac7309d4 100644
 --- a/hw/xbox/hle/vk/back.c
 +++ b/hw/xbox/hle/vk/back.c
 @@ -44,6 +44,8 @@ static struct {
@@ -15938,7 +15939,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
          g_back.recording = true;
          hle_surf_rec_begin();
      }
-@@ -539,6 +647,115 @@ static VkClearColorValue color_of(uint32_t argb)
+@@ -539,6 +647,125 @@ static VkClearColorValue color_of(uint32_t argb)
   * one (the draw merge count, hle_draw_ff_diag). */
  uint64_t hle_back_breaks;
  
@@ -15952,7 +15953,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
 +static struct {
 +    int samples;                        /* -1: not read yet */
 +    int defer;                          /* -1: not read yet (NC_HLE_MSAA_DEFER) */
-+    uint64_t passes, plain, unsynced, size, ineligible;
++    uint64_t passes, plain, unsynced, size, ineligible, swizzled;
 +    uint64_t resolves, inpass;          /* deferred resolves made; of them with a pass open */
 +    uint64_t logged_at;
 +} g_msaa = { .samples = -1, .defer = -1 };
@@ -16013,6 +16014,15 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
 +    if (!n || !rt) {
 +        return false;   /* depth alone (shadow buffers): its first sample is all a pass keeps */
 +    }
++    if (!rt->d.pitch) {
++        /* a swizzled target is a texture the game renders (never the frame shown): at 1x, as
++         * without MSAA. 54540019 renders its shadows into a 512 x 512 swizzled target, squashes it
++         * into a 512 x 32 one and back and projects it, clamped, over the scene: multisampled,
++         * hard-edged dark wedges spread from the boards and bins over the floor and walls (the
++         * owner's video; gone with MSAA off) */
++        g_msaa.swizzled++;
++        return false;
++    }
 +    if (rt && ds && (rt->w != ds->w || rt->h != ds->h)) {
 +        g_msaa.size++;          /* the pass would cover part of one: its rest out of step */
 +        return false;
@@ -16046,15 +16056,16 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
 +    }
 +    hle_log("hakuX-hle-back", "msaa %dx: %llu passes multisampled, %llu not (%llu written "
 +            "another way and not cleared, %llu target and depth sizes differ, %llu surfaces "
-+            "without one)", g_msaa.samples, (unsigned long long)g_msaa.passes,
++            "without one, %llu swizzled targets)", g_msaa.samples, (unsigned long long)g_msaa.passes,
 +            (unsigned long long)g_msaa.plain, (unsigned long long)g_msaa.unsynced,
-+            (unsigned long long)g_msaa.size, (unsigned long long)g_msaa.ineligible);
++            (unsigned long long)g_msaa.size, (unsigned long long)g_msaa.ineligible,
++            (unsigned long long)g_msaa.swizzled);
 +}
 +
  /* lrz_off: the pass's first draw runs without the driver's LRZ
   * (hle_draw_lrz_off; true when not known) */
  static bool open_pass(bool lrz_off)
-@@ -560,6 +777,16 @@ static bool open_pass(bool lrz_off)
+@@ -560,6 +787,16 @@ static bool open_pass(bool lrz_off)
      VkRenderingAttachmentInfo ca = { .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
      VkRenderingAttachmentInfo da = ca, sa = ca;
      uint32_t w = rt ? rt->w : ds->w, h = rt ? rt->h : ds->h;
@@ -16071,7 +16082,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      if (rt) {
          /* nothing written yet and no clear: zeros, not what an attachment
           * compressor left (quirks.h) */
-@@ -574,6 +801,19 @@ static bool open_pass(bool lrz_off)
+@@ -574,6 +811,19 @@ static bool open_pass(bool lrz_off)
                                                        : VK_ATTACHMENT_LOAD_OP_LOAD;
          ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
          ca.clearValue.color = cfresh ? (VkClearColorValue){ .float32 = { 0 } } : g_back.pend_color;
@@ -16091,7 +16102,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      }
      VkImageAspectFlags in_pass_clear = 0;   /* HLE_QUIRK_DS_SAME_LOAD */
      bool stencil = ds && (ds->aspect & VK_IMAGE_ASPECT_STENCIL_BIT);
-@@ -600,13 +840,23 @@ static bool open_pass(bool lrz_off)
+@@ -600,13 +850,23 @@ static bool open_pass(bool lrz_off)
          }
          hle_surf_transition(cb, ds, ds->local_read ? VK_IMAGE_LAYOUT_RENDERING_LOCAL_READ_KHR
                                                     : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
@@ -16117,7 +16128,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
                  .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
                  .clearValue.depthStencil.depth = g_back.pend_z };
              VkRenderingInfo zi = { .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-@@ -614,13 +864,18 @@ static bool open_pass(bool lrz_off)
+@@ -614,13 +874,18 @@ static bool open_pass(bool lrz_off)
                                     .pDepthAttachment = &za };
              T.vkCmdBeginRendering(cb, &zi);
              T.vkCmdEndRendering(cb);
@@ -16139,7 +16150,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
          da.loadOp = (pf & HLE_CLEAR_ZBUFFER) ? VK_ATTACHMENT_LOAD_OP_CLEAR
                                               : VK_ATTACHMENT_LOAD_OP_LOAD;
          da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-@@ -649,6 +904,18 @@ static bool open_pass(bool lrz_off)
+@@ -649,6 +914,18 @@ static bool open_pass(bool lrz_off)
          VkClearRect zr = { .rect = ri.renderArea, .baseArrayLayer = 0, .layerCount = 1 };
          T.vkCmdClearAttachments(cb, 1, &za, 1, &zr);
      }
@@ -16158,7 +16169,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      g_back.pass_open = true;
      g_back.zeq_wgen = 0;
      g_back.pend_clear = false;
-@@ -689,6 +956,18 @@ static void close_pass_why(unsigned why)
+@@ -689,6 +966,18 @@ static void close_pass_why(unsigned why)
      if (g_back.pass_open) {
          vis_pass_end(g_back.fr[g_back.cur].cb);
          T.vkCmdEndRendering(g_back.fr[g_back.cur].cb);
@@ -16177,7 +16188,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
          pt_pass_end(g_back.fr[g_back.cur].cb);
          g_back.pass_open = false;
          g_back.st.passes++;
-@@ -697,6 +976,53 @@ static void close_pass_why(unsigned why)
+@@ -697,6 +986,53 @@ static void close_pass_why(unsigned why)
  }
  #define close_pass() close_pass_why(PE_OTHER)
  
@@ -16231,7 +16242,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
  /* Fence and kick boundaries close the recording lazily: back-to-back ones
   * (Riddick kicks for every visibility result it polls) share one submit,
   * made when the ring runs dry, after 16 of them or once the first has waited
-@@ -845,9 +1171,37 @@ static void flush_idle(void)
+@@ -845,9 +1181,37 @@ static void flush_idle(void)
  
  uint32_t g_hle_rscale = 1;
  
@@ -16270,7 +16281,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      /* A Reset replaces only the device's surfaces (the front end destroys the
       * old ones by OBJ_DESTROY): the title's own render targets and textures
       * keep their images. A new scale resizes every image. */
-@@ -899,7 +1253,7 @@ static struct {
+@@ -899,7 +1263,7 @@ static struct {
  static bool rtd_surf_ok(HleVkSurf *s)
  {
      return s && !s->d.parent && hle_surf_ensure(s) && (s->aspect & VK_IMAGE_ASPECT_COLOR_BIT) &&
@@ -16279,7 +16290,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
  }
  
  /* a host-visible buffer of size bytes */
-@@ -1099,6 +1453,7 @@ static void rtd_write(uint64_t value)
+@@ -1099,6 +1463,7 @@ static void rtd_write(uint64_t value)
          T.vkDestroyBuffer(g_hvk.dev, g_rtd.buf, NULL);
          T.vkFreeMemory(g_hvk.dev, g_rtd.mem, NULL);
          g_rtd.buf = VK_NULL_HANDLE;
@@ -16287,7 +16298,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      }
  }
  
-@@ -1201,7 +1556,7 @@ static void pix_after(const HleCmdDraw *c)
+@@ -1201,7 +1566,7 @@ static void pix_after(const HleCmdDraw *c)
      r->rt = g_back.rt;
      r->ds = g_back.ds;
      r->kind = c ? 0 : 1;
@@ -16296,7 +16307,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      r->cfmt = rt->fmt;
      hle_surf_transition(cb, rt, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
      VkBufferImageCopy cr = { .bufferOffset = PIX_STRIDE * g_pix.n,
-@@ -1392,6 +1747,12 @@ static void cmd_set_rt(const HleCmdSetRt *c)
+@@ -1392,6 +1757,12 @@ static void cmd_set_rt(const HleCmdSetRt *c)
          }
          g_back.rt = c->rt;
          g_back.ds = c->ds;
@@ -16309,7 +16320,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      }
  }
  
-@@ -1418,7 +1779,7 @@ static struct {
+@@ -1418,7 +1789,7 @@ static struct {
      bool failed;
      VkPipelineLayout pl;
      VkShaderModule vs, fs;
@@ -16318,7 +16329,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      unsigned np;
  } g_mc;
  
-@@ -1436,11 +1797,11 @@ static VkShaderModule mc_module(HleShaderStage st, const char *src)
+@@ -1436,11 +1807,11 @@ static VkShaderModule mc_module(HleShaderStage st, const char *src)
      return m;
  }
  
@@ -16332,7 +16343,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
              return g_mc.p[i].p;
          }
      }
-@@ -1480,7 +1841,7 @@ static VkPipeline mc_pipe(VkFormat cf, VkFormat df, bool st, uint8_t mask)
+@@ -1480,7 +1851,7 @@ static VkPipeline mc_pipe(VkFormat cf, VkFormat df, bool st, uint8_t mask)
          .polygonMode = VK_POLYGON_MODE_FILL, .cullMode = VK_CULL_MODE_NONE, .lineWidth = 1.0f };
      VkPipelineMultisampleStateCreateInfo ms = {
          .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
@@ -16341,7 +16352,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      VkPipelineDepthStencilStateCreateInfo dsi = {
          .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
      VkPipelineColorBlendAttachmentState cba = { .colorWriteMask = mask };
-@@ -1505,7 +1866,7 @@ static VkPipeline mc_pipe(VkFormat cf, VkFormat df, bool st, uint8_t mask)
+@@ -1505,7 +1876,7 @@ static VkPipeline mc_pipe(VkFormat cf, VkFormat df, bool st, uint8_t mask)
      if (T.vkCreateGraphicsPipelines(g_hvk.dev, VK_NULL_HANDLE, 1, &gci, NULL, &p) != VK_SUCCESS) {
          return VK_NULL_HANDLE;
      }
@@ -16350,7 +16361,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      return p;
  }
  
-@@ -1527,7 +1888,7 @@ static bool clear_masked(const HleCmdClear *c, HleVkSurf *rt, HleVkSurf *ds, uin
+@@ -1527,7 +1898,7 @@ static bool clear_masked(const HleCmdClear *c, HleVkSurf *rt, HleVkSurf *ds, uin
  {
      bool st = ds && (ds->aspect & VK_IMAGE_ASPECT_STENCIL_BIT);
      VkPipeline p = mc_pipe(rt->fmt, ds ? ds->fmt : VK_FORMAT_UNDEFINED, st,
@@ -16359,7 +16370,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      if (!p) {
          return false;
      }
-@@ -1694,15 +2055,17 @@ static void cmd_gamma(const HleCmdGamma *c)
+@@ -1694,15 +2065,17 @@ static void cmd_gamma(const HleCmdGamma *c)
      hle_disp_set_gamma(c->rgb, ident || g_gamma.off);
  }
  
@@ -16379,7 +16390,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
  static void cmd_overlay(const HleCmdOverlay *c)
  {
      g_ovl = *c;
-@@ -1711,18 +2074,21 @@ static void cmd_overlay(const HleCmdOverlay *c)
+@@ -1711,18 +2084,21 @@ static void cmd_overlay(const HleCmdOverlay *c)
      }
      if (g_ovl_img.img && (g_ovl_img.w != c->w || g_ovl_img.h != c->h)) {
          flush_idle();
@@ -16403,7 +16414,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
              .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED };
          VkMemoryRequirements req;
          if (T.vkCreateImage(g_hvk.dev, &ici, NULL, &g_ovl_img.img) != VK_SUCCESS) {
-@@ -1739,6 +2105,13 @@ static void cmd_overlay(const HleCmdOverlay *c)
+@@ -1739,6 +2115,13 @@ static void cmd_overlay(const HleCmdOverlay *c)
              return;
          }
          T.vkBindImageMemory(g_hvk.dev, g_ovl_img.img, g_ovl_img.mem, 0);
@@ -16417,7 +16428,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
          g_ovl_img.w = c->w;
          g_ovl_img.h = c->h;
          old = VK_IMAGE_LAYOUT_UNDEFINED;
-@@ -1753,9 +2126,37 @@ static void cmd_overlay(const HleCmdOverlay *c)
+@@ -1753,9 +2136,37 @@ static void cmd_overlay(const HleCmdOverlay *c)
      T.vkCmdCopyBufferToImage(cb, g_harena.buf, g_ovl_img.img,
                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
      hle_img_barrier(cb, g_ovl_img.img, VK_IMAGE_ASPECT_COLOR_BIT,
@@ -16456,7 +16467,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
  static void overlay_blit(VkCommandBuffer cb, VkImage dst, uint32_t dw, uint32_t dh)
  {
      VkImage img = g_ovl_img.img;
-@@ -1763,8 +2164,10 @@ static void overlay_blit(VkCommandBuffer cb, VkImage dst, uint32_t dw, uint32_t
+@@ -1763,8 +2174,10 @@ static void overlay_blit(VkCommandBuffer cb, VkImage dst, uint32_t dw, uint32_t
      if (!g_ovl.on || !img || !g_ovl.fb_w || !g_ovl.fb_h) {
          return;
      }
@@ -16469,7 +16480,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      float sx = (float)dw / g_ovl.fb_w, sy = (float)dh / g_ovl.fb_h;
      int32_t d0x = (int32_t)(g_ovl.dst[0] * sx), d1x = (int32_t)(g_ovl.dst[2] * sx);
      int32_t d0y = (int32_t)(g_ovl.dst[1] * sy), d1y = (int32_t)(g_ovl.dst[3] * sy);
-@@ -1773,6 +2176,8 @@ static void overlay_blit(VkCommandBuffer cb, VkImage dst, uint32_t dw, uint32_t
+@@ -1773,6 +2186,8 @@ static void overlay_blit(VkCommandBuffer cb, VkImage dst, uint32_t dw, uint32_t
      if (s1x <= s0x || s1y <= s0y || d1x <= d0x || d0y == d1y) {
          return;
      }
@@ -16478,7 +16489,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      hle_img_barrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
      VkImageBlit2 r = {
-@@ -1790,11 +2195,26 @@ static void overlay_blit(VkCommandBuffer cb, VkImage dst, uint32_t dw, uint32_t
+@@ -1790,11 +2205,26 @@ static void overlay_blit(VkCommandBuffer cb, VkImage dst, uint32_t dw, uint32_t
      static bool s_first;
      if (!s_first) {
          s_first = true;
@@ -16507,7 +16518,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
  }
  
  /* ---- the frame hook (back.h HleFrameHook) ------------------------------- */
-@@ -1977,6 +2397,7 @@ static void cmd_swap_present(const HleCmdSwap *c)
+@@ -1977,6 +2407,7 @@ static void cmd_swap_present(const HleCmdSwap *c)
      close_pass_why(PE_SWAP);
      g_pt.ord = 0;                       /* the next frame's first pass */
      hle_draw_psframe_poll(g_back.st.swaps);
@@ -16515,7 +16526,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      back_props_poll(g_back.st.swaps);
      hle_pcache_save(false);
      hle_pipe_flush(false);              /* the pipelines made, recorded (at most once a second) */
-@@ -1989,14 +2410,53 @@ static void cmd_swap_present(const HleCmdSwap *c)
+@@ -1989,14 +2420,53 @@ static void cmd_swap_present(const HleCmdSwap *c)
          uint32_t dw, dh;
          hle_disp_size(&dw, &dh);
          /* the part of src shown (HleCmdSwap.src_w / src_h), in its pixels */
@@ -16574,7 +16585,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
              return;
          }
          hle_surf_transition(cb, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-@@ -2017,11 +2477,12 @@ static void cmd_swap_present(const HleCmdSwap *c)
+@@ -2017,11 +2487,12 @@ static void cmd_swap_present(const HleCmdSwap *c)
          hle_img_barrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT,
                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -16588,7 +16599,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
  }
  
  /* A GPU-rendered texture subresource the CPU locks (swizzled textures,
-@@ -2046,7 +2507,7 @@ static bool readback_packed(const HleCmdReadback *c, VkBuffer buf, VkDeviceSize
+@@ -2046,7 +2517,7 @@ static bool readback_packed(const HleCmdReadback *c, VkBuffer buf, VkDeviceSize
      hle_surf_transition(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
      VkImage img = o->img;
      VkImageLayout il = o->general ? VK_IMAGE_LAYOUT_GENERAL : o->layout;
@@ -16597,7 +16608,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
          img = hle_surf_down(cb, o, il, level, layer, c->w, c->h);
          if (!img) {
              return false;
-@@ -2106,9 +2567,14 @@ static void cmd_readback(const HleCmdReadback *c)
+@@ -2106,9 +2577,14 @@ static void cmd_readback(const HleCmdReadback *c)
      bool linear = s && s->d.pitch && fi && (fi->flags & HLE_FI_LIN);
      bool written = s && s->img && s->layout != VK_IMAGE_LAYOUT_UNDEFINED;
      uint32_t w = s ? (c->w ? c->w : s->d.w) : 0, h = s ? (c->h ? c->h : s->d.h) : 0;
@@ -16614,7 +16625,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      if (s && linear && written && (g_hram.zero_copy || fits) && hle_surf_ensure(s) &&
          (s->aspect & VK_IMAGE_ASPECT_COLOR_BIT) && s->texel_bytes &&
          c->pitch % s->texel_bytes == 0) {
-@@ -2116,9 +2582,10 @@ static void cmd_readback(const HleCmdReadback *c)
+@@ -2116,9 +2592,10 @@ static void cmd_readback(const HleCmdReadback *c)
          hle_surf_transition(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
          VkImage img = s->img;
          VkImageLayout il = s->layout;
@@ -16627,7 +16638,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
              img = hle_surf_down(cb, s, il, 0, 0, w, h);
              il = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
          }
-@@ -2126,13 +2593,13 @@ static void cmd_readback(const HleCmdReadback *c)
+@@ -2126,13 +2603,13 @@ static void cmd_readback(const HleCmdReadback *c)
          VkBufferImageCopy r = {
              .bufferOffset = fb ? c->fb - 1 : c->pa, .bufferRowLength = c->pitch / s->texel_bytes,
              .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
@@ -16643,7 +16654,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
              }
          }
          VkMemoryBarrier2 mb = {
-@@ -2176,7 +2643,8 @@ static void cmd_copy(const HleCmdCopy *c)
+@@ -2176,7 +2653,8 @@ static void cmd_copy(const HleCmdCopy *c)
                        s->img == d->img ? "same image" :
                        s->aspect != d->aspect ? "depth and colour" :
                        s->fmt != d->fmt && !(s->aspect & VK_IMAGE_ASPECT_COLOR_BIT) ?
@@ -16653,7 +16664,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      if (why) {
          if (g_back.st.copy_skips++ < 8) {
              hle_log("hakuX-hle-back", "copy %u -> %u skipped: %s", c->src, c->dst, why);
-@@ -2187,7 +2655,7 @@ static void cmd_copy(const HleCmdCopy *c)
+@@ -2187,7 +2665,7 @@ static void cmd_copy(const HleCmdCopy *c)
      VkImageBlit2 br[HLE_CMD_MAX_RECTS];
      VkImageSubresourceLayers ss = { s->aspect, s->d.parent ? s->d.level : 0,
                                      s->d.parent ? s->d.face : 0, 1 };
@@ -16662,7 +16673,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
                                      d->d.parent ? d->d.face : 0, 1 };
      if (c->resolve) {
          /* a copy swap's downsample of the multisampled buffer into the back
-@@ -2212,11 +2680,13 @@ static void cmd_copy(const HleCmdCopy *c)
+@@ -2212,11 +2690,13 @@ static void cmd_copy(const HleCmdCopy *c)
          return;
      }
      int32_t k = (int32_t)s->scale, kd = (int32_t)d->scale;
@@ -16678,7 +16689,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
          if (r->x1 < 0 || r->y1 < 0 || c->x[i] < 0 || c->y[i] < 0 || w <= 0 || h <= 0) {
              continue;
          }
-@@ -2239,7 +2709,7 @@ static void cmd_copy(const HleCmdCopy *c)
+@@ -2239,7 +2719,7 @@ static void cmd_copy(const HleCmdCopy *c)
      }
      VkCommandBuffer cb = cb_get();
      hle_surf_transition(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -16687,7 +16698,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      hle_surf_written(d);
      if (s->fmt == d->fmt && k == kd) {
          VkCopyImageInfo2 ci = {
-@@ -2281,7 +2751,7 @@ static void cmd_upload(const HleCmdUpload *c)
+@@ -2281,7 +2761,7 @@ static void cmd_upload(const HleCmdUpload *c)
          if (r->x1 < 0 || r->y1 < 0 || c->x[i] < 0 || c->y[i] < 0 || w <= 0 || h <= 0) {
              continue;
          }
@@ -16696,7 +16707,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
          if (!tmp) {
              why = "no scratch image";
              break;
-@@ -2317,8 +2787,10 @@ static void cmd_upload(const HleCmdUpload *c)
+@@ -2317,8 +2797,10 @@ static void cmd_upload(const HleCmdUpload *c)
          n++;
      }
      if (why) {
@@ -16709,7 +16720,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
          }
          return;
      }
-@@ -2428,6 +2900,7 @@ static void dispatch(const HleCmdHdr *h)
+@@ -2428,6 +2910,7 @@ static void dispatch(const HleCmdHdr *h)
      }
      switch (h->op) {
      case HLE_OP_DEVICE_CREATE:  cmd_device(p, false); break;
@@ -16717,7 +16728,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      case HLE_OP_DEVICE_RESET:   cmd_device(p, true); break;
      case HLE_OP_OBJ_CREATE:
          hle_draw_forget_tex(((const HleCmdObj *)p)->s.id);
-@@ -2447,7 +2920,9 @@ static void dispatch(const HleCmdHdr *h)
+@@ -2447,7 +2930,9 @@ static void dispatch(const HleCmdHdr *h)
          break;
      }
      case HLE_OP_SET_RT:   cmd_set_rt(p); break;
@@ -16728,7 +16739,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      case HLE_OP_CLEAR:
          cmd_clear(p);
          if (g_pix.active) {
-@@ -2471,6 +2946,12 @@ static void dispatch(const HleCmdHdr *h)
+@@ -2471,6 +2956,12 @@ static void dispatch(const HleCmdHdr *h)
      case HLE_OP_COPY:     cmd_copy(p); break;
      case HLE_OP_ZREAD:    cmd_zread(p); break;
      case HLE_OP_ZWRITE:   cmd_zwrite(p); break;
@@ -16741,7 +16752,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
      case HLE_OP_VSH:      hle_draw_cmd_vsh(p); break;
      case HLE_OP_VIS_BEGIN:
          g_vis.active = true;
-@@ -2548,8 +3029,9 @@ static void dispatch(const HleCmdHdr *h)
+@@ -2548,8 +3039,9 @@ static void dispatch(const HleCmdHdr *h)
  /* After draining: up to ~200 us waiting for the producer's next publish, in
   * WFE on the ring head (its store clears the exclusive monitor; interrupts
   * and the timer event stream bound each WFE), before sleeping on the kick
@@ -16753,7 +16764,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
  static bool ring_wait_brief(HleRing *r, uint32_t seen)
  {
  #if defined(__aarch64__)
-@@ -2571,6 +3053,36 @@ static bool ring_wait_brief(HleRing *r, uint32_t seen)
+@@ -2571,6 +3063,36 @@ static bool ring_wait_brief(HleRing *r, uint32_t seen)
              return false;
          }
      }
@@ -16790,7 +16801,7 @@ index 4a4d30175fe45529f8557bc20eb6405e7f1e9113..325020e19717a581618d09173631b548
  #else
      return false;
  #endif
-@@ -2585,8 +3097,10 @@ static void reap(void)
+@@ -2585,8 +3107,10 @@ static void reap(void)
      if (done != reaped) {
          reaped = done;
          hle_surf_reap(done);
