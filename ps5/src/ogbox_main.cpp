@@ -6916,6 +6916,23 @@ public:
 		return v;
 	}
 
+	/* The row the cursor starts on: the menu's first, not "Apply Changes Now" above it while a change
+	 * waits (it came back onto it at each opening: the X meant for Resume started the game again). */
+	int quickFirstRow() const
+	{
+		return qm.applyPending ? 1 : 0;
+	}
+
+	/* The directions held as the menu opens (the game's: a stick pushed, a D-pad direction) are not the
+	 * menu's: each moves the cursor once let go and pressed again (navPressed's repeats). */
+	void quickHoldOff()
+	{
+		navPressed();
+		for (double &at : repeatAt) {
+			at = 1e18;
+		}
+	}
+
 	/* TRIANGLE: every entry there can be, the shown ones first in their order */
 	void quickEditOpen()
 	{
@@ -6955,7 +6972,7 @@ public:
 			prefs.flush();
 		}
 		qm.edit = false;
-		qm.sel = 0;
+		qm.sel = quickFirstRow();
 	}
 
 	void quickEditInput(uint32_t pressed)
@@ -7003,6 +7020,12 @@ public:
 			prefs.flush();
 			showFps = next != "0";
 			fpsCorner = next;
+			return;
+		}
+		if (runKey.empty()) {
+			/* no title ID to keep a game's setting under (setOverride keeps none): said, and no "Apply Changes
+			 * Now" for a change that wasn't made */
+			showToast("Not changed: this game has no title ID to keep its settings under.");
 			return;
 		}
 		if (std::string(o.key) == "render_scale" && prefs.global("high_res") != "1") {
@@ -7076,7 +7099,8 @@ public:
 			return;   // (a game that failed has the menu too: its way back to the list; 1.0.4: none with Insignia)
 		}
 		qm.open = true;
-		qm.sel = QR_RESUME;
+		qm.sel = quickFirstRow();
+		quickHoldOff();
 		qm.edit = false;   // 0.0.7: it opens as the menu, never in its editing
 		qm.openedAt = now_seconds();
 		qm.optionsDown = false;
@@ -7190,8 +7214,8 @@ public:
 		pshakux_log("quick menu: the relaunch was refused (%#x)", static_cast<unsigned>(r));
 		relaunchAsked = false;
 		qm.busy.clear();   // ("Loading slot N" kept every button of the menu away)
-		if (!qm.open) {
-			pshx_core_pause(false);
+		if (!qm.open && pshx_core_state() != PSHX_CORE_IDLE) {
+			pshx_core_pause(false);   // (the exit's pause: the game goes on)
 		}
 		showToast("The console refused to start the game again.");
 	}
@@ -7969,12 +7993,14 @@ public:
 			return;
 		}
 		/* 0.0.7: editing the menu: CIRCLE, TRIANGLE or OPTIONS keep the layout and go back to the menu */
+		/* the left stick and a direction held move the cursor too, as in every other menu (navPressed) */
+		const uint32_t nav = navPressed();
 		if (qm.edit) {
 			if (pressed & PAD_OPTIONS) {
 				quickEditSave();
 				return;
 			}
-			quickEditInput(pressed);
+			quickEditInput(nav);
 			return;
 		}
 		/* OPTIONS closes it when pressed in it; CIRCLE too */
@@ -7993,27 +8019,27 @@ public:
 		const std::vector<QuickEntry> entries = quickEntries();
 		const int count = static_cast<int>(entries.size());
 		qm.sel = std::max(0, std::min(qm.sel, count - 1));
-		if (pressed & PAD_UP) {
+		if (nav & PAD_UP) {
 			qm.sel = (qm.sel + count - 1) % count;
 		}
-		if (pressed & PAD_DOWN) {
+		if (nav & PAD_DOWN) {
 			qm.sel = (qm.sel + 1) % count;
 		}
 		const QuickEntry &entry = entries[static_cast<size_t>(qm.sel)];
 		const int action = entry.action;
 		if (entry.opt) {
-			if (pressed & PAD_LEFT) {
+			if (nav & PAD_LEFT) {
 				quickStepOption(*entry.opt, -1);
-			} else if (pressed & (PAD_RIGHT | PAD_CROSS)) {
+			} else if (nav & (PAD_RIGHT | PAD_CROSS)) {
 				quickStepOption(*entry.opt, 1);
 			}
 			return;
 		}
 		if (action == QR_SAVE || action == QR_LOAD) {
-			if (pressed & PAD_LEFT) {
+			if (nav & PAD_LEFT) {
 				qm.slot = qm.slot <= 1 ? ogbox::kStateSlots : qm.slot - 1;
 			}
-			if (pressed & PAD_RIGHT) {
+			if (nav & PAD_RIGHT) {
 				qm.slot = qm.slot >= ogbox::kStateSlots ? 1 : qm.slot + 1;
 			}
 		}
@@ -8052,7 +8078,8 @@ public:
 			if (!runKey.empty() && insigniaOn(runKey)) {
 				insigniaRefusal();   // 1.0.4
 			} else if (!runKey.empty()) {
-				openMods(runKey, ogbox::shortName(baseName(boot.image)));   // (not the disc: the game reads it)
+				openMods(runKey, boot.image == "none" ? std::string("Xbox dashboard")
+					: ogbox::shortName(baseName(boot.image)));   // (not the disc: the game reads it)
 				qm.sub = Quick::Sub::Mods;
 			}
 			break;
