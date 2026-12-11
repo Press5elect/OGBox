@@ -11007,7 +11007,7 @@ public:
 					(key == "framegen_rate" && (pageValue("framegen") == "off" || pageValue("framegen").empty())) ||
 					(key == "vrr" && pageValue("output_refresh") != "120") ||
 					((key == "hdr_white" || key == "hdr_highlights") && pageValue("hdr") != "1") ||
-					((key == "tex_upscale_bc" || key == "tex_upscale_filter") &&
+					((key == "tex_upscale_bc" || key == "tex_upscale_filter" || key == "tex_upscale_work") &&
 						(pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
 					(key == "tex_upscale_sharp" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
 						pageValue("tex_upscale_filter") != "easu-rcas")) ||

@@ -291,6 +291,15 @@ std::vector<Option> makeOptions()
 		"compressed format as the original, so the GPU reads 4 to 8 times less memory for it. Uncompressed stores "
 		"every texel in full: slower at 4x, with no block steps in the new detail.",
 		{ { "1", "Compressed" }, { "0", "Uncompressed" } }, "1", true });
+	/* Texture upscaling's GPU work in a submission of its own after the frame's (hakuX-native vk/back.c,
+	 * NC_HLE_TEXUP_SIDE=1): the console's RADV has one ring (its compute queues share the graphics
+	 * ring), so the work cannot run beside the game's; after the frame, the picture is not held back
+	 * by it. Off by default until a console shows it (build IL) */
+	o.push_back({ "tex_upscale_work", Section::Graphics, "Texture upscaling work",
+		"When the GPU draws the upscaled textures. With the frame: before the picture is shown, so a frame "
+		"that makes many of them (while a new area loads) is shown later. After the frame: once the picture "
+		"has gone to the screen, while the next frame is being prepared.",
+		{ { "0", "With the frame" }, { "1", "After the frame" } }, "0", true });
 	/* 1.0.4: alpha-tested textures' smaller levels keep level 0's coverage (hakuX-native's tex/alpha_cov.h,
 	 * NC_HLE_ALPHA_AA 1 or 2) */
 	o.push_back({ "alpha_aa", Section::Graphics, "Foliage coverage",
@@ -862,7 +871,7 @@ const std::vector<Group> &layout()
 		{ Page::Picture, "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
 		{ Page::Picture, "Texture filtering", { "aniso", "lod_bias", "tex_role" } },
 		{ Page::Picture, "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
-			"tex_upscale_bc", "alpha_aa" } },
+			"tex_upscale_bc", "tex_upscale_work", "alpha_aa" } },
 		{ Page::Picture, "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "glow_rule", "ao",
 			"ao_strength", "ao_radius", "ao_near", "ao_far", "ao_fov" } },
 		// ---- Performance and sound: what a player tunes most
@@ -1270,6 +1279,9 @@ std::vector<std::string> Settings::coreArgs() const
 		a.push_back("NC_HLE_TEXUP=" + value("tex_upscale"));
 		if (value("tex_upscale_bc") == "0") {
 			a.push_back("NC_HLE_TEXUP_BC=0");
+		}
+		if (value("tex_upscale_work") == "1") {
+			a.push_back("NC_HLE_TEXUP_SIDE=1");
 		}
 		/* RTE makes the images unless Built-in is chosen (an unknown value: RTE's default filter) */
 		const std::string filter = value("tex_upscale_filter");
