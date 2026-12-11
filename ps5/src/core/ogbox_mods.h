@@ -51,8 +51,6 @@ void ogbox_image_close(int fd);
 
 /* A disc image's default.xbe certificate (on a share, through ps5vfs_disc_open). */
 bool ogbox_game_info(const char *image, OgboxGameInfo *info);
-/* 0.1.52: the CRC-32 of a disc image's default.xbe (the patches' release check); false if unread. */
-bool ogbox_game_xbe_crc(const char *image, uint32_t *crc);
 /* OGBox 1.0.2: the first n bytes (0x1000 at most) of a disc image's default.xbe certificate; false if unread. */
 bool ogbox_game_certificate(const char *image, uint8_t *cert, size_t n);
 
@@ -89,6 +87,9 @@ typedef struct OgboxModEntry {
  * how many. 0.0.2: with the release check of the last ogbox_mods_check_disc or ogbox_mods_prepare
  * for key (OGBOX_FIT_UNKNOWN without one). */
 int ogbox_mods_catalog(const char *key, OgboxModEntry *out, int max);
+/* The most it gives: 32 mods, 256 patches and 256 cheats (ogbox_mods.c's and ogbox_patches.c's limits;
+ * a list of 480 cut the last cheats of a game with many patches) */
+#define OGBOX_MODS_CATALOG_MAX 544
 /* 0.0.2: the release check of key's mods, patches and cheats against a disc image's files (the
  * game list's Mods screen, before ogbox_mods_catalog; ogbox_mods_prepare does it at the start):
  * default.xbe's CRC-32 into *crc (0: unread; the patches' release check too,
@@ -96,9 +97,7 @@ int ogbox_mods_catalog(const char *key, OgboxModEntry *out, int max);
 bool ogbox_mods_check_disc(const char *image, const char *key, uint32_t *crc);
 /* 0.0.2: default.xbe's CRC-32 of the last check for key, 0 if none. */
 uint32_t ogbox_mods_disc_crc(const char *key);
-/* One mod or cheat on or off in /data/ogbox/mods.txt. */
-bool ogbox_mods_choose(const char *key, bool cheat, const char *name, bool on);
-/* 0.1.45: the same of any kind ("mod", "cheat", "patch"). */
+/* One mod, cheat or patch (kind: "mod", "cheat", "patch") on or off in /data/ogbox/mods.txt. */
 bool ogbox_mods_choose_kind(const char *key, const char *kind, const char *name, bool on);
 /* 0.1.54: a game's one line of a kind ("trainer", "trainer-options"): its value (the rest of the
  * line), or false; and set (every line of that kind for the game replaced by one; "" none). */

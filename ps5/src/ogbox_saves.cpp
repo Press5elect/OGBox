@@ -164,6 +164,12 @@ bool copyFile(const std::string &from, const std::string &to, std::string &why)
 		}
 	}
 	close(in);
+	/* on the drive before its place is taken and the copy it replaces deleted (as the data folder's move,
+	 * ogbox_storage.cpp: a drive pulled just after had the only copy still in the console's memory) */
+	if (ok && fsync(out) != 0 && errno != EINVAL && errno != ENOSYS && errno != EOPNOTSUPP) {
+		why = to + ": " + std::strerror(errno);
+		ok = false;
+	}
 	if (close(out) != 0 && ok) {
 		why = to + ": " + std::strerror(errno);
 		ok = false;
@@ -197,6 +203,10 @@ bool copyTree(const std::string &from, const std::string &to, std::string &why)
 			}
 		}
 		closedir(d);
+	} else {
+		/* a folder that can't be read is not an empty one (its copy took the save's place) */
+		why = from + ": " + std::strerror(errno);
+		ok = false;
 	}
 	return ok;
 }
@@ -477,17 +487,34 @@ bool hddExportSave(const HddTitle &title, const HddSave &save, const std::string
 	}
 	/* 1.0.4: copied beside its place first, as an import is (1.0.3): the drive filling half-way took the
 	 * backup made before and left half a save in its place */
-	const std::string to = dir + "/" + save.folder, fresh = to + ".new";
+	/* The new copy and the backup it replaces wait under names starting with a dot (the list of backups
+	 * passes them over: "<save>.new" showed as a save of its own); the old backup is put aside, not deleted,
+	 * until the new one is in its place, and put back when an export stopped between the two. */
+	const std::string to = dir + "/" + save.folder, fresh = dir + "/." + save.folder + ".new", old = dir + "/." + save.folder + ".old";
+	if (!isDir(to) && isDir(old) && std::rename(old.c_str(), to.c_str()) == 0) {
+		pshakux_log("saves: %s put back from where an export that stopped put it aside", to.c_str());
+	}
 	removeTree(fresh);
 	if (!copyTree(save.path, fresh, why)) {
 		removeTree(fresh);
 		return false;
 	}
-	removeTree(to);
-	if (std::rename(fresh.c_str(), to.c_str()) != 0) {
+	removeTree(old);
+	const bool had = isDir(to);
+	if (had && std::rename(to.c_str(), old.c_str()) != 0) {
 		why = to + ": " + std::strerror(errno);
+		removeTree(fresh);
 		return false;
 	}
+	if (std::rename(fresh.c_str(), to.c_str()) != 0) {
+		why = to + ": " + std::strerror(errno);
+		if (had) {
+			std::rename(old.c_str(), to.c_str());   // the backup that was there, back
+		}
+		removeTree(fresh);
+		return false;
+	}
+	removeTree(old);
 	return true;
 }
 
@@ -1116,20 +1143,6 @@ StateSlot stateSlot(const std::string &gameKey, int slot)
 		s.mtime = static_cast<int64_t>(st.st_mtime);
 	}
 	return s;
-}
-
-int newestStateSlot(const std::string &gameKey)
-{
-	int best = -1;
-	int64_t when = 0;
-	for (int i = 0; i <= kStateSlots; i++) {
-		const StateSlot s = stateSlot(gameKey, i);
-		if (s.used && s.mtime >= when) {
-			best = i;
-			when = s.mtime;
-		}
-	}
-	return best;
 }
 
 } // namespace ogbox

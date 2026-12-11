@@ -153,6 +153,27 @@ int main(int argc, char **argv)
 			!there(s + "/.save.dat.part"),
 		"sync: written");
 
+	/* an export over a backup: the new one in place, nothing left beside it */
+	const std::string out = w + "/out", backup = out + "/4d530039/save1";
+	ogbox::HddTitle title;
+	title.idText = "4d530039";
+	title.path = udata;
+	ogbox::HddSave save;
+	save.folder = "save1";
+	save.path = udata + "/save1";
+	put(backup + "/save.dat", "backup");
+	put(save.path + "/save.dat", "played");
+	expect(ogbox::hddExportSave(title, save, out, why), "export: done");
+	expect(get(backup + "/save.dat") == "played", "export: the new one in place");
+	expect(!there(out + "/4d530039/.save1.new") && !there(out + "/4d530039/.save1.old"), "export: nothing left beside it");
+	/* one stopped between its renames (the old backup aside, none in its place), and the save can't be
+	 * read this time: the old backup is back in its place */
+	expect(rename(backup.c_str(), (out + "/4d530039/.save1.old").c_str()) == 0, "export stopped: its backup aside");
+	save.path = udata + "/gone";
+	expect(!ogbox::hddExportSave(title, save, out, why), "export stopped: the next one fails");
+	expect(get(backup + "/save.dat") == "played", "export stopped: the old backup back in its place");
+	expect(!there(out + "/4d530039/.save1.new") && !there(out + "/4d530039/.save1.old"), "export stopped: nothing left beside it");
+
 	ogbox::removeTree(w);
 	std::printf("saves files: %d checks, %d failed\n", g_checks, g_failed);
 	return g_failed ? 1 : 0;

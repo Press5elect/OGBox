@@ -687,6 +687,7 @@ void Keyboard::input(const Pad &pad, const std::string &typed)
 	if (!openFlag) {
 		return;
 	}
+	cursor = std::max(0, std::min(cursor, static_cast<int>(text.size())));   // (as press: never past the text's end)
 	// a USB keyboard's typing goes straight in
 	for (size_t i = 0; i < typed.size(); i++) {
 		const char c = typed[i];

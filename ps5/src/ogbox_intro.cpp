@@ -260,11 +260,13 @@ struct IntroPlayer::Impl {
 			converters[c - 1] = std::thread([this, c] { converter(c); });
 		}
 		unsigned late = 0, frames = 0;
+		bool cut = false;   // the decoder stopped before the video's end
 		double decodeTime = 0.0, convertTime = 0.0, slowest = 0.0;
 		for (size_t i = 0; i < packets.size() && !quit.load(); i++) {
 			const double t0 = now_seconds();
 			if (vpx_codec_decode(&codec, file.data() + packets[i].offset, packets[i].size, nullptr, 0) != VPX_CODEC_OK) {
 				pshakux_log("intro: frame %zu cannot be decoded (%s): the video ends there", i, vpx_codec_error(&codec));
+				cut = true;
 				break;
 			}
 			vpx_codec_iter_t iter = nullptr;
@@ -275,6 +277,7 @@ struct IntroPlayer::Impl {
 			if (img->d_w != width || img->d_h != height) {
 				// (the rows would shear: the frame is not the size the header gave)
 				pshakux_log("intro: frame %zu is %u x %u, the header says %u x %u: the video ends there", i, img->d_w, img->d_h, width, height);
+				cut = true;
 				break;
 			}
 			const double t1 = now_seconds();
@@ -320,8 +323,10 @@ struct IntroPlayer::Impl {
 			}
 		}
 		vpx_codec_destroy(&codec);
-		if (frames == 0 && !quit.load()) {
-			failed.store(true);   // (nothing to show: finished() lets the start go on, not a black screen for the video's length)
+		if ((frames == 0 || cut) && !quit.load()) {
+			/* nothing to show, or no more of it: finished() lets the start go on, not a black screen (or
+			 * the frame it stopped on) for the rest of the video's length */
+			failed.store(true);
 		}
 		done.store(true);
 		pshakux_log("intro: decoding %.1f ms a frame, turning into RGBA %.1f ms (%d threads), the slowest frame %.1f ms; "

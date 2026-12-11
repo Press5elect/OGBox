@@ -57,9 +57,9 @@
  *    raw readings, with no dead zone added (the game has its own): cross A, circle B, square X,
  *    triangle Y, R1 black, L1 white, L2/R2 the triggers, OPTIONS start, the touch pad back, the
  *    sticks and their clicks. The rumble the game asks for goes to the controller's motors.
- *  - Quitting: hold OPTIONS and the touch pad together for two seconds: in a game, back to the
- *    game list (a relaunch, 0.1.14); in the list, the title ends through the shell, as every title
- *    does (the template's exit), as does its "Quit OGBox" row. hakuX's core has no teardown yet, so a
+ *  - Quitting: in a game, the quick menu's quit row goes back to the game list (a relaunch,
+ *    0.1.14); in the list, CIRCLE asks and the title ends through the shell, as every title
+ *    does (the template's exit). hakuX's core has no teardown yet, so a
  *    new boot is a relaunch of the title: the guest's reboot into another XBE relaunches it with
  *    --boot <same disc> --relaunch, and the full front end will do the same for "back to the
  *    library" (no arguments) and "load a savestate" (--boot <disc> --loadstate <file>).
@@ -159,7 +159,6 @@ std::string noticeSeenFor()
 	return v;
 }
 constexpr const char *kDataRoot = "/data/ogbox";
-constexpr double kQuitHoldSeconds = 2.0;
 constexpr const char *kLibraryFile = "/data/ogbox/library.txt";
 constexpr const char *kLastGameFile = "/data/ogbox/last-game.txt";   // 0.1.43: the disc last started
 constexpr const char *kNetworkFile = "/data/ogbox/network.cfg";
@@ -1077,9 +1076,9 @@ public:
 	uint64_t introSerial{ ~0ull };
 	uint64_t framesDrawn{ 0 }, picturesTaken{ 0 };
 	uint32_t players{ 0 };
-	double quitHeldSince{ -1.0 };
 	int lastState{ -1 };
 	bool relaunchAsked{ false };
+	bool applyStateSwept{ false };   // the run's first picture came: "Apply changes now"'s state deleted (sweepApplyState)
 	bool guestRelaunchRefused{ false };   // the console refused the game's next XBE: not asked again
 
 	// The game list (0.1.14): shown when no game was named
@@ -1125,11 +1124,8 @@ public:
 	bool showingFrozen{ false };
 	// 0.1.43: back from a game, the list fades in (no boot screen); L2 / R2 a letter on
 	double fadeSince{ -1.0 };
-	float trigL{ 0.0f }, trigR{ 0.0f };      // the triggers last frame
-	double trigHeldSince{ -1.0 }, trigNext{ 0.0 };
 	char jumpLetter{ 0 };
 	double jumpSince{ -1.0 };
-	int jumpTo{ -1 };
 	// 0.1.45: the covers as images ImGui draws (the UI overlay's addTexture), the least used let go
 	struct CoverTex {
 		vks::Texture2D tex{};
@@ -1362,6 +1358,7 @@ public:
 		int readTries{ 0 };                   // 0.0.3: its details read again after a failed read
 		bool insignia{ false };               // 1.0.4: the game on Xbox Live (Insignia): no Game Patches
 		std::string insigniaKey{ "-" };       // the key that was read for (read again when it changes)
+		std::string langKey{ "-" }, langName, langList;   // its Language row's words, read once per key too
 	} gp;
 	struct Hdd {
 		std::vector<ogbox::HddTitle> titles;
@@ -1524,9 +1521,8 @@ public:
 	double fpsSince{ -1.0 };
 	double lastPictureAt{ 0.0 };   // when the last game frame was taken (the frame rate's clock)
 	bool holdSaid{ false };
-	uint64_t fpsPictures{ 0 }, fpsDraws{ 0 };
-	float fps{ 0.0f }, drawRate{ 0.0f };
-	std::vector<std::string> bootLines;
+	uint64_t fpsPictures{ 0 };
+	float fps{ 0.0f };
 	// 0.1.28: the stall probe (a game without a new frame for 0.4 s: where its CPU's thread is)
 	uint64_t probePictures{ 0 };
 	double probeLastFrame{ -1.0 }, probeNext{ 0.0 };
@@ -1619,7 +1615,6 @@ public:
 		}
 		if (to != i || selected != to) {
 			selected = to;
-			jumpTo = to;
 		}
 		if (key(to) >= 0) {
 			jumpLetter = letterOf(entries[static_cast<size_t>(to)].name);
@@ -1764,12 +1759,6 @@ public:
 		return coverNames(e.name, info, e.kind == LibraryEntry::Image ? e.path : std::string());
 	}
 
-	/* The name the list shows for an entry (the settings' Names). */
-	std::string shownName(const LibraryEntry &e) const
-	{
-		return e.kind == LibraryEntry::Image && prefs.global("list_names") == "short" ? ogbox::shortName(e.name) : e.name;
-	}
-
 	/* Opens a folder ("" for the places), listing it on a thread of its own. */
 	void openFolder(const std::string &path, const std::string &select = std::string())
 	{
@@ -1782,7 +1771,6 @@ public:
 		entries.clear();
 		listError.clear();
 		selected = 0;
-		jumpTo = -1;
 		listing.reset();
 		preferGame = select.empty();   // 0.0.3: a new listing chooses its first game
 		lastGame = lastCard = -1;
@@ -2444,13 +2432,6 @@ public:
 			ogbox::About::get().enable(prefs.global("list_covers") != "0");   // 0.0.3
 			screen = Screen::Boot;
 			screenSince = now_seconds();
-			bootLines = {
-				std::string("> OGBox ") + pshakux_build_label() + " for PS5",
-				"> settings: /data/ogbox/settings.txt; data: " + ogbox::storageRoot(),
-				"> mods: the title folder's mods/, chosen in /data/ogbox/mods.txt",
-				"> network shares: " + g_networkStatus,
-				"> the game list: " + std::string(readLastFolder().empty() ? "the places" : readLastFolder()),
-			};
 			std::string last = readLastFolder();
 			if (last.empty() && !boot.bootTxtImage.empty()) {
 				last = parentOf(boot.bootTxtImage);
@@ -4326,6 +4307,10 @@ public:
 		fgPush = frameGenFor(fw, fh);
 		upload = !fgPush;
 		havePicture = true;
+		if (!applyStateSwept) {
+			applyStateSwept = true;
+			sweepApplyState();
+		}
 		pictureBuffer = static_cast<int>(into);   // 0.1.53: a save state's picture comes from it
 		uploadFrom = static_cast<int>(into);
 		showingLogo = false;
@@ -5449,8 +5434,8 @@ public:
 	 * Under g_discInfoMutex. */
 	void loadModList()
 	{
-		modList.assign(480, OgboxModEntry{});
-		modList.resize(static_cast<size_t>(std::max(0, ogbox_mods_catalog(modsKey.c_str(), modList.data(), 480))));
+		modList.assign(OGBOX_MODS_CATALOG_MAX, OgboxModEntry{});
+		modList.resize(static_cast<size_t>(std::max(0, ogbox_mods_catalog(modsKey.c_str(), modList.data(), OGBOX_MODS_CATALOG_MAX))));
 		userFiles.assign(128, OgboxUserPatchFile{});
 		userFiles.resize(static_cast<size_t>(std::max(0, ogbox_patches_user_files(modsKey.c_str(), userFiles.data(), 128))));
 	}
@@ -6058,8 +6043,8 @@ public:
 			Details *job = &out;
 			int mods = 0, modsOn = 0, cheats = 0, cheatsOn = 0, overrides = 0, patches = 0, patchesOn = 0;
 			if (info.ok) {
-				std::vector<OgboxModEntry> list(480);
-				const int n = ogbox_mods_catalog(info.key, list.data(), 480);
+				std::vector<OgboxModEntry> list(OGBOX_MODS_CATALOG_MAX);
+				const int n = ogbox_mods_catalog(info.key, list.data(), OGBOX_MODS_CATALOG_MAX);
 				for (int i = 0; i < n; i++) {
 					const OgboxModEntry &m = list[static_cast<size_t>(i)];
 					(m.cheat ? cheats : m.patch ? patches : mods)++;
@@ -6294,7 +6279,7 @@ public:
 		} else {
 			v.title = ogbox::shortName(file);
 		}
-		v.sub = dash ? std::string("from the Xbox hard disk") : (runKey.empty() ? file : runKey + "  Â·  " + file);
+		v.sub = dash ? std::string("from the Xbox hard disk") : (runKey.empty() ? file : runKey + "  \xC2\xB7  " + file);
 		if (!sv.namesRead) {
 			sv.namesRead = true;
 			if (!dash) {
@@ -6836,8 +6821,7 @@ public:
 
 	/* 0.0.6: the rows shown, in order; the state slot (LEFT and RIGHT on Save State and Load State choose it)
 	 * and "Where you left off" (the game's start offers it) aren't rows any more */
-	enum QuickRow { QR_RESUME, QR_SAVE, QR_LOAD, QR_SETTINGS, QR_MODS, QR_DRAWLOG, QR_RESTART, QR_QUIT, QR_SAVELOG, QR_COUNT, QR_SLOT, QR_LEFT,
-		QR_APPLY, QR_OPT };
+	enum QuickRow { QR_RESUME, QR_SAVE, QR_LOAD, QR_SETTINGS, QR_MODS, QR_DRAWLOG, QR_RESTART, QR_QUIT, QR_SAVELOG, QR_COUNT, QR_APPLY, QR_OPT };
 	/* 0.0.7: the quick menu's entries: its actions (by QuickRow) and settings, as Settings > Interface >
 	 * Quick menu layout ("quick_layout") orders them; "Apply changes now" first while a change waits */
 	static constexpr const char *kQuickActions[QR_COUNT] = { "resume", "save", "load", "settings", "mods", "drawlog", "restart", "quit",
@@ -7028,6 +7012,22 @@ public:
 		}
 		prefs.setOverride(o.key, next == prefs.global(o.key) ? std::string() : next);
 		afterGameChange(o);
+	}
+
+	/* "Apply changes now" starts the game again from a state of its own (<states>/<key>/apply.state). Once
+	 * the game is drawing, the core has read it whole (nc_state_load, before the guest runs) and nothing
+	 * reads it again: deleted at the run's first picture (one stayed, a whole state, for every game the
+	 * settings were applied in). Not once this run has asked for one of its own. */
+	void sweepApplyState()
+	{
+		if (runKey.empty() || !qm.applyPath.empty()) {
+			return;
+		}
+		const std::string path = ogbox::stateFolder(runKey) + "/apply.state";
+		if (std::remove(path.c_str()) == 0) {
+			pshakux_log("quick menu: %s deleted (the state Apply Changes Now started the game from: read, not needed again)",
+				path.c_str());
+		}
 	}
 
 	/* "Apply changes now": a state saved where the game is, and the game started again from it. */
@@ -7702,8 +7702,10 @@ public:
 		if (!r.error.empty()) {
 			text += (text.empty() ? "" : " ") + r.error;
 		}
-		showToast(text);
-		toastUntil = now_seconds() + 6.0;
+		if (!text.empty()) {
+			showToast(text);
+			toastUntil = now_seconds() + 6.0;
+		}
 		if (r.fetched) {
 			cheatsRescan = true;
 		}
@@ -8007,7 +8009,7 @@ public:
 			}
 			return;
 		}
-		if (action == QR_SLOT || action == QR_SAVE || action == QR_LOAD) {
+		if (action == QR_SAVE || action == QR_LOAD) {
 			if (pressed & PAD_LEFT) {
 				qm.slot = qm.slot <= 1 ? ogbox::kStateSlots : qm.slot - 1;
 			}
@@ -8037,17 +8039,6 @@ public:
 			if (st.used) {
 				qm.pendingLoad = st.path;
 				qm.busy = "Loading slot " + std::to_string(qm.slot);
-			}
-			break;
-		}
-		case QR_SLOT:
-			qm.slot = qm.slot >= ogbox::kStateSlots ? 1 : qm.slot + 1;
-			break;
-		case QR_LEFT: {
-			const ogbox::StateSlot st = ogbox::stateSlot(runKey, ogbox::kQuitSlot);
-			if (st.used) {
-				qm.pendingLoad = st.path;
-				qm.busy = "Loading where you left off";
 			}
 			break;
 		}
@@ -8109,7 +8100,6 @@ public:
 			v.cover = uiCover(coverNames(fake));
 		}
 		const ogbox::StateSlot slot = ogbox::stateSlot(runKey, qm.slot);
-		const ogbox::StateSlot left = ogbox::stateSlot(runKey, ogbox::kQuitSlot);
 		const bool restartArmed = now_seconds() < qm.restartArmed;
 		const std::string slotText = "\xE2\x86\x90 slot " + std::to_string(qm.slot) + " \xE2\x86\x92";
 		struct RowText {
@@ -8179,8 +8169,8 @@ public:
 			action = entries.empty() ? -1 : entries[static_cast<size_t>(v.sel)].action;
 		}
 		// the slot's card, beside the panel, for the state rows
-		if (action == QR_SAVE || action == QR_LOAD || action == QR_SLOT || action == QR_LEFT) {
-			const ogbox::StateSlot &st = action == QR_LEFT ? left : slot;
+		if (action == QR_SAVE || action == QR_LOAD) {
+			const ogbox::StateSlot &st = slot;
 			v.showSlot = true;
 			if (st.used) {
 				float tw = 0.0f, th = 0.0f;
@@ -8190,7 +8180,7 @@ public:
 				}
 			}
 			v.slot.pictureEmpty = st.used ? "(no picture)" : "Empty slot";
-			v.slot.title = action == QR_LEFT ? std::string("Where you left off") : "Slot " + std::to_string(st.slot);
+			v.slot.title = "Slot " + std::to_string(st.slot);
 			v.slot.text = st.used ? "Saved " + ogbox::dateText(st.mtime) : std::string(action == QR_SAVE ? "Saving here keeps where you are now." : "");
 		}
 		v.busy = qm.busy;
@@ -8199,7 +8189,7 @@ public:
 		} else {
 			const bool optRow = !v.rows.empty() && v.rows[static_cast<size_t>(v.sel)].key.rfind("opt:", 0) == 0;
 			v.footer = { { "X", "Choose" } };
-			if (action == QR_SAVE || action == QR_LOAD || action == QR_SLOT) {
+			if (action == QR_SAVE || action == QR_LOAD) {
 				v.footer.push_back({ "LR", "Slot" });
 			} else if (optRow) {
 				v.footer = { { "LR", "Change" } };
@@ -8254,7 +8244,6 @@ public:
 	 * LEFT and RIGHT between them. It has the controller alone while it is open (the list stays where
 	 * it was), and it is the game's whose page it is, not the list's selection. */
 
-	enum GamePill { GP_PLAY, GP_STATES, GP_SETTINGS, GP_MODS, GP_SAVES, GP_COUNT };
 
 	void openGamePage(const LibraryEntry &e)
 	{
@@ -8275,6 +8264,7 @@ public:
 			gp.since = now_seconds();
 			gp.savesKnown.clear();   // (saves brought in or deleted there: "Saves" or "Import Saves" looked at again)
 			gp.insigniaKey = "-";    // 1.0.4: (its settings may have changed Insignia)
+			gp.langKey = "-";
 			heroLiveKey.clear();
 			refreshDetailCounts();   // (and its own settings and patches on: Crux2 37502c4's "looks up again")
 		}
@@ -8773,7 +8763,7 @@ public:
 											job.yes = "Its saves are deleted here";
 										});
 									}
-								});
+								}, 2);
 						} else if (i == 1 || i == 2) {
 							openPopup(i == 1 ? "Delete all its saves?" : "Delete its own data?",
 								title.name + (i == 1 ? ": every save on the hard disk goes." : ": its settings and caches go; the game makes them again."),
@@ -8786,7 +8776,7 @@ public:
 												job.yes = i == 1 ? "Its saves are deleted" : "Its own data is deleted";
 											});
 									}
-								});
+								}, 1);
 						}
 					});
 			}
@@ -8847,7 +8837,7 @@ public:
 								job.yes = "The cache drives are empty";
 							});
 						}
-					});
+					}, 1);
 			} else if (t && !t->saves.empty()) {
 				hdd.pane = 1;
 			}
@@ -8923,7 +8913,7 @@ public:
 						if (i == 0) {
 							bring(true);
 						}
-					});
+					}, 1);
 			} else {
 				bring(false);
 			}
@@ -8979,7 +8969,7 @@ public:
 									job.yes = "The save is deleted here";
 								});
 							}
-						});
+						}, 2);
 				} else if (i == 2) {
 					openPopup("Delete the save?", save.name + " (" + title.name + ")", { "Delete", "Go back" }, [this, save](int j) {
 						if (j == 0) {
@@ -8988,7 +8978,7 @@ public:
 								job.yes = "The save is deleted";
 							});
 						}
-					});
+					}, 1);
 				}
 			});
 	}
@@ -9047,7 +9037,7 @@ public:
 					if (j == 0) {
 						placeDelete(d);
 					}
-				});
+				}, 1);
 		});
 	}
 
@@ -9247,7 +9237,6 @@ public:
 	// the settings
 	int setNavSel{ 0 }, setRowSel{ 0 };
 	bool setFocusNav{ true };
-	double setAppear{ 0.0 };
 	struct RowAct {
 		std::function<void()> press;         // CROSS
 		std::function<void(int)> step;       // LEFT / RIGHT (L1 / R1: by 30 for a number)
@@ -10159,7 +10148,7 @@ public:
 
 	// ---- the settings -----------------------------------------------------------------------------
 
-	enum SetPage { SP_PICTURE, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_DATA, SP_HDD, SP_UPDATES, SP_ABOUT,
+	enum SetPage { SP_PICTURE, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES, SP_ABOUT,
 		SP_GAME_RESET, SP_CONTROLLER, SP_PERF };
 
 	/* 1.0.4: Advanced shown when asked for (Interface > Show advanced settings), or when one of its settings is
@@ -10216,85 +10205,58 @@ public:
 		case SP_NETWORK: return "Network and shares";
 		case SP_LIST: return "Game list";
 		case SP_INTERFACE: return "Interface";
-		case SP_DATA: return "Data folder";
-		case SP_HDD: return "Xbox hard disk";
 		case SP_UPDATES: return "Updates";
 		case SP_ABOUT: return "About";
 		default: return "Use Default";
 		}
 	}
 
-	/* The options each layer shows, in groups ("" none); what no layer names goes to Advanced. */
+	/* The options a page shows, in groups ("" no heading): the settings' own table (ogbox_settings.cpp
+	 * layout()). An option it doesn't place shows under Advanced's "Other", so none is out of reach
+	 * (tests/settings keeps that group empty). */
 	static std::vector<std::pair<std::string, std::vector<std::string>>> setGroups(int page)
 	{
+		ogbox::Page lp;
 		switch (page) {
-		case SP_PICTURE:
-			return { { "", { "render_scale", "aspect", "upscale", "fsr_sharpness", "fxaa", "msaa", "ssaa_filter", "aniso", "lod_bias", "tex_role", "sharpen", "dither",
-				"deband", "crt", "crop_overscan", "show_fps" } },
-				{ "Display", { "output_refresh", "vrr", "framegen", "framegen_rate", "framegen_quality" } },   // 1.0.4
-				{ "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour" } },
-				{ "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
-				{ "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
-					"tex_upscale_bc", "alpha_aa" } },
-				{ "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "glow_rule", "ao", "ao_strength", "ao_radius",
-					"ao_near", "ao_far", "ao_fov" } } };
-		case SP_XBOX:
-			return { { "", { "language", "av_pack", "screen_format", "hdd_size" } }, { "Video modes", { "480p", "720p", "1080i", "pal60" } },
-				{ "Clock", { "clock_days", "clock_hours" } } };
-		case SP_PERF:   // 1.0.4: what a player tunes most, out of Advanced
-			return { { "", { "speed_limit", "uncapped", "frame_pacing", "fast_drive", "async_shaders", "prebuild_shaders" } },
-				{ "Sound", { "audio_mixing", "audio_hrtf" } } };
-		case SP_ADVANCED: {
-			std::vector<std::pair<std::string, std::vector<std::string>>> g = {
-				{ "", { "gpu_cores", "exact_depth", "log_mode", "fast_writes", "audio_resampler", "console_ram", "high_res", "xbe_switch" } },
-			};
-			std::vector<std::string> other;
-			for (const ogbox::Option &o : ogbox::options()) {
-				bool placed = false;
-				for (int p2 : { SP_PICTURE, SP_PERF, SP_CONTROLLER, SP_XBOX, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES }) {
-					for (const auto &grp : setGroups(p2)) {
-						placed = placed || std::find(grp.second.begin(), grp.second.end(), o.key) != grp.second.end();
+		case SP_PICTURE: lp = ogbox::Page::Picture; break;
+		case SP_PERF: lp = ogbox::Page::Performance; break;
+		case SP_CONTROLLER: lp = ogbox::Page::Controller; break;
+		case SP_XBOX: lp = ogbox::Page::Xbox; break;
+		case SP_ADVANCED: lp = ogbox::Page::Advanced; break;
+		case SP_NETWORK: lp = ogbox::Page::Network; break;
+		case SP_LIST: lp = ogbox::Page::List; break;
+		case SP_INTERFACE: lp = ogbox::Page::Interface; break;
+		case SP_UPDATES: lp = ogbox::Page::Updates; break;
+		default: return {};
+		}
+		std::vector<std::pair<std::string, std::vector<std::string>>> g;
+		for (const ogbox::Group &grp : ogbox::layout()) {
+			if (grp.page == lp) {
+				g.push_back({ grp.name, std::vector<std::string>(grp.keys.begin(), grp.keys.end()) });
+			}
+		}
+		if (page == SP_ADVANCED) {
+			static const std::vector<std::string> other = [] {
+				std::vector<std::string> keys;
+				for (const ogbox::Option &o : ogbox::options()) {
+					bool placed = ogbox::unlisted(o.key);
+					for (const ogbox::Group &grp : ogbox::layout()) {
+						for (const char *k : grp.keys) {
+							placed = placed || std::strcmp(k, o.key) == 0;
+						}
+					}
+					if (!placed) {
+						keys.push_back(o.key);
 					}
 				}
-				for (const auto &grp : g) {
-					placed = placed || std::find(grp.second.begin(), grp.second.end(), o.key) != grp.second.end();
-				}
-				const std::string k = o.key;
-				// 0.0.4: "audio_dsp" (full DSP) is hidden: experimental, as in xemu (some games' EP
-				// programs never finish a frame); the code stays, Fast is what runs
-				if (!placed && k != "list_layout" && k != "list_details" && k != "audio_dsp" && k != "quick_layout" &&
-					k != "one_gpu_device" && k != "guest_ram_import" && k != "stream_zero") {   // (Diagnostics, below)
-					other.push_back(k);
-				}
-			}
+				return keys;
+			}();
 			if (!other.empty()) {
-				g.push_back({ "Other", other });
+				/* before Diagnostics, the page's last (the storage write test's row comes after it) */
+				g.insert(g.empty() ? g.end() : g.end() - 1, { "Other", other });
 			}
-			/* 1.0.4: last, the storage write test's rows after it (settingsModel) */
-			g.push_back({ "Diagnostics", { "one_gpu_device", "guest_ram_import", "stream_zero" } });
-			return g;
 		}
-		case SP_NETWORK:
-			return { { "Online play", { "insignia", "network", "dash_insignia", "insignia_dns", "kai_engine", "lan_peers" } },
-				{ "Saves", { "save_sync", "save_sync_place" } } };   // 1.0.4 (they were in Advanced's Other)
-		case SP_LIST:
-			return { { "Places", { "list_games", "list_internal", "list_usb", "list_ext", "list_network" } },
-				{ "How it looks", { "home_layout", "list_covers", "list_names", "list_sort", "list_sizes" } } };
-		case SP_INTERFACE:
-			/* 0.0.9: the DualSense in the menus (PSWin's) */
-			return { { "", { "theme", "rain", "quick_menu", "startup_video", "show_advanced" } }, { "DualSense", { "menu_vibration", "circle_confirms", "light_bar" } },
-				{ "Accessibility", { "text_size", "high_contrast", "reduce_motion" } } };   // 1.0.4
-		case SP_CONTROLLER:
-			/* 0.0.6: the buttons on the controller's picture, in its order (left column, then right) */
-			return { { "", { "pad_lt", "pad_lthumb", "pad_up", "pad_down", "pad_left", "pad_right", "pad_back", "pad_rt", "pad_y",
-						"pad_x", "pad_b", "pad_a", "pad_white", "pad_black", "pad_start", "pad_rthumb" } },
-				{ "Sticks and triggers", { "pad_sticks", "pad_invert_ly", "pad_invert_ry", "pad_dead_l", "pad_dead_r", "pad_dead_t" } },
-				{ "Rumble", { "pad_rumble" } }, { "Voice", { "comm", "comm_volume" } } };
-		case SP_UPDATES:
-			return { { "", { "update_check", "fixes_fetch" } } };
-		default:
-			return {};
-		}
+		return g;
 	}
 
 	/* Settings > Controller as the run uses it (the game's own on top), at once. */
@@ -10419,18 +10381,31 @@ public:
 		}
 	}
 
-	/* A value set from the settings, with what follows from it at once. */
-	/* 1.0.4: the page stays the one shown when Advanced comes or goes with a change (setPages) */
-	void setValue(const ogbox::Option &o, const std::string &next)
+	/* 1.0.4: the page stays the one shown when Advanced comes or goes with a change (setPages): every
+	 * change made from the settings screen goes through here (a value set, one or a section put back) */
+	template <typename Change> void keepPage(Change change)
 	{
 		const std::vector<int> before = setPages();
 		const int page = setNavSel >= 0 && setNavSel < static_cast<int>(before.size()) ? before[static_cast<size_t>(setNavSel)] : -1;
-		setValueNow(o, next);
+		change();
 		const std::vector<int> after = setPages();
 		if (after != before) {
 			const auto it = std::find(after.begin(), after.end(), page);
 			setNavSel = it != after.end() ? static_cast<int>(it - after.begin()) : std::min(setNavSel, static_cast<int>(after.size()) - 1);
 		}
+	}
+
+	/* A value set from the settings, with what follows from it at once. */
+	void setValue(const ogbox::Option &o, const std::string &next)
+	{
+		keepPage([&]() { setValueNow(o, next); });
+	}
+
+	/* The pages whose settings SQUARE puts back (the footer's "Reset section"). */
+	static bool resettablePage(int page)
+	{
+		return page == SP_PICTURE || page == SP_PERF || page == SP_CONTROLLER || page == SP_XBOX || page == SP_ADVANCED ||
+			page == SP_NETWORK || page == SP_LIST || page == SP_INTERFACE;
 	}
 
 	void setValueNow(const ogbox::Option &o, const std::string &next)
@@ -10562,11 +10537,13 @@ public:
 		a.reset = [this, op]() {
 			if (forGame) {
 				/* as a changed row: in a running game what follows from it now (afterGameChange) */
-				prefs.setOverride(op->key, std::string());
-				if (op->section == ogbox::Section::Controller) {
-					loadPadMap();
-				}
-				afterGameChange(*op);
+				keepPage([&]() {
+					prefs.setOverride(op->key, std::string());
+					if (op->section == ogbox::Section::Controller) {
+						loadPadMap();
+					}
+					afterGameChange(*op);
+				});
 			} else {
 				setValue(*op, op->def);
 			}
@@ -10637,6 +10614,8 @@ public:
 			}
 			if (t.rfind("- ", 0) == 0) {
 				out += "\n\xE2\x80\xA2 " + t.substr(2);
+			} else if (t.find_first_not_of(" \t\r") == std::string::npos) {
+				continue;   // (only marks: nothing left to show)
 			} else if (t.rfind("  ", 0) == 0) {
 				out += " " + t.substr(t.find_first_not_of(' '));   // a point's next line
 			} else {
@@ -10728,8 +10707,15 @@ public:
 	/* The page's rows and what each does. */
 	void settingsModel(int page, std::vector<ui::SetRow> &rows, std::vector<RowAct> &acts)
 	{
+		const std::string hdd = boot.hdd.empty() ? ogbox::storagePath("hdd") : boot.hdd;
 		for (const auto &grp : setGroups(page)) {
 			bool any = false;
+			const auto heading = [&]() {
+				if (!any && !grp.first.empty()) {
+					groupRow(grp.first, rows, acts);
+				}
+				any = true;
+			};
 			for (const std::string &key : grp.second) {
 				const ogbox::Option *o = ogbox::option(key);
 				if (!o || (forGame && !o->perGame) || (key == "rain" && prefs.global("theme") != "code") ||
@@ -10768,26 +10754,45 @@ public:
 					(key == "save_sync_place" && pageValue("save_sync") != "1")) {
 					continue;
 				}
-				if (!any && !grp.first.empty()) {
-					groupRow(grp.first, rows, acts);
-				}
-				any = true;
+				heading();
 				optionRow(*o, rows, acts);
 			}
-		}
-		const std::string hdd = boot.hdd.empty() ? ogbox::storagePath("hdd") : boot.hdd;
-		switch (page) {
-		case SP_PICTURE:
-			/* 0.0.9: the HDR test screen, under the HDR group: in the library's settings (where its input is
-			 * read: libraryInput), not a game's */
-			if (library && !forGame && hdrPipeline != VK_NULL_HANDLE) {
-				actionRow("hdrcal", "Adjust HDR brightness", hdrOn ? "open" : "needs HDR on",
-					"A test screen for your TV: its peak brightness for the highlights, then the white level.",
-					[this]() { openHdrCal(); }, rows, acts, ui::Icon::Gear);
+			/* the group's own actions, under its heading (which they bring when none of its options shows) */
+			if (page == SP_PICTURE && grp.first == "HDR") {
+				/* 0.0.9: the HDR test screen: in the library's settings (where its input is read: libraryInput),
+				 * not a game's */
+				if (library && !forGame && hdrPipeline != VK_NULL_HANDLE) {
+					heading();
+					actionRow("hdrcal", "Adjust HDR brightness", hdrOn ? "open" : "needs HDR on",
+						"A test screen for your TV: its peak brightness for the highlights, then the white level.",
+						[this]() { openHdrCal(); }, rows, acts, ui::Icon::Gear);
+				}
+			} else if (page == SP_NETWORK && grp.first == "Xbox Live") {
+				heading();
+				insigniaRows(hdd, rows, acts);   // FQ
+			} else if (page == SP_XBOX && grp.first == "Xbox hard disk") {
+				/* 0.0.6: the Xbox hard disk's saves here (its place: About); not in a running game's settings,
+				 * where the manager can't be shown (the game has the hard disk; the game list's page has it) */
+				if (library) {
+					heading();
+					actionRow("hdd", "Saves and caches", "open", "The games' saves on the Xbox hard disk: copy them to a "
+						"USB drive or the console's backups, bring saves in, delete them; empty the cache drives.",
+						[this]() { openHdd(0); }, rows, acts, ui::Icon::Console);
+				}
+			} else if (page == SP_ADVANCED && grp.first == "Diagnostics") {
+				/* 1.0.4: the storage write test (platform/ps5_broker.h), in the game list's settings only (a game's
+				 * start relaunches OGBox, which ends it) */
+				if (library && !forGame) {
+					heading();
+					actionRow("writetest", "Storage write test", writeTestLine(), "Takes about 10 minutes; writes and then "
+						"deletes about 8 GiB on the console's storage or in the data folder. It measures how fast OGBox, and "
+						"a helper of its own sent to the payload loader, can write there; the numbers go into the boot log.",
+						[this]() { askWriteTest(); }, rows, acts, ui::Icon::Gear);
+				}
 			}
-			break;
+		}
+		switch (page) {
 		case SP_NETWORK:
-			insigniaRows(hdd, rows, acts);   // FQ
 			if (!forGame) {
 				shareRows(rows, acts);
 			}
@@ -10798,42 +10803,6 @@ public:
 				actionRow("dash", "Not on the hard disk", "hidden", "OGBox doesn't include the Xbox dashboard. To use yours, put "
 					"xboxdash.xbe (with its files) on the hard disk's C: drive, " + hdd + "/Partition2; its card shows then.",
 					nullptr, rows, acts, ui::Icon::Dash);
-			}
-			break;
-		case SP_DATA:
-			actionRow("root", "Now", ogbox::storageRoot(), "Where OGBox keeps the Xbox hard disk, the caches, the covers and the "
-				"screenshots. A USB drive is recommended: the console slows a title's writes to its own storage down after a few GB, "
-				"which slows games; on a USB drive it doesn't.", nullptr, rows, acts, ui::Icon::Folder);
-			actionRow("free", "Free there", ogbox::freeSpaceText(ogbox::storageRoot()), "", nullptr, rows, acts);
-			actionRow("move", "Choose another place", "moves them there", "Choose another folder or drive (a USB drive is "
-				"recommended); OGBox moves its "
-				"data there and keeps using it.", [this]() { openStorage(false); }, rows, acts, ui::Icon::Usb);
-			break;
-		case SP_HDD:
-			actionRow("hdd", "Saves and caches", "open", "The games' saves on the Xbox hard disk: copy them to a USB drive or the "
-				"console's backups, bring saves in, delete them; empty the cache drives.", [this]() { openHdd(0); }, rows, acts,
-				ui::Icon::Console);
-			actionRow("hddpath", "Where it is", hdd, "", nullptr, rows, acts);
-			break;
-		case SP_XBOX:
-			/* 0.0.6: the Xbox hard disk's saves here (its place: About); not in a running game's settings,
-			 * where the manager can't be shown (the game has the hard disk; the game list's page has it) */
-			if (!library) {
-				break;
-			}
-			groupRow("Xbox hard disk", rows, acts);
-			actionRow("hdd", "Saves and caches", "open", "The games' saves on the Xbox hard disk: copy them to a USB drive or the "
-				"console's backups, bring saves in, delete them; empty the cache drives.", [this]() { openHdd(0); }, rows, acts,
-				ui::Icon::Console);
-			break;
-		case SP_ADVANCED:
-			/* 1.0.4: the storage write test (platform/ps5_broker.h), in the game list's settings only (a game's
-			 * start relaunches OGBox, which ends it) */
-			if (library && !forGame) {
-				// (under the Diagnostics group's header, the options' last: setGroups)
-				actionRow("writetest", "Storage write test", writeTestLine(), "Takes about 10 minutes; writes and then deletes about "
-					"8 GiB on the console's storage or in the data folder. It measures how fast OGBox, and a helper of its own sent to the payload loader, can "
-					"write there; the numbers go into the boot log.", [this]() { askWriteTest(); }, rows, acts, ui::Icon::Gear);
 			}
 			break;
 		case SP_UPDATES:
@@ -10951,8 +10920,6 @@ public:
 		}
 		case SP_LIST: return prefs.global("list_covers") == "0" ? "no covers" : "with covers";
 		case SP_INTERFACE: return lab("theme");
-		case SP_DATA: return ogbox::freeSpaceText(ogbox::storageRoot());
-		case SP_HDD: return "saves and caches";
 		case SP_UPDATES: return updateLine();
 		case SP_ABOUT: return pshakux_build_label();   // 0.0.6: the version only
 		case SP_GAME_RESET: return std::to_string(prefs.overrides()) + " changed";
@@ -11064,8 +11031,7 @@ public:
 		if (p & PAD_SQUARE) {
 			if (setRowSel < static_cast<int>(acts.size()) && acts[static_cast<size_t>(setRowSel)].square) {
 				acts[static_cast<size_t>(setRowSel)].square();
-			} else if (page == SP_PICTURE || page == SP_XBOX || page == SP_ADVANCED || page == SP_LIST || page == SP_INTERFACE ||
-				page == SP_NETWORK) {
+			} else if (resettablePage(page)) {
 				/* the settings' rows only: a share's TRIANGLE removes the share, not a setting */
 				std::vector<std::function<void()>> resets;
 				for (size_t k = 0; k < acts.size() && k < rows.size(); k++) {
@@ -11180,8 +11146,7 @@ public:
 			} else if (r && r->kind == ui::SetRow::Kind::Action) {
 				v.footer.push_back({ "X", "Open" });
 			}
-			if (!(r && r->kind == ui::SetRow::Kind::Share) && page != SP_DATA && page != SP_HDD && page != SP_UPDATES &&
-				page != SP_ABOUT && page != SP_GAME_RESET) {
+			if (!(r && r->kind == ui::SetRow::Kind::Share) && resettablePage(page)) {
 				v.footer.push_back({ "S", "Reset section" });
 			}
 			v.footer.push_back({ "O", "Sections" });
@@ -11857,6 +11822,7 @@ public:
 			prefs.load(key);
 		}
 		refreshDetailCounts();
+		gp.langKey = "-";   // (the row's words read again)
 		pshakux_log("library: %s: language %s from its page", key.c_str(), next.c_str());
 	}
 
@@ -11911,7 +11877,7 @@ public:
 						if (at != after.end()) {
 							gp.pill = static_cast<int>(at - after.begin());
 						}
-					});
+					}, 1);
 			} else if ((p & PAD_CROSS) && n && startPath.empty()) {
 				const ogbox::StateSlot st = ogbox::stateSlot(gp.info.key, slots[static_cast<size_t>(std::min(gp.stateSel, n - 1))]);
 				if (insigniaOn(gp.info.key)) {   // 1.0.4: no state with Insignia (the row isn't there: for sure)
@@ -12013,6 +11979,7 @@ public:
 			prefs.load(key);
 		}
 		gp.insigniaKey = "-";   // (read again: the page's rows)
+		gp.langKey = "-";
 		heroLiveKey.clear();
 		gamePageInsignia();
 		{
@@ -12123,14 +12090,19 @@ public:
 					: "Insignia off. X turns it on: the game plays online, with no patches, mods or cheats", ui::Icon::Network });
 				break;
 			case GA_LANG: {
-				ogbox::Settings s;
-				s.load(gp.info.key);
-				std::string list;
-				for (const std::string &c : gameLanguages()) {
-					list += (list.empty() ? "" : ", ") + languageName(c);
+				/* once per key, not each frame (the game's settings read from the drive and the disc's
+				 * languages worked out, every frame the page was open) */
+				if (gp.langKey != gp.info.key) {
+					gp.langKey = gp.info.key;
+					ogbox::Settings s;
+					s.load(gp.info.key);
+					gp.langName = languageName(s.value("language"));
+					gp.langList.clear();
+					for (const std::string &c : gameLanguages()) {
+						gp.langList += (gp.langList.empty() ? "" : ", ") + languageName(c);
+					}
 				}
-				v.actions.push_back({ "Language: " + languageName(s.value("language")), "X for the next: Auto, " + list,
-					ui::Icon::Info });
+				v.actions.push_back({ "Language: " + gp.langName, "X for the next: Auto, " + gp.langList, ui::Icon::Info });
 				break;
 			}
 			case GA_SAVES:

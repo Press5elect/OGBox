@@ -28,6 +28,7 @@ run handover tests/check-handover.sh
 run patches tests/patches/run-patches-tests.sh build/patches-tests
 run xpr tests/xpr/run-xpr-tests.sh build/xpr-tests
 run pad tests/pad/run-pad-tests.sh build/pad-tests
+run settings tests/settings/run-settings-tests.sh build/settings-tests
 run shares tests/shares/run-shares-tests.sh build/shares-tests
 run update tests/update/run-update-tests.sh build/update-tests
 run fixes tests/fixes/run-fixes-tests.sh build/fixes-tests

@@ -142,8 +142,6 @@ struct StateSlot {
 /* The folder of a game's states ("<data folder>/states/<title ID>.<version>"). */
 std::string stateFolder(const std::string &gameKey);
 StateSlot stateSlot(const std::string &gameKey, int slot);
-/* The newest used slot (or -1). */
-int newestStateSlot(const std::string &gameKey);
 
 } // namespace ogbox
 

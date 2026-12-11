@@ -423,8 +423,10 @@ uint32_t le32(const uint8_t *p)
 }
 
 /* ContentMeta.xbx: its header [0x14, header size) signed at 0 with HMAC(HMAC(HD key, title ID at 0x24)). */
-bool resignContent(const std::string &path, const std::vector<uint8_t> &d, const SourceKeys &src, const uint8_t nativeHd[16])
+bool resignContent(const std::string &path, const std::vector<uint8_t> &d, const SourceKeys &src, const uint8_t nativeHd[16],
+	bool *writeFailed)
 {
+	*writeFailed = false;
 	if (!src.hd || d.size() < 0x28) {
 		return false;
 	}
@@ -440,7 +442,8 @@ bool resignContent(const std::string &path, const std::vector<uint8_t> &d, const
 	}
 	hmacSha1(nativeHd, 16, d.data() + 0x24, 4, k);
 	hmacSha1(k, 20, d.data() + 0x14, size - 0x14, sig);
-	return writeSig(path, 0, sig);
+	*writeFailed = !writeSig(path, 0, sig);
+	return !*writeFailed;
 }
 
 std::string keysFingerprint(const SourceKeys &src, const uint8_t nativeHd[16])
@@ -705,10 +708,14 @@ Report resignTitles(const std::string &hddRoot, const std::vector<TitleKey> &key
 				r.checked++;
 				const std::string where = std::string(id) + path.substr(dir.size());
 				if (strcasecmp(name.c_str(), "ContentMeta.xbx") == 0) {
-					if (resignContent(path, d, source, nativeHd)) {
+					bool writeFailed = false;
+					if (resignContent(path, d, source, nativeHd, &writeFailed)) {
 						r.resigned++;
 					} else {
 						r.unsigned_.push_back(where);
+						if (writeFailed) {
+							failed.insert(path);   // (as the other signatures: not noted as done, tried again)
+						}
 					}
 					continue;
 				}

@@ -393,7 +393,6 @@ struct SettingsView {
 	std::vector<SetRow> rows;
 	int rowSel{ 0 };
 	std::vector<PadCallout> pad;  // 0.0.6: the controller's picture above the rows ("" none)
-	ImU32 glowTint{ 0 };
 	std::vector<Hint> footer;
 	std::string footerRight;
 };

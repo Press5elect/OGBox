@@ -134,39 +134,47 @@ Go back to <version>** puts that version back the same careful way and closes OG
 
 ## Settings
 
-Everything hakuX can change, and OGBox's own options, sorted into sections. The box under the list
-explains whatever you've highlighted, and shows its default. CROSS picks the next choice, SQUARE the
-one before.
+Everything hakuX can change, and OGBox's own options, sorted into pages, and on each page into
+groups of settings that belong together. The box under the list explains whatever you've
+highlighted, and shows its default. CROSS picks the next choice, SQUARE the one before.
 
 **The defaults are the Xbox's own picture and sound.** Anything that changes the look (higher
 resolution, anti-aliasing, sharpening and so on) is off until you turn it on.
 
-- **Graphics:** resolution scale (up to 6x), anti-aliasing (FXAA, SMAA or SSAA), aspect ratio, the
-  upscaling filter, anisotropic filtering, sharpening, forced 32-bit colour, 16-bit dithering,
-  exact depth, cropping the overscan, HD texture packs and texture dumps; and, off by default and
-  experimental: texture upscaling (2x or 4x; its filter, RTE's Edge-keeping by default, and
-  sharpening), foliage coverage, softer shadows, per-pixel lighting
-  and ambient occlusion (smoother small glow effects and texture sharpness for colour textures only
-  are on).
-- **Performance:** running the GPU on its own cores, frame pacing, an uncapped frame rate,
-  compiling shaders in the background, building cached shaders at start, and a speed limit (100% to
-  300%, or Unlimited).
-- **Audio:** sound mixing (Default: the game's sound program mixes, as on the console; Fast:
-  OGBox mixes the voices itself), the resampler (Normal, Sinc or Linear) and HRTF (the Xbox's
-  positional filters on 3D voices; off gives a plain pan).
-- **Console:** language, memory (64 MB, or the 128 MB upgrade some patches need; Auto picks it
-  when such a patch is on), Fast disc drive, the clock and the hard disk's size.
-- **Video modes:** screen format, 480p, 720p, 1080i, PAL 60 and the video cable.
-- **Network:** off, LAN or XLink Kai; Xbox Live through Insignia per game (see [docs/insignia.md](docs/insignia.md): no patches, mods or cheats while it is on; signing up).
-- **Game list:** which places show, covers, layout (list or a grid of covers), names, sort order,
-  and disc sizes.
-- **Interface:** the theme (Dark, or Code with its falling green code), the FPS counter, checking
-  for updates at start, and the quick menu button.
+- **Picture:** internal resolution (up to 6x), aspect ratio and cropping the overscan;
+  *Anti-aliasing* (FXAA, SMAA, SSAA, Quincunx, and MSAA); *Scaling and sharpening* (the upscaling
+  filter, FSR1's sharpening, sharpening, the CRT look); *Display* (60 or 120 Hz, VRR); *Frame
+  generation*; *Brightness and Colour* (brightness, contrast, colour, 16-bit dithering, debanding);
+  *HDR*; *Texture filtering* (anisotropic filtering, texture sharpness); *Textures* (HD texture
+  packs, texture dumps, texture upscaling with its filter, foliage coverage); and *Lighting and
+  Effects* (per-pixel lighting, softer shadows, smoother small glow effects, ambient occlusion).
+- **Performance and sound:** the speed limit (100% to 300%, or Unlimited) and Fast disc drive;
+  *Frame rate* (the FPS counter, frame pacing, an uncapped frame rate); *Shaders* (compiling in the
+  background, building cached shaders at start); *Sound* (sound mixing: as on the Xbox, or Fast;
+  HRTF, the Xbox's positional filters on 3D voices).
+- **Controller:** which DualSense button is each of the Xbox's, the sticks and their deadzones,
+  the rumble's strength, and the Xbox Communicator.
+- **XBOX:** language; *Video* (the video cable, screen format, 480p, 720p, 1080i, PAL 60); *Clock*;
+  *Xbox hard disk* (its size, and its saves and caches).
+- **Advanced** (shown with Interface > Show advanced settings): *Graphics* (internal resolutions
+  above 6x, exact depth, the GPU on its own cores); *Sound* (the resampler: Normal, Sinc or Linear);
+  *Xbox* (memory: 64 MB, or the 128 MB upgrade some patches need, Auto picks it when such a patch is
+  on; switching programs without restarting); *Storage and log*; *Diagnostics*.
+- **Network and shares:** *Xbox Live* through Insignia per game (see
+  [docs/insignia.md](docs/insignia.md): no patches, mods or cheats while it is on; signing up);
+  *System link* (off, LAN or XLink Kai, with their addresses); *Saves* kept in sync with a share or
+  a USB drive; and the network shares.
+- **Game list:** which places show, the view (Covers, List, Shelves and more), covers and
+  descriptions, the order, and disc sizes.
+- **Interface:** the theme (Dark, or Code with its falling green code) and the startup video;
+  *DualSense* (the quick menu button, Circle confirms, vibration, the light bar); *Accessibility*
+  (larger text, high contrast, reduce motion).
+- **Updates:** looking for updates and downloading game fixes at start, cheats, and going back to
+  the version before.
 
-Any game can have its own Graphics, Performance, Audio, Console and Video settings: open its page
-and choose **Game settings** (TRIANGLE puts one back to the app's). Settings are kept in
-`/data/ogbox/settings.txt`, and each game's in `/data/ogbox/games/<title ID>.<version>.txt`. The
-network addresses are typed there by hand (`lan_peers=`, `kai_engine=`, `insignia_dns=`).
+Any game can have its own Picture, Performance and sound, Controller, XBOX and Advanced settings:
+open its page and choose **Game settings** (TRIANGLE puts one back to Default). Settings are kept
+in `/data/ogbox/settings.txt`, and each game's in `/data/ogbox/games/<title ID>.<version>.txt`.
 
 ## More to explore
 

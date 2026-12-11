@@ -110,6 +110,7 @@ unsigned long long s_hist_lost = 0;          // bytes between the head and the h
 // pshakux_log_keep writing the memory log out, outside s_ring_lock: the head and the history are
 // its alone, and the lines given meanwhile wait in the ring (under s_ring_lock)
 bool s_keeping = false;
+pthread_t s_keeper;   // the thread doing so (set with s_keeping, under s_ring_lock)
 
 // Into the memory log (the caller holds s_ring_lock, or is the only thread).
 void HistPut(const char* data, size_t n)
@@ -860,7 +861,12 @@ extern "C" void pshakux_log_drain_crash(void)
     // 0.0.7: the memory log first, then the ring's newest lines (if no other thread holds it)
     const bool locked = pthread_mutex_trylock(&s_ring_lock) == 0;
     s_memory.store(false, std::memory_order_release);
-    HistWriteOut(s_log_fd, "OGBox stopped (the crash report follows)");
+    // Another thread in pshakux_log_keep is writing the memory log out right now (it does so without
+    // the lock): it is left to it. Both wrote it at once, twice over and through each other, and each
+    // emptied what the other was still writing from. (This thread's own keep, stopped by the crash:
+    // written again here, whole.)
+    if (!(s_keeping && !pthread_equal(s_keeper, pthread_self())))
+      HistWriteOut(s_log_fd, "OGBox stopped (the crash report follows)");
     if (!locked)
       return;
     if (s_keeping)
@@ -1202,6 +1208,7 @@ extern "C" int pshakux_log_keep(const char* why)
     RingWriteOut();   // (the ring's lines into the memory log)
     // written outside the lock (megabytes, the file system's pace): every thread that logs takes
     // it; the lines given meanwhile wait in the ring and follow
+    s_keeper = pthread_self();
     s_keeping = true;
     pthread_mutex_unlock(&s_ring_lock);
     HistWriteOut(s_log_fd, why);

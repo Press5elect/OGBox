@@ -47,10 +47,16 @@ std::string nameOf(const std::string &path)
 	return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
-/* (a name of the copies' own: a share's file being written beside its place, a folder put away) */
+/* (a name of the copies' own: a share's file being written beside its place, a folder put away; a
+ * share's backends write a file as <name>.part and put the old one aside as <name>.old.part
+ * (platform/vfs), which a write that was cut off leaves there: not a save's file. And a name no folder
+ * can hold, from a server that sends one: never joined to a path.) */
 bool hidden(const std::string &name)
 {
-	return name.empty() || name[0] == '.';
+	static const char part[] = ".part";
+	const size_t n = sizeof(part) - 1;
+	return name.empty() || name[0] == '.' || name.find('/') != std::string::npos || name.find('\\') != std::string::npos ||
+		(name.size() > n && name.compare(name.size() - n, n, part) == 0);
 }
 
 /* A folder's files (their paths below it) and what they add up to; false when it isn't there, or

@@ -847,6 +847,7 @@ struct Covers::Impl {
 		for (;;) {
 			pump();
 			std::string name;
+			double restUntil = 0.0;
 			{
 				std::unique_lock<std::mutex> lock(mutex);
 				if (queue.empty() && inflight == 0) {
@@ -862,9 +863,10 @@ struct Covers::Impl {
 				name = queue.front();
 				queue.pop_front();
 				inflight++;
+				restUntil = offlineUntil;   // (another worker's to set: read with the lock held)
 			}
 			const double now = static_cast<double>(std::time(nullptr));
-			if (!xbe(name) && now < offlineUntil) {
+			if (!xbe(name) && now < restUntil) {
 				std::lock_guard<std::mutex> lock(mutex);
 				asked.erase(name);      // asked again later
 				batchDone++;
