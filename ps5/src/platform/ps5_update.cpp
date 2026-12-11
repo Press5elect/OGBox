@@ -2611,7 +2611,8 @@ void RunRollBack(const Setup& use)
 	if (!error.empty())
 	{
 		// A kept copy that cannot be put back is not offered again.
-		if (PathExists(kept_dir + "manifest"))
+		// (not when the check was cut short by OGBox closing: the copy is not known to be bad)
+		if (!g_stop && PathExists(kept_dir + "manifest"))
 		{
 			Say(log, "the kept version is refused, and removed: %s", error.c_str());
 			RemoveTree(kept_dir);

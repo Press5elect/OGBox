@@ -410,7 +410,7 @@ bool writeSig(const std::string &path, uint64_t off, const uint8_t sig[20])
 	if (fd < 0) {
 		return false;
 	}
-	const bool ok = pwrite(fd, sig, 20, (off_t)off) == 20;
+	const bool ok = pwrite(fd, sig, 20, (off_t)off) == 20 && fsync(fd) == 0;   // (on the drive before it is said done)
 	close(fd);
 	struct timeval times[2] = { { st.st_atime, 0 }, { st.st_mtime, 0 } };   // (seconds: what the sync and the cache compare)
 	utimes(path.c_str(), times);

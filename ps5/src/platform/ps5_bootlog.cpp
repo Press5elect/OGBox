@@ -109,7 +109,7 @@ size_t s_hist_head = 0, s_hist_len = 0;     // the oldest byte kept, and how man
 unsigned long long s_hist_lost = 0;          // bytes between the head and the history, let go
 // pshakux_log_keep writing the memory log out, outside s_ring_lock: the head and the history are
 // its alone, and the lines given meanwhile wait in the ring (under s_ring_lock)
-bool s_keeping = false;
+std::atomic<bool> s_keeping{ false };   // (read by a crashing thread while the keeper writes)
 pthread_t s_keeper;   // the thread doing so (set with s_keeping, under s_ring_lock)
 
 // Into the memory log (the caller holds s_ring_lock, or is the only thread).

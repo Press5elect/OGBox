@@ -10779,8 +10779,8 @@ public:
 	 * was kept (its settings were there as this start began) is shown this version's changes. */
 	void newsAfterUpdate()
 	{
-		if (newsPage.looked || pop.open || kb.isOpen()) {
-			return;
+		if (newsPage.looked || pop.open || kb.isOpen() || !startPath.empty()) {
+			return;   // (a game asked to start: the page waits for the list, next time)
 		}
 		newsPage.looked = true;
 		const std::string running = pshakux_build_version();

@@ -364,14 +364,13 @@ void drawPadPicture(ImDrawList *dl, ImVec2 p0, ImVec2 p1, const std::vector<PadC
 	/* (each column in the order of its controls' heights, so the lines don't cross) */
 	static const Spot spots[] = {
 		{ "pad_lt", 250, 22, 3, 0, false, 0 }, { "pad_lthumb", 230, 225, 1, 0, false, 0 }, { "pad_back", 125, 335, 4, 0, false, 0 },
-		{ "pad_up", 375, 395, 2, 0, false, 0 }, { "pad_start", 182, 412, 4, 0, false, 0 }, { "pad_left", 375, 395, 2, 2, false, 0 },
-		{ "pad_right", 375, 395, 2, 3, false, 0 }, { "pad_down", 375, 395, 2, 1, false, 0 },
+		{ "pad_up", 375, 395, 2, 0, false, 0 }, { "pad_left", 375, 395, 2, 2, false, 0 }, { "pad_right", 375, 395, 2, 3, false, 0 },
+		{ "pad_start", 182, 412, 4, 0, false, 0 }, { "pad_down", 375, 395, 2, 1, false, 0 },
 		{ "pad_rt", 790, 22, 3, 0, true, 0 }, { "pad_y", 815, 142, 0, 0, true, IM_COL32(232, 196, 36, 255) },
 		{ "pad_x", 738, 226, 0, 0, true, IM_COL32(44, 112, 222, 255) }, { "pad_b", 892, 226, 0, 0, true, IM_COL32(214, 44, 44, 255) },
 		{ "pad_a", 815, 308, 0, 0, true, IM_COL32(64, 172, 64, 255) }, { "pad_black", 905, 372, 4, 0, true, IM_COL32(12, 12, 14, 255) },
-		{ "pad_white", 830, 436, 4, 0, true, IM_COL32(226, 226, 228, 255) }, { "pad_rthumb", 655, 395, 1, 0, true, 0 },
+		{ "pad_rthumb", 655, 395, 1, 0, true, 0 }, { "pad_white", 830, 436, 4, 0, true, IM_COL32(226, 226, 228, 255) },
 	};
-	static const char *const faceLetter[] = { "Y", "X", "B", "A" };
 	const float armW = 27.0f, armL = 74.0f;
 	/* where a control's line ends: a D-pad arm's middle */
 	const auto anchor = [&](const Spot &s) {
@@ -424,8 +423,7 @@ void drawPadPicture(ImDrawList *dl, ImVec2 p0, ImVec2 p1, const std::vector<PadC
 	dl->AddCircleFilled(at(375, 395), 98.0f * k, deep, 48);
 	dl->AddCircleFilled(at(375, 395), 86.0f * k, IM_COL32(16, 16, 18, 255), 48);
 	// the controls
-	for (size_t si = 0; si < sizeof(spots) / sizeof(spots[0]); si++) {
-		const Spot &s = spots[si];
+	for (const Spot &s : spots) {
 		const bool on = focus == s.key;
 		const ImVec2 q = at(s.x, s.y);
 		switch (s.shape) {
@@ -437,7 +435,7 @@ void drawPadPicture(ImDrawList *dl, ImVec2 p0, ImVec2 p1, const std::vector<PadC
 			dl->AddCircleFilled(q, rr, s.col, 32);
 			dl->AddCircleFilled(ImVec2(q.x - rr * 0.18f, q.y - rr * 0.22f), rr * 0.62f, IM_COL32(255, 255, 255, 40), 24);
 			dl->AddCircle(q, rr, on ? p.accent : IM_COL32(0, 0, 0, 110), 32, on ? px(3.0f) : px(1.2f));
-			const char *const letter = faceLetter[std::min<size_t>(si - 9, 3)];
+			const char letter[2] = { static_cast<char>(s.key[4] - 'a' + 'A'), 0 };   // ("pad_y": Y)
 			const float fs = 40.0f * k;
 			const ImVec2 m = measure(F::Title, fs, letter);
 			text(dl, F::Title, fs, ImVec2(q.x - m.x * 0.5f, q.y - m.y * 0.5f), IM_COL32(255, 255, 255, 150), letter);
