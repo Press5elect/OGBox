@@ -74,6 +74,19 @@ int pshx_core_state(void)
     return __atomic_load_n(&g_state, __ATOMIC_ACQUIRE);
 }
 
+static bool g_switching;        /* 1.0.9: the game's next XBE booting in this process */
+static unsigned g_switches;     /* ... done this run */
+
+bool pshx_core_switching(void)
+{
+    return __atomic_load_n(&g_switching, __ATOMIC_ACQUIRE);
+}
+
+unsigned pshx_core_switches(void)
+{
+    return __atomic_load_n(&g_switches, __ATOMIC_ACQUIRE);
+}
+
 bool pshx_core_relaunch_wanted(void)
 {
     return pshx_core_state() == PSHX_CORE_STOPPED && g_core.kernel.relaunch;
@@ -459,6 +472,30 @@ static void *vcpu_thread(void *arg)
     pshakux_log("core: booted; entering the guest (native CPU, cs 0x33)");
     set_state(PSHX_CORE_RUNNING);
     nc_core_run(&g_core);
+    /* OGBox 1.0.9 (test build GU): Settings > Advanced > "Switch programs without restarting" (NC_XBE_INPLACE=1): the
+     * game's next XBE boots in this process. The screen mode (120 Hz), the Vulkan devices and the last
+     * frame on screen stay; the core says 0 where it can't (the title then starts again as before). */
+    while (g_core.kernel.relaunch) {
+        pshakux_log("core: the game started another XBE: switching in process");
+        __atomic_store_n(&g_switching, true, __ATOMIC_RELEASE);
+        const int r = nc_core_reboot(&g_core);
+        __atomic_store_n(&g_switching, false, __ATOMIC_RELEASE);
+        if (r == 0) {
+            break;
+        }
+        if (r < 0) {
+            if (!nc_hle_fatal()) {
+                nc_hle_set_fatal(NC_FATAL_BOOT, "The game's next program couldn't start.");
+            }
+            pshakux_log("core: the switch's boot failed: %s", pshx_core_message());
+            set_state(PSHX_CORE_FAILED);
+            pshakux_thread_gone();
+            return NULL;
+        }
+        __atomic_add_fetch(&g_switches, 1, __ATOMIC_ACQ_REL);
+        pshakux_log("core: switched in process (%u this run); entering the guest", g_switches);
+        nc_core_run(&g_core);
+    }
     pshakux_log("core: back from the guest");
     const NcKernel *k = &g_core.kernel;
     snprintf(g_message, sizeof(g_message), "%s",
@@ -841,6 +878,11 @@ void pshx_core_display_vsync(void)
 void pshx_core_display_pickup(void)
 {
     nc_dev_nv2a_display_pickup(display_now_ns());
+}
+
+bool pshx_core_display_hold(void)
+{
+    return nc_dev_nv2a_display_hold(display_now_ns());
 }
 
 bool pshx_core_take_frame_into(uint64_t *seen, void *dst, size_t dst_bytes, uint32_t pitch, uint32_t max_w,

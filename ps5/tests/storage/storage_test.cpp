@@ -347,6 +347,33 @@ int main(int argc, char **argv)
 		std::printf("storage: %s is on the work folder's file system: the copies are renames\n", other.c_str());
 	}
 
+	/* 1.1.1: a move stopped by a power cut after renaming a part, before the note named the new folder:
+	 * the next start puts it back (and the new folder's own copy, put aside, back in its place) */
+	{
+		const std::string x = w + "/cut-from", y = w + "/cut-to";
+		std::string why;
+		expect(ogbox::setStorageRoot(x, why), "cut: the data folder set");
+		put(x + "/hdd/Partition1/a.bin", "a");
+		put(x + "/covers/c.png", "c");
+		put(y + "/covers/old.png", "old");
+		put(y + "/shots/s.png", "kept");   // (the new folder's own: not named in the journal)
+		const std::string j = std::string(OGBOX_STORAGE_FILE) + ".moving";
+		const std::string aside = y + "/covers.old-123";
+		put(j, x + "\n" + y + "\nrename hdd\naside covers " + aside + "\nrename covers\nrename states\n");
+		expect(rename((x + "/hdd").c_str(), (y + "/hdd").c_str()) == 0 && rename((y + "/covers").c_str(), aside.c_str()) == 0 &&
+				rename((x + "/covers").c_str(), (y + "/covers").c_str()) == 0,
+			"cut: the parts renamed as the move would");
+		ogbox::finishStorageMove();
+		struct stat st;
+		expect(get(x + "/hdd/Partition1/a.bin") == "a" && get(x + "/covers/c.png") == "c", "cut: the renamed parts back in the data folder");
+		expect(get(y + "/covers/old.png") == "old" && lstat(aside.c_str(), &st) != 0, "cut: the new folder's copy back in its place");
+		expect(get(y + "/shots/s.png") == "kept" && lstat((x + "/shots").c_str(), &st) != 0, "cut: what the journal doesn't name stays");
+		expect(lstat(j.c_str(), &st) != 0, "cut: the journal deleted");
+		put(j, y + "\n" + x + "\nrename hdd\n");   // (a journal whose move the note already names: nothing moves)
+		ogbox::finishStorageMove();
+		expect(get(x + "/hdd/Partition1/a.bin") == "a" && lstat(j.c_str(), &st) != 0, "cut: a journal of another move: nothing put back");
+	}
+
 	/* a move copied to the other file system: to its last file, then the old copy deleted, with its
 	 * progress; a link made by hand is left where it was */
 	const std::string a = w + "/a", b = other + "/b";

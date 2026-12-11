@@ -29,6 +29,9 @@ std::string storageRoot();
 bool storageChosen();
 /* The data folder from now on (made if it isn't there; false with the reason). */
 bool setStorageRoot(const std::string &path, std::string &why);
+/* 1.1.1: a move stopped (the power cut) after a part was renamed into the new folder and before the
+ * note named it: the part put back where the note says the data is. Run at the first storageRoot(). */
+void finishStorageMove();
 /* A part of the data folder: "hdd", "cache", "covers", "shots". */
 std::string storagePath(const char *part);
 /* The parts that move with the data folder. */

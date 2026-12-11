@@ -35,6 +35,7 @@
 // module were thread exits calling +0x200 (4 after a few threads, 101 by the end of the run).
 
 #include "ps5_takeover.h"
+#include "ps5_relaunch.h"
 
 #include "ps5_bootlog.h"
 #include "ps5_modules.h"
@@ -509,6 +510,15 @@ void Scan(const char* when)
 					"below", when, g_hits_lost);
 }
 
+/* GS: the values listed one a line (each line some 2.5 ms; 160 at most a list, three lists and
+ * the rewrites: about 1 s of the start). A relaunch (a game's next XBE, the screen black meanwhile)
+ * lists none: the same values as the first start, which listed them; the counts and anything that
+ * failed are still logged. */
+static int ListMax()
+{
+	return pshakux_relaunched() ? 0 : 160;
+}
+
 void ListHits(int* counts)
 {
 	std::memset(counts, 0, 5 * sizeof(*counts));
@@ -521,7 +531,7 @@ void ListHits(int* counts)
 		Classify(h.value, &to, &what);
 		counts[h.cls]++;
 		const Import* im = ImportAt(h.where);
-		if (i < 160)
+		if (i < ListMax())
 			pshakux_log("takeover:   0x%llx = 0x%llx: libc.prx +0x%llx, %s%s%s; in %s [0x%llx-0x%llx p%x f%x]%s%s%s",
 				static_cast<unsigned long long>(h.where), static_cast<unsigned long long>(h.value),
 				static_cast<unsigned long long>(h.value - kHoleLo), kClassNames[h.cls], what[0] ? ": " : "", what,
@@ -564,7 +574,7 @@ int Rewrite()
 		const bool ok = *p == to;
 		if (made_writable)
 			mprotect(reinterpret_cast<void*>(page), 0x4000, PROT_READ);
-		if (i < 160 || !ok)
+		if (i < ListMax() || !ok)
 			pshakux_log("takeover:   0x%llx: 0x%llx -> 0x%llx (%s)%s", static_cast<unsigned long long>(h.where),
 				static_cast<unsigned long long>(h.value), static_cast<unsigned long long>(to), what, ok ? "" : " FAILED");
 		ok ? done++ : failed++;
@@ -749,10 +759,18 @@ int Prepare()
 			read_only++;
 	}
 	const bool forced = Flag("takeover-force");
-	const bool go = forced || (on_stacks == 0 && read_only == 0);
+	/* values past the table were not looked at: nothing can be said of them, so it is not done (a run has
+	 * about 120 of the table's 1024) */
+	const int unseen = g_hits_lost;
+	const bool go = forced || (on_stacks == 0 && read_only == 0 && unseen == 0);
 	pshakux_log("takeover: %s (pointers to libc.prx on other threads' stacks: %d, in read-only segments of other "
-				"modules: %d; flag takeover-force %s)",
-		go ? "going on" : "NOT done", on_stacks, read_only, forced ? "present" : "absent");
+				"modules: %d, past the table: %d; flag takeover-force %s)",
+		go ? "going on" : "NOT done", on_stacks, read_only, unseen, forced ? "present" : "absent");
+	if (!go && on_stacks == 0 && read_only == 0)
+	{
+		SetReason("%d values past the scan's table were not looked at (the flag file takeover-force overrides)", unseen);
+		return 0;
+	}
 	if (!go)
 	{
 		SetReason("%d pointers to libc.prx on other threads' stacks, %d in read-only segments of other modules "
@@ -775,7 +793,7 @@ int Prepare()
 	pshakux_log("takeover: scan 3: what still points into 0x80000000-0x80200000");
 	Scan("3");
 	ListHits(counts);
-	int left = 0;
+	int left = g_hits_lost;   // (past the table: not looked at, so counted as left)
 	for (int i = 0; i < g_nhits; i++)
 		left += g_hits[i].rewritable && g_hits[i].cls <= kData;
 	pshakux_log("takeover: pointers left that the rewrite should have taken: %d", left);

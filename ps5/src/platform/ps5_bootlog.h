@@ -130,6 +130,8 @@ void pshakux_diag_session_end(int status);
 
 /// Copies what standard error has written since the watcher last looked on to klog, now.
 void pshakux_diag_drain(void);
+/* The lines the log's writer holds into the file only (no copy to klog). */
+void pshakux_log_flush(void);
 
 /// OGBox: sysconf without the console's, which a title is not given (measured 2026-11-01):
 /// _SC_NPROCESSORS_ONLN and _CONF answer 13 (the processors a title's threads run on),

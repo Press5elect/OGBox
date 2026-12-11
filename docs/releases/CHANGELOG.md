@@ -4,6 +4,93 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.2
+
+Added
+- What's New: a page with every version's changes, shown by itself once after an update, and from
+  Settings > Updates > What's New? at any time (it showed nothing before).
+
+Changed
+- Settings grouped by subject: anti-aliasing, scaling, HDR, textures, frame rate, shaders, sound,
+  system link and more each under its own heading.
+- The quick menu opens on Resume; its Apply row names the settings that wait for a restart and goes
+  away when they are put back; Restart the Game asks first; the left stick and held directions move
+  the cursor.
+- Applying a setting from the quick menu takes about half the time.
+- The controller picture in Settings > Controller has the shape of the smaller Xbox pad.
+
+Fixed
+- `4B4E0004`'s pause screen at 2x and up (the picture crept and broke into blocks).
+- Savestates in `4553000F` (each was refused while the game had its save open).
+- After loading a state, a game's next program came after a black screen with Switch programs
+  without restarting on.
+- A power cut while moving the data folder could leave the Xbox hard disk looking empty; the next
+  start now puts it back.
+- Covers that stayed loading after OGBox had run for a week; the kept previous version removed
+  when OGBox closed while checking it; a re-signed save's signature flushed to the drive.
+
+## 1.1.1
+
+Added
+- A new startup video: the reactor, along one of four camera paths.
+- Mods: 60 fps for `4541005E` version 2, `5553005E` version 2 and `54540079` version 5.
+
+Changed
+- MSAA resolves each image once, when it is next used, instead of at the end of every pass:
+  `4D530035` at MSAA 4x and 4x internal resolution uses 9-21% of the GPU's time instead of 76-95%.
+- Fixes from other hakuX forks: the bump-env matrix in the NV2A's order, the sound chip's empty
+  FIFO and looping DMA chain no longer stop the console, the front speaker pair no longer plays
+  louder, the game's own sound mix waits for the sound processor, separate disc and hard disk
+  readers, patch lines up to 512 bytes.
+- Console timing at the drives' full time for eleven titles that stop at a load with fast reads.
+
+Fixed
+- A bright line at the right and bottom edges at 2x-4x internal resolution (issue #48).
+- `4D530051` version 2's 120 fps mod crashed (a divide by zero).
+- `5343000E` version 1's cache writes; a sound-chip page past the game's table read stray memory.
+
+## 1.1.0
+
+Added
+- Settings > Picture > MSAA (Off, 2x, 4x; per game too): the edges of 3D shapes drawn smooth by
+  the GPU at any internal resolution, without blurring textures.
+- Settings > Console > Language: Auto follows the PS5's system language (it was always English),
+  and a game's page has a Language row (Auto or a language its disc lists).
+- Two mods for `4D53004B` version 5: 60 fps, and Sharp picture (a two-sample filter in place of
+  the soft quincunx one).
+
+Changed
+- The whole title, its libraries included, is built with full link-time optimisation at -O3.
+- Smoother frame pacing on a 120 Hz screen: the frame-rate counter times each frame, and a frame
+  that would have waited a refresh is shown on time.
+- An XBE switch in place waits at most 3 s for the GPU, then OGBox starts again instead.
+- Fixes from xbased 1.2.15 to 1.3.0: kernel, disc and graphics (about 45 changes).
+
+Fixed
+- `4D530021` stopped after it relaunched itself (out of memory).
+- `4D53004B`: the road's lighting flickered; its first start ran out of files while copying to
+  the cache drive and showed the dirty disc screen.
+- `584C0001` didn't start (its XBE's third key pair).
+- `53450030`'s boot-time memory; `4C41000D`'s level loads and discs whose folder entries the
+  links miss.
+- Images read back or sampled at 2x and up took the wrong pixel of each block.
+
+## 1.0.9
+
+Added
+- Settings > Advanced > Switch programs without restarting: when a game starts another of its
+  programs (between its menus and a level, for example), the next one starts in place. The last
+  picture stays on screen, a 120 Hz screen mode is kept, and the next program shows its first
+  frame in under a second instead of about five. On by default.
+
+Changed
+- Glow at Xbox resolution is on by default: less ghosting round bright lights above 1x.
+- OGBox starts again faster after a game's switch between its programs with the setting off.
+
+Fixed
+- The press that closes the quick menu no longer reaches the game (#40).
+- `4D5300D1`: blotches in the glow, from its signed render targets.
+
 ## 1.0.8
 
 Added
@@ -537,8 +624,7 @@ Fixed
 
 ## 0.0.1 (initial release)
 
-The first public release, after the bring-up builds 0.1.1 to 0.1.59 (their notes are under
-Bring-up history, below).
+The first public release, after the bring-up builds 0.1.1 to 0.1.59.
 
 Added
 - **GPU on separate cores** (Settings > Performance, on by default): the emulated GPU's command

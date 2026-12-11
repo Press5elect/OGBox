@@ -21,8 +21,8 @@ set -euo pipefail
 ps5=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(dirname "$ps5")
 vendor="$root/vendor/rte"
-# cbd1970c64 (2026-12-11): FSRCNN (NC_HLE_RTE_ALGO=fsrcnn), 6x, the edge filter's code shared.
-revision=cbd1970c64c394bdbf0910b882e8a1b86fc4f183
+# 065ef4e65f (2026-12-11): FSRCNN (NC_HLE_RTE_ALGO=fsrcnn), 6x, the edge filter's code shared.
+revision=065ef4e65fb782a60a421cb629c8e6a8057e9493
 source=${RTE_MIRROR:-https://github.com/Press5elect/RTE}
 [[ -d $source ]] && source=$(cd "$source" && pwd)
 

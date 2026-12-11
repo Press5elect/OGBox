@@ -132,6 +132,93 @@ void drawQuickMenu(ImDrawList *dl, ImVec2 S, const QuickView &v, float appear)
 	busy(dl, S, v.busy);
 }
 
+// ---- What's new -----------------------------------------------------------------------------------
+
+void drawNews(ImDrawList *dl, ImVec2 S, const NewsView &v)
+{
+	const Palette &p = P();
+	head(dl, S, v.head);
+	const float x0 = px(grid::margin), x1 = S.x - px(grid::margin), top = px(grid::top), bottom = px(grid::bottom);
+	panel(dl, ImVec2(x0, top), ImVec2(x1, bottom), px(grid::rLarge), alpha(p.surface, 0.92f), p.border);
+	const float inset = px(28.0f), y0 = top + inset, y1 = bottom - inset;
+	const float tx = x0 + px(48.0f), bulletX = tx + px(34.0f), tw = x1 - px(64.0f) - bulletX;
+	const float bodyFs = px(21.0f), noteFs = px(19.0f), gap = 1.4f;
+	const ImU32 sectionCol[4] = { p.accent, p.ok, p.textDim, p.warn };   // (Added, Changed, Fixed each its own)
+	/* heights first, so the page knows how far it scrolls */
+	const auto wrapped = [gap](F f, float fs, const std::string &s, float w) {
+		return paragraph(nullptr, f, fs, ImVec2(0, 0), 0, s, w, 99, gap);   // (no list: measured only)
+	};
+	std::vector<float> heights(v.lines.size());
+	float total = 0.0f;
+	for (size_t i = 0; i < v.lines.size(); i++) {
+		const NewsLine &l = v.lines[i];
+		float h = 0.0f;
+		switch (l.kind) {
+		case 0: h = (i == 0 ? 0.0f : px(34.0f)) + std::max(px(56.0f), measure(F::Title, px(30.0f), "Ag").y + px(18.0f)); break;
+		case 1: h = std::max(px(42.0f), textSize(px(15.0f)) * 1.3f + px(22.0f)); break;
+		case 2: h = wrapped(F::Body, bodyFs, l.text, tw) + px(8.0f); break;
+		default: h = wrapped(F::Body, noteFs, l.text, tw + px(34.0f)) + px(12.0f); break;
+		}
+		heights[i] = h;
+		total += h;
+	}
+	const float viewH = y1 - y0, most = std::max(0.0f, total - viewH);
+	float &target = value("news.target", 0.0f), &scroll = value("news.scroll", 0.0f);
+	if (v.fresh) {
+		target = scroll = 0.0f;
+	}
+	target += v.move * px(1300.0f) * dt();
+	if (v.page == 1 || v.page == -1) {
+		target += static_cast<float>(v.page) * viewH * 0.85f;
+	} else if (v.page) {
+		target = v.page < 0 ? 0.0f : most;
+	}
+	target = std::max(0.0f, std::min(most, target));
+	scroll = v.fresh ? target : approach(scroll, target, 18.0f);
+	if (most > 0.0f) {
+		const float bx = x1 - px(20.0f), barH = std::max(viewH * viewH / total, px(40.0f));
+		const float by = y0 + (viewH - barH) * (scroll / most);
+		dl->AddRectFilled(ImVec2(bx - px(6.0f), y0), ImVec2(bx, y1), alpha(p.textFaint, 0.25f), px(3.0f));
+		dl->AddRectFilled(ImVec2(bx - px(6.0f), by), ImVec2(bx, by + barH), p.accent, px(3.0f));
+	}
+	dl->PushClipRect(ImVec2(x0, y0), ImVec2(x1 - px(30.0f), y1), true);
+	if (v.lines.empty()) {
+		paragraph(dl, F::Body, bodyFs, ImVec2(tx, y0 + px(12.0f)), p.textDim, v.empty, x1 - x0 - px(96.0f), 6, gap);
+	}
+	float y = y0 - scroll;
+	for (size_t i = 0; i < v.lines.size(); i++) {
+		const NewsLine &l = v.lines[i];
+		const float h = heights[i];
+		if (y + h >= y0 && y <= y1) {
+			const ImU32 sc = sectionCol[l.section >= 0 && l.section < 4 ? l.section : 0];
+			switch (l.kind) {
+			case 0: {
+				const float ly = y + (i == 0 ? 0.0f : px(34.0f));
+				if (i != 0) {
+					dl->AddLine(ImVec2(tx, y + px(12.0f)), ImVec2(x1 - px(72.0f), y + px(12.0f)), alpha(p.textFaint, 0.35f), px(1.0f));
+				}
+				text(dl, F::Title, px(30.0f), ImVec2(tx, ly), p.text, l.text.c_str());
+				break;
+			}
+			case 1:
+				dl->AddRectFilled(ImVec2(tx, y + px(12.0f)), ImVec2(tx + px(5.0f), y + px(30.0f)), sc, px(2.5f));
+				label(dl, px(15.0f), ImVec2(tx + px(18.0f), y + px(13.0f)), sc, l.text);
+				break;
+			case 2:
+				dl->AddCircleFilled(ImVec2(tx + px(16.0f), y + measure(F::Body, bodyFs, "Ag").y * gap * 0.5f), px(3.5f), sc, 12);
+				paragraph(dl, F::Body, bodyFs, ImVec2(bulletX, y), p.text, l.text, tw, 99, gap);
+				break;
+			default:
+				paragraph(dl, F::Body, noteFs, ImVec2(tx, y + px(2.0f)), p.textDim, l.text, tw + px(34.0f), 99, gap);
+				break;
+			}
+		}
+		y += h;
+	}
+	dl->PopClipRect();
+	footer(dl, S, v.footer, v.footerRight);
+}
+
 // ---- the notice --------------------------------------------------------------------------------------
 
 void drawNotice(ImDrawList *dl, ImVec2 S, const NoticeView &v)

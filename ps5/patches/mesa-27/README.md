@@ -63,6 +63,10 @@ Press5elect), applied after `0019`:
 - `0024-ps5-zombies-freed-before-allocating.patch`: a destroyed buffer's memory, kept until the GPU
   has run what was submitted before, is freed before each allocation, and when an allocation fails
   with such memory left the GPU is waited for (up to 2 s) and it is tried once more. Always on.
+- `0026-wsi-videoout-open-timed.patch`: the video-out open, the 119.88 Hz configure and the
+  settle loop log their times (`wsi/videoout: ... ms`). Nothing else changes. (Test build GT also
+  skipped the configure when OGBox started itself again with the output still at 119.88 Hz: the
+  console's log showed the output back at 59.94 Hz at every start, so that was taken out.)
 
 Crux2's `0023-ps5-top-down-direct-memory.patch` is not taken: it changes the same allocation code
 as `0018` and does not apply over it. Crux2's `0020` is OGBox's `0019` (the same content).

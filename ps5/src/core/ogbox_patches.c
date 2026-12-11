@@ -438,8 +438,10 @@ bool ogbox_apply_records(OgboxBuf *buf, char *const *records, size_t n, const ch
         } else if (kind == 'F' && nf >= 3) {
             size_t fn = 0, rn = 0;
             uint8_t *find = unhex(f[1], &fn), *repl = unhex(f[2], &rn);
-            ok = find && repl && fn == rn && fn <= work.size;
-            if (ok) {
+            ok = find && repl && fn && fn == rn;
+            if (!ok) {
+                malformed(why, why_len, records[r]);   /* (it failed without a reason: "left out: ?") */
+            } else {
                 ok = false;
                 for (size_t i = 0; i + fn <= work.size; i++) {
                     if (work.data[i] == find[0] && !memcmp(work.data + i, find, fn)) {
@@ -489,6 +491,8 @@ bool ogbox_apply_records(OgboxBuf *buf, char *const *records, size_t n, const ch
             ok = data && off <= work.size && dn <= work.size - off;
             if (ok) {
                 memcpy(work.data + off, data, dn);
+            } else if (!data) {
+                malformed(why, why_len, records[r]);
             } else if (why && why_len) {
                 snprintf(why, why_len, "an offset past the file's end (0x%llx, the file %zu bytes)", off, work.size);
             }
@@ -500,6 +504,10 @@ bool ogbox_apply_records(OgboxBuf *buf, char *const *records, size_t n, const ch
             ok = data && buf_resize(&work, at + dn);
             if (ok) {
                 memcpy(work.data + at, data, dn);
+            } else if (!data) {
+                malformed(why, why_len, records[r]);
+            } else if (why && why_len) {
+                snprintf(why, why_len, "no memory for the file with %zu bytes added", dn);
             }
             free(data);
         } else if ((kind == 'I' || kind == 'B') && nf >= 2) {
@@ -1673,9 +1681,12 @@ static bool find_named(const NcDisc *disc, const NcDiscFile *dir, const char *di
         return false;
     }
     bool found = false;
-    /* the entries, 4-byte aligned; 0xFF pads a sector's rest */
+    /* the entries, 4-byte aligned; padding (0xFF, or zeros from some image tools) ends a sector's
+     * entries, not the folder's, as the core's own walk has it (native/core/xdvdfs.c: a file after a
+     * zero-padded sector was "not on the disc" here) */
     for (uint32_t at = 0; at + 14 <= dir->size && !found;) {
-        if (d[at] == 0xFF && d[at + 1] == 0xFF) {
+        if (2048 - at % 2048 < 14 || (d[at] == 0xFF && d[at + 1] == 0xFF) || !d[at + 13] ||
+            at + 14u + d[at + 13] > dir->size) {
             at = (at / 2048 + 1) * 2048;
             continue;
         }
@@ -1684,9 +1695,6 @@ static bool find_named(const NcDisc *disc, const NcDiscFile *dir, const char *di
         const uint32_t size = (uint32_t)d[at + 8] | (uint32_t)d[at + 9] << 8 | (uint32_t)d[at + 10] << 16 |
                               (uint32_t)d[at + 11] << 24;
         const uint8_t attr = d[at + 12], nl = d[at + 13];
-        if (!nl || at + 14 + nl > dir->size) {
-            break;
-        }
         char ename[256];
         memcpy(ename, d + at + 14, nl);
         ename[nl] = 0;
@@ -2030,15 +2038,8 @@ int ogbox_patches_prepare(const NcDisc *disc, const char *key, const char *work_
     {
         Target x = {0};
         snprintf(x.name, sizeof(x.name), "default.xbe");
-        if (target_load(disc, &x) && x.buf.size >= 0x1000) {
-            const uint8_t *h = x.buf.data;
-            const uint32_t base = (uint32_t)h[0x104] | (uint32_t)h[0x105] << 8 | (uint32_t)h[0x106] << 16 |
-                                  (uint32_t)h[0x107] << 24;
-            const uint32_t cert = ((uint32_t)h[0x118] | (uint32_t)h[0x119] << 8 | (uint32_t)h[0x11A] << 16 |
-                                   (uint32_t)h[0x11B] << 24) - base;
-            if ((uint64_t)cert + 0xA4 <= x.buf.size) {
-                regions = (uint32_t)h[cert + 0xA0] | (uint32_t)h[cert + 0xA1] << 8;
-            }
+        if (target_load(disc, &x)) {
+            regions = xbe_regions(&x.buf);
         }
         free(x.buf.data);
     }

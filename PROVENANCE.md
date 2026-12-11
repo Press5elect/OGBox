@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.0.8.
+This record is current to OGBox 1.1.2.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's and `tiers11` for 1.0.8's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's and `tiers15` for 1.1.2's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -102,6 +102,45 @@ The following components contain OGBox's own PS5 implementation work, written by
     wrong (`native/dev/nv2a.c`);
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
+- **A scaled surface sampled point by point** (1.1.2), in hakuX-native `tiers15` and the patch: a
+  point-sampled lookup of a surface drawn at a render scale takes the console's texel
+  (`hw/xbox/hle/shader/psh.c`, `ff.h` `HLE_SCALED_POINT_GLSL`).
+- **States** (1.1.2), in hakuX-native `tiers15` and the patch: a run from a savestate switches
+  XBEs in process too (`native/core/core.c`); a savestate waits only while a save is being
+  written, not while its file is open (`native/kernel/io.c`); a cache file whose times moved is
+  hashed before it is compressed (`native/state/cache.c`); and the draw log gives a small
+  draw's vertices, the viewport and the filters (`hw/xbox/hle/pb/pbdraw.c`).
+- **The front end** (1.1.2): the settings drawn from one table of pages and groups
+  (`ogbox::layout()`), the quick menu's Apply row worked out from the run's starting values, the
+  What's New page read from the shipped changelog (`ps5/src/ogbox_news.cpp`; written for OGBox
+  after the pages of Press5elect's Crux2 and PSSwanStation), the controller picture drawn by code,
+  and the data folder move's journal (`ps5/src/ogbox_storage.cpp`).
+- **MSAA resolved once per use** (1.1.1), in hakuX-native `tiers14` and the patch: a multisampled
+  pass leaves its samples in the multisampled images, and `hle_surf_transition` resolves them into
+  the surface's image before its next other use (`hw/xbox/hle/vk/back.c` `hle_back_ms_resolve`,
+  `surf.c`).
+- **The scaled picture's uncovered edge** (1.1.1), in hakuX-native `tiers14` and the patch: at a
+  render scale the swap leaves out the right and bottom scale / 2 pixels the position shift leaves
+  uncovered (`hw/xbox/hle/vk/back.c` `cmd_swap_present`).
+- **MSAA** (1.1.0), in hakuX-native `tiers13` and the patch: a pass with a colour target renders
+  to multisampled images of its target and depth buffer and resolves into them at its end
+  (`hw/xbox/hle/vk/back.c`, `surf.c`, `draw.c`), behind Settings > Picture > MSAA.
+- **Memory after a game's relaunch of itself** (1.1.0), in hakuX-native `tiers13` and the patch:
+  the pages mapped over the threads' stack tops go back when the title's RAM runs short
+  (`native/kernel/ps.c` `nc_ps_over_give_back`, after xbased), and a thread's stack goes without
+  them when RAM is short (`thread_create`).
+- **Frame pacing on a 120 Hz screen** (1.1.0), in hakuX-native `tiers13` and the patch: a frame
+  picked up within (k - 1) panel periods of a locked vblank is held for the next
+  (`native/dev/nv2a.c`).
+- **A game's switch between its programs without a restart** (1.0.9), in hakuX-native `tiers12`
+  and the patch: `nc_core_reboot` (`native/core/core.c`) boots the next XBE in the same process,
+  every run's state reset in place (the kernel's files, the devices, the interrupt lines, the
+  code patches, the VM's maps and RAM with the host's entries in page 0 kept, the HLE GPU's
+  decoder and images through `HLE_OP_TITLE_RESET`); OGBox's vCPU thread loops on it
+  (`ps5/src/core/hakux_core.c`), behind Settings > Advanced > Switch programs without restarting.
+- **Glow at Xbox resolution** (1.0.9), in hakuX-native `tiers12` and the patch: swizzled render
+  targets up to 256 x 256 kept at 1x, and a target's signed channels filtered in signed space
+  (`hw/xbox/hle/`).
 - **The Xbox Live Communicator** (1.0.8), in hakuX-native `tiers11` and the patch: the device
   (`native/dev/xblc.c`, written for OGBox from the description of the device in xemu's
   `hw/xbox/xblc.c`: its USB identity, interfaces, endpoints and vendor requests), the OHCI's
@@ -253,6 +292,17 @@ Among it:
     and GPU fixes (render targets' rows, parts and landings, mipmapped textures over render targets,
     small targets at guest resolution, depth and shadow buffers, signed blends, offset textures,
     fog, cube look-ups, the texture table's size, the occlusion query ring);
+  - sharkusk/hakuX in 1.1.1 (sharkusk, https://github.com/sharkusk/hakuX): the bump-env matrix's
+    order, the DSP FIFO and DMA-chain guards, the front pair's speaker bins, the game's own mix
+    waiting for the GP, the PTIMER alarm after a reset, patch lines up to 512 bytes,
+    `NC_MM_WATCH`, and the separate disc and hard disk readers; each commit names the one it
+    follows; and the three 60 fps mods it carries (`4541005E.2` and `5553005E.2` by icup321 by way of
+    xbased, `54540079.5` by KvFxKaido), each naming its author;
+  - JDewitz/HakuX-Advanced in 1.1.1: `5343000E`'s pending cache writes; jreinach-alt/hakuX: the
+    SSL entry of length 0;
+  - Prodigy488/xemu-modern-gui in 1.1.1 (GPL-2.0-or-later): the GP/EP scatter-gather page guard;
+- emusyne (raddad772, PolyForm Noncommercial): facts only, no code: the list of titles that need
+  the drives' full time (1.1.1);
 - HakuXP (MobCat): its test records (`docs/testing/` of HakuXP), after which hakuX-native's 1.0.3
   fixes for an unhandled page fault, `NtYieldExecution`, `\??\CdRom0:` paths, a full table of cubes
   and F24 shadow buffers were made;

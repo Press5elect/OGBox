@@ -9,14 +9,13 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.0.8:**
-- Voice chat: the Xbox Live Communicator, hearing your DualSense's microphone (Settings > Controller).
-- Texture upscaling by RTE, with a choice of filter.
-- Fixes for `4D53004A` (saves: "not enough free blocks"), gamertags lost on loading a save state,
-  and `55530041 v2` (its name, saves and animated textures).
+**What's new in 1.1.2:**
+- A What's New page, shown once after each update and any time from Settings > Updates.
+- Settings grouped by subject, and a clearer quick menu: Apply names what waits for a restart.
+- Fixes for savestates, a pause screen at 2x and up, and moving the data folder.
 
-**Latest release: [v1.0.8](https://github.com/Press5elect/OGBox/releases/tag/v1.0.8).** Download
-`OGBox-v1.0.8.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.1.2](https://github.com/Press5elect/OGBox/releases/tag/v1.1.2).** Download
+`OGBox-v1.1.2.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -32,7 +31,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.0.8 is the seventeenth public release, after a long run of
+This is **experimental** software. 1.1.2 is the twenty-first public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 
@@ -120,11 +119,15 @@ default.
 ### Updates
 
 OGBox checks GitHub for a newer release each time it starts (you can turn that off in
-Settings > Interface), or when you choose **Updates** in Settings. It tells you what's new and
+Settings > Updates), or when you choose **Updates** in Settings. It tells you what's new and
 downloads nothing without asking. The download is checked against GitHub's SHA-256, then only
 OGBox's own files are replaced. Your settings, the Xbox hard disk, save states, `boot.txt` and
 games are left alone. OGBox then closes, ready to be started again, and if a power cut interrupts
 an update, it's undone at the next start.
+
+The first start after an update opens a **What's new** page with the changes since the version
+you had, and **Settings > Updates > What's New?** shows every version's changes at any time (UP and
+DOWN or a stick scroll, L1 and R1 go a page).
 
 The offer's **What's new** shows the notes of every release since yours (the right stick scrolls),
 and **Skip this version** stops that version being offered at each start; a newer one is offered
@@ -135,39 +138,47 @@ Go back to <version>** puts that version back the same careful way and closes OG
 
 ## Settings
 
-Everything hakuX can change, and OGBox's own options, sorted into sections. The box under the list
-explains whatever you've highlighted, and shows its default. CROSS picks the next choice, SQUARE the
-one before.
+Everything hakuX can change, and OGBox's own options, sorted into pages, and on each page into
+groups of settings that belong together. The box under the list explains whatever you've
+highlighted, and shows its default. CROSS picks the next choice, SQUARE the one before.
 
 **The defaults are the Xbox's own picture and sound.** Anything that changes the look (higher
 resolution, anti-aliasing, sharpening and so on) is off until you turn it on.
 
-- **Graphics:** resolution scale (up to 6x), anti-aliasing (FXAA, SMAA or SSAA), aspect ratio, the
-  upscaling filter, anisotropic filtering, sharpening, forced 32-bit colour, 16-bit dithering,
-  exact depth, cropping the overscan, HD texture packs and texture dumps; and, off by default and
-  experimental: texture upscaling (2x or 4x; its filter, RTE's Edge-keeping by default, and
-  sharpening), foliage coverage, softer shadows, per-pixel lighting
-  and ambient occlusion (smoother small glow effects and texture sharpness for colour textures only
-  are on).
-- **Performance:** running the GPU on its own cores, frame pacing, an uncapped frame rate,
-  compiling shaders in the background, building cached shaders at start, and a speed limit (100% to
-  300%, or Unlimited).
-- **Audio:** sound mixing (Default: the game's sound program mixes, as on the console; Fast:
-  OGBox mixes the voices itself), the resampler (Normal, Sinc or Linear) and HRTF (the Xbox's
-  positional filters on 3D voices; off gives a plain pan).
-- **Console:** language, memory (64 MB, or the 128 MB upgrade some patches need; Auto picks it
-  when such a patch is on), Fast disc drive, the clock and the hard disk's size.
-- **Video modes:** screen format, 480p, 720p, 1080i, PAL 60 and the video cable.
-- **Network:** off, LAN or XLink Kai; Xbox Live through Insignia per game (see [docs/insignia.md](docs/insignia.md): no patches, mods or cheats while it is on; signing up).
-- **Game list:** which places show, covers, layout (list or a grid of covers), names, sort order,
-  and disc sizes.
-- **Interface:** the theme (Dark, or Code with its falling green code), the FPS counter, checking
-  for updates at start, and the quick menu button.
+- **Picture:** internal resolution (up to 6x), aspect ratio and cropping the overscan;
+  *Anti-aliasing* (FXAA, SMAA, SSAA, Quincunx, and MSAA); *Scaling and sharpening* (the upscaling
+  filter, FSR1's sharpening, sharpening, the CRT look); *Display* (60 or 120 Hz, VRR); *Frame
+  generation*; *Brightness and Colour* (brightness, contrast, colour, 16-bit dithering, debanding);
+  *HDR*; *Texture filtering* (anisotropic filtering, texture sharpness); *Textures* (HD texture
+  packs, texture dumps, texture upscaling with its filter, foliage coverage); and *Lighting and
+  Effects* (per-pixel lighting, softer shadows, smoother small glow effects, ambient occlusion).
+- **Performance and sound:** the speed limit (100% to 300%, or Unlimited) and Fast disc drive;
+  *Frame rate* (the FPS counter, frame pacing, an uncapped frame rate); *Shaders* (compiling in the
+  background, building cached shaders at start); *Sound* (sound mixing: as on the Xbox, or Fast;
+  HRTF, the Xbox's positional filters on 3D voices).
+- **Controller:** which DualSense button is each of the Xbox's, the sticks and their deadzones,
+  the rumble's strength, and the Xbox Communicator.
+- **XBOX:** language; *Video* (the video cable, screen format, 480p, 720p, 1080i, PAL 60); *Clock*;
+  *Xbox hard disk* (its size, and its saves and caches).
+- **Advanced** (shown with Interface > Show advanced settings): *Graphics* (internal resolutions
+  above 6x, exact depth, the GPU on its own cores); *Sound* (the resampler: Normal, Sinc or Linear);
+  *Xbox* (memory: 64 MB, or the 128 MB upgrade some patches need, Auto picks it when such a patch is
+  on; switching programs without restarting); *Storage and log*; *Diagnostics*.
+- **Network and shares:** *Xbox Live* through Insignia per game (see
+  [docs/insignia.md](docs/insignia.md): no patches, mods or cheats while it is on; signing up);
+  *System link* (off, LAN or XLink Kai, with their addresses); *Saves* kept in sync with a share or
+  a USB drive; and the network shares.
+- **Game list:** which places show, the view (Covers, List, Shelves and more), covers and
+  descriptions, the order, and disc sizes.
+- **Interface:** the theme (Dark, or Code with its falling green code) and the startup video;
+  *DualSense* (the quick menu button, Circle confirms, vibration, the light bar); *Accessibility*
+  (larger text, high contrast, reduce motion).
+- **Updates:** looking for updates and downloading game fixes at start, cheats, and going back to
+  the version before.
 
-Any game can have its own Graphics, Performance, Audio, Console and Video settings: open its page
-and choose **Game settings** (TRIANGLE puts one back to the app's). Settings are kept in
-`/data/ogbox/settings.txt`, and each game's in `/data/ogbox/games/<title ID>.<version>.txt`. The
-network addresses are typed there by hand (`lan_peers=`, `kai_engine=`, `insignia_dns=`).
+Any game can have its own Picture, Performance and sound, Controller, XBOX and Advanced settings:
+open its page and choose **Game settings** (TRIANGLE puts one back to Default). Settings are kept
+in `/data/ogbox/settings.txt`, and each game's in `/data/ogbox/games/<title ID>.<version>.txt`.
 
 ## More to explore
 
@@ -190,7 +201,7 @@ Everything is checked against your exact release of the game first. One made for
 release is greyed out, so it can't be turned on by mistake. **Game fixes** are mods a game needs
 to run properly: they're always on and shown greyed out, so you can see what's applied.
 `ps5/mods/README.md` explains how to write your own. When it starts, OGBox fetches the mods and
-patches that are new or changed in this repository (Settings > Interface > Download game fixes at
+patches that are new or changed in this repository (Settings > Updates > Download game fixes at
 start, on by default), checks each against its listed checksum, and says which games got fixes.
 
 **Your own patches.** Copy `.jmp` (Jay's Magic Patcher), `.ips` and `.bps` patches into the data
@@ -207,7 +218,7 @@ number is shown), is greyed out. An IPS file can't say which release it is for, 
 to the game it was made for. Files over 4 MiB, names with `/`, `\`, `:` and the like or `..`, and
 more than 64 for one game are left out; the boot log lists every file it found for the game and
 whether it was applied. OGBox's updates, game-fix downloads and rollbacks never write in that
-folder (moving the data folder in Settings > Storage moves it with the rest).
+folder (moving the data folder in Settings > Data folder moves it with the rest).
 
 **HD texture packs.** OGBox can replace a game's textures with your own. Turn on **Dump textures**
 (Settings > Picture > Textures, for one game) and play: each texture the game uses is saved once
@@ -250,7 +261,7 @@ manager asks whether to delete it **here and on** the share too (or only here). 
 <share>...** lists the saves on the share by game, those of other consoles too, and deletes a save,
 or all of a game's, there (and on this console when it has it as well), so the next sync doesn't
 bring it back. Deleting can't be undone; another PS5 syncing with the same share still has its own
-copy and sends it back, so delete it there too. Settings > Network turns the sync on or off.
+copy and sends it back, so delete it there too. Settings > Network and shares turns the sync on or off.
 
 **Saves from a console.** Xbox games sign their saves with keys of the console's, which OGBox doesn't
 have (it signs as a console of its own), so a save made on an Xbox, in xemu or by an Xbox 360's
@@ -343,7 +354,7 @@ The source history of OGBox's own PS5 work, and the attribution it requires, are
   foundation, RADV on the console and the platform layer.
 - **Crux2's frame generation** (Press5elect; GPL-3.0-or-later), with **AMD FidelityFX** (FSR 3 optical
   flow; MIT), **MihawkGen** (Mihawk; GPL-3.0-or-later) and NVIDIA Image Scaling (MIT, carried in the
-  compute passes but not used by OGBox): Settings > Frame generation.
+  compute passes but not used by OGBox): Settings > Picture > Frame generation.
 - **hakuX-lr** (PortareOS and its contributors; GPL-3.0-or-later): graphics, audio, disc and kernel
   improvements taken into the core.
 - **xbased** (crazyriddler's hakuX fork, by way of Prodigy488's xbased-modern-gui; GPL-3.0-or-later):

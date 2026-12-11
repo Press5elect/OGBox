@@ -76,7 +76,19 @@ set(third_party_sources
 set_source_files_properties(${third_party_sources} PROPERTIES COMPILE_OPTIONS "-w")
 
 set(app_root /app0)
-set(common_options -O2 -g1 -ffunction-sections -fdata-sections -fno-omit-frame-pointer)
+# Full link-time optimisation (PSHAKUX_LTO, on unless tools/build.sh is given PSHAKUX_LTO=0): every
+# object of the title's own (OGBox, hakuX, RTE) compiled at -O3 to LLVM bitcode, and the whole
+# program optimised as one module at the link (tools/link-title.sh: --lto-O3, with the PS5's code
+# generation settings). Off: -O2 objects, as before. The prebuilt archives (RADV, the ports) are
+# linked as they are either way.
+option(PSHAKUX_LTO "full LTO at -O3" ON)
+if(PSHAKUX_LTO)
+	set(PSHAKUX_OPT -O3 -flto=full)
+else()
+	set(PSHAKUX_OPT -O2)
+endif()
+message(STATUS "OGBox: ${PSHAKUX_OPT}")
+set(common_options ${PSHAKUX_OPT} -g1 -ffunction-sections -fdata-sections -fno-omit-frame-pointer)
 
 # ---- hakuX (cmake/hakux.cmake)
 include(cmake/hakux.cmake)
@@ -150,6 +162,7 @@ add_library(samples OBJECT
 	src/ogbox_library.cpp
 	src/ogbox_storage.cpp
 	src/ogbox_saves.cpp
+	src/ogbox_news.cpp
 	src/ogbox_save_sync.cpp
 	src/ogbox_resign.cpp
 	src/ogbox_fixes_fetch.cpp
@@ -217,7 +230,8 @@ if(NOT EXISTS ${CMAKE_BINARY_DIR}/radv-archive.txt)
 endif()
 add_custom_command(
 	OUTPUT ${CMAKE_BINARY_DIR}/eboot.elf
-	COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/link-title.sh ${CMAKE_BINARY_DIR} ${PS5_VULKAN_DIR} ${PS5_PAYLOAD_SDK}
+	COMMAND ${CMAKE_COMMAND} -E env PSHAKUX_LTO=$<BOOL:${PSHAKUX_LTO}>
+		bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/link-title.sh ${CMAKE_BINARY_DIR} ${PS5_VULKAN_DIR} ${PS5_PAYLOAD_SDK}
 		${link_objects} -- ${link_archives}
 	# radv-archive.txt: the RADV archive tools/build.sh chose, so a change of archive relinks
 	DEPENDS samples pshakux_platform pshakux_core ${PSHAKUX_HAKUX_TARGETS} ${link_objects} ${link_archives}

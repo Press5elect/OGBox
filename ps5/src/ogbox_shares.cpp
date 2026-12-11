@@ -189,9 +189,7 @@ bool readShares(const std::string &file, ShareFile &out, std::string *error)
 				head.erase(0, at + 1);
 				const size_t colon = account.find(':');
 				std::string user = colon == std::string::npos ? account : account.substr(0, colon);
-				const size_t semi = user.find(';');   // domain;user
-				s.user = percentDecode(user);
-				(void)semi;
+				s.user = percentDecode(user);   // (domain;user as it is)
 				s.password = colon == std::string::npos ? std::string() : percentDecode(account.substr(colon + 1));
 			}
 			s.host = head;

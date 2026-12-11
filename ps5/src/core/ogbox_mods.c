@@ -1471,33 +1471,6 @@ bool ogbox_game_certificate(const char *image, uint8_t *cert, size_t n)
     return ok;
 }
 
-bool ogbox_game_xbe_crc(const char *image, uint32_t *crc)
-{
-    *crc = 0;
-    const int fd = ogbox_image_open(image);
-    if (fd < 0) {
-        return false;
-    }
-    NcDisc disc;
-    memset(&disc, 0, sizeof(disc));
-    NcDiscFile f;
-    bool ok = nc_disc_open(&disc, fd) && nc_disc_find(&disc, "\\default.xbe", &f) && f.size && f.size <= (64u << 20);
-    uint8_t *buf = ok ? malloc(f.size) : NULL;
-    ok = ok && buf;
-    for (uint32_t at = 0; ok && at < f.size;) {
-        const uint32_t n = f.size - at < (1u << 20) ? f.size - at : (1u << 20);
-        ok = nc_disc_read(&disc, &f, at, buf + at, n);
-        at += n;
-    }
-    if (ok) {
-        *crc = ogbox_crc32(buf, f.size);
-    }
-    free(buf);
-    disc_release(&disc);
-    ogbox_image_close(fd);
-    return ok;
-}
-
 bool ogbox_mods_check_disc(const char *image, const char *key, uint32_t *crc)
 {
     if (crc) {
@@ -1561,6 +1534,7 @@ int ogbox_mods_catalog(const char *key, OgboxModEntry *out, int max)
     /* 0.1.45: the XBE patches */
     {
         static OgboxPatch patches[256];
+        _Static_assert(MAX_MODS + 256 + MAX_CHEATS <= OGBOX_MODS_CATALOG_MAX, "the catalog's most (ogbox_mods.h)");
         const int np = ogbox_patches_catalog(key, patches, 256);
         for (int i = 0; i < np && n < max; i++, n++) {
             OgboxModEntry *e = &out[n];
@@ -1591,11 +1565,6 @@ int ogbox_mods_catalog(const char *key, OgboxModEntry *out, int max)
     }
     catalog_reset();
     return n;
-}
-
-bool ogbox_mods_choose(const char *key, bool cheat, const char *name, bool on)
-{
-    return ogbox_mods_choose_kind(key, cheat ? "cheat" : "mod", name, on);
 }
 
 bool ogbox_mods_choose_kind(const char *key, const char *kind, const char *name, bool on)

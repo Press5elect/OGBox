@@ -1,0 +1,10 @@
+name: 60 fps
+description: The game presents every vblank (50 or 60 fps) instead of every other one (25-30), and beyond the display's rate with the frame rate uncapped.
+author: icup321 (XboxGraphicalPatches); xbased port
+
+# From xbased (crazyriddler, GPL-3.0-or-later), after sharkusk/hakuX a9a95df886.
+#
+# Title 5553005E, version 2. The device's presentation interval (the
+# D3DPRESENT_PARAMETERS field it fills at 0x2E3385) is 1 instead of 2.
+[default.xbe]
+0x002E3387: 02 -> 01

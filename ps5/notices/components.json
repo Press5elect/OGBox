@@ -416,8 +416,8 @@
     "eboot.bin"
    ],
    "source": {
-    "url": "https://github.com/ps5-payload-dev/pacbrew-repo (release v0.40.2, prebuilt for the console)",
-    "revision": "v0.40.2"
+    "url": "https://github.com/sahlberg/libsmb2 (tag libsmb2-6.2; built with the configure options of pacbrew-repo v0.40.2)",
+    "revision": "d67e213a5c4e7e4969fd81f0b95e4ca5831fbba1"
    }
   },
   {
@@ -479,7 +479,7 @@
    "name": "RADV, ACO, NIR and Mesa's runtime, with the PS5 winsys and VideoOut WSI (PS5_Mesa), built with Crux2's patches (Mesa 27.0-devel and the PS5 fixes)",
    "licence": "MIT and other permissive licences (Mesa's notices)",
    "copyright": "the Mesa authors; Mihawk for the PS5 parts; Press5elect for Crux2's patches and OGBox's 0019; ZiZc3 (VLC for PS5, GPL-3.0) for 0019's way of switching the framebuffers to HDR10",
-   "modifications": "Crux2's ps5/patches/mesa-27 (the archive Crux2 and Kelvin link: PS5_Vulkan's .deps/native/radv-crux2), and OGBox 0.0.9's 0019-wsi-videoout-HDR10-framebuffers-on-request, after VLC for PS5's patches/mesa/0001-videoout-hdr10.patch; OGBox 1.0.5: Crux2's 0021-ps5-stream-zero, 0022-wsi-videoout-acquire-wait-statistics and 0024-ps5-zombies-freed-before-allocating (Crux2 d47b51b), and 0025: Mesa main merged up to 05eb1dc97c0 (2026-11-20) with 20 later upstream fixes, merged by OGBox",
+   "modifications": "Crux2's ps5/patches/mesa-27 (the archive Crux2 and Kelvin link: PS5_Vulkan's .deps/native/radv-crux2), and OGBox 0.0.9's 0019-wsi-videoout-HDR10-framebuffers-on-request, after VLC for PS5's patches/mesa/0001-videoout-hdr10.patch; OGBox 1.0.5: Crux2's 0021-ps5-stream-zero, 0022-wsi-videoout-acquire-wait-statistics and 0024-ps5-zombies-freed-before-allocating (Crux2 d47b51b), and 0025: Mesa main merged up to 05eb1dc97c0 (2026-11-20) with 20 later upstream fixes, merged by OGBox; 0026-wsi-videoout-open-timed",
    "texts": {
     "Mesa-license.rst": "../PS5_Mesa/docs/license.rst"
    },
@@ -672,14 +672,51 @@
    }
   },
   {
+   "id": "hakux-forks-111",
+   "name": "Fixes from hakuX forks taken into hakuX-native in 1.1.1: sharkusk/hakuX (the bump-env matrix's order, the DSP FIFO and DMA-chain guards, the front pair's speaker bins, the game's own mix waiting for the GP, the PTIMER alarm after a reset, patch lines up to 512 bytes, NC_MM_WATCH, the separate disc and hard disk readers) and the 60 fps mods it carries (4541005E.2 and 5553005E.2 by icup321 by way of xbased, 54540079.5 by KvFxKaido); JDewitz/HakuX-Advanced (5343000E's pending cache writes); jreinach-alt/hakuX (an SSL entry of length 0)",
+   "licence": "GPL-3.0-or-later",
+   "copyright": "sharkusk, JDewitz, jreinach-alt and the contributors of their forks; icup321; KvFxKaido; crazyriddler and the xbased contributors; rfandango and the hakuX contributors",
+   "modifications": "adapted to hakuX-native one commit each by Press5elect, 2026, each naming the commit it follows; the mods' files kept with their author lines",
+   "texts": {
+    "hakuX-COPYING.txt": "build/hakux-src/COPYING"
+   },
+   "artifacts": [
+    "eboot.bin",
+    "mods/4541005E.2/60fps/mod.txt",
+    "mods/5553005E.2/60fps/mod.txt",
+    "mods/54540079.5/60fps/mod.txt"
+   ],
+   "source": {
+    "url": "https://github.com/sharkusk/hakuX, https://github.com/JDewitz/HakuX-Advanced, https://github.com/jreinach-alt/hakuX",
+    "revision": "sharkusk/hakuX 27aca81f76, 345adc6cf8, 2b75400366, 848f87803f, bc429829e0, a9a95df886, 319f31dcd9, cbd8330257, f59e451390, 2f0c2dea0f; HakuX-Advanced 620cafd66a, bc01305cfa, 4b4d90c465; jreinach-alt/hakuX 81b542ca3e"
+   }
+  },
+  {
+   "id": "xemu-modern-gui-sg",
+   "name": "Prodigy488/xemu-modern-gui's GP/EP scatter-gather page guard (hakuX-native's native/dev/apu/dsp/gp_ep.c)",
+   "licence": "GPL-2.0-or-later",
+   "copyright": "Prodigy488 and the xemu contributors",
+   "modifications": "rewritten for hakuX-native's APU_CHECK by Press5elect, 2026",
+   "texts": {
+    "GPL-2.0.txt": "ps5/licenses/GPL-2.0.txt"
+   },
+   "artifacts": [
+    "eboot.bin"
+   ],
+   "source": {
+    "url": "https://github.com/Prodigy488/xemu-modern-gui",
+    "revision": "2937155871"
+   }
+  },
+  {
    "id": "curl",
    "name": "curl (the updater's HTTPS requests)",
    "copyright": "Daniel Stenberg and contributors",
    "licence": "curl",
    "modifications": "none",
    "source": {
-    "revision": "v0.40.2",
-    "url": "https://github.com/ps5-payload-dev/pacbrew-repo (release v0.40.2, prebuilt for the console)"
+    "url": "https://curl.se/download/curl-8.18.0.tar.xz (built with the configure options of pacbrew-repo v0.40.2)",
+    "revision": "curl-8.18.0"
    },
    "artifacts": [
     "eboot.bin"
@@ -695,8 +732,8 @@
    "licence": "Apache-2.0",
    "modifications": "none",
    "source": {
-    "revision": "v0.40.2",
-    "url": "https://github.com/ps5-payload-dev/pacbrew-repo (release v0.40.2, prebuilt for the console)"
+    "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.2/openssl-3.5.2.tar.gz (built with the configure options of pacbrew-repo v0.40.2)",
+    "revision": "openssl-3.5.2"
    },
    "artifacts": [
     "eboot.bin"
@@ -713,8 +750,8 @@
    "licence": "MIT",
    "modifications": "none",
    "source": {
-    "revision": "v0.40.2",
-    "url": "https://github.com/ps5-payload-dev/pacbrew-repo (release v0.40.2, prebuilt for the console)"
+    "url": "https://github.com/rockdaboot/libpsl/releases/download/0.21.5/libpsl-0.21.5.tar.gz (built with the configure options of pacbrew-repo v0.40.2)",
+    "revision": "0.21.5"
    },
    "artifacts": [
     "eboot.bin"
@@ -730,8 +767,8 @@
    "licence": "BSD-3-Clause",
    "modifications": "none",
    "source": {
-    "revision": "v0.40.2",
-    "url": "https://github.com/ps5-payload-dev/pacbrew-repo (release v0.40.2, prebuilt for the console)"
+    "url": "https://chromium.googlesource.com/webm/libvpx (tag v1.14.1; built with the configure options of pacbrew-repo v0.40.2)",
+    "revision": "12f3a2ac603e8f10742105519e0cd03c3b8f71dd"
    },
    "artifacts": [
     "eboot.bin"
