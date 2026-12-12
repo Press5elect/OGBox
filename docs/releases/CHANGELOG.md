@@ -4,6 +4,15 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.3
+
+Changed
+- MSAA leaves the textures a game draws into itself (shadows, reflections, blur buffers) at 1x;
+  the picture on screen keeps it.
+
+Fixed
+- `54540019`'s shadows with MSAA on (hard-edged dark wedges spread over the floor and walls).
+
 ## 1.1.2
 
 Added
