@@ -9,13 +9,13 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.1.2:**
-- A What's New page, shown once after each update and any time from Settings > Updates.
-- Settings grouped by subject, and a clearer quick menu: Apply names what waits for a restart.
-- Fixes for savestates, a pause screen at 2x and up, and moving the data folder.
+**What's new in 1.1.3:**
+- Shadows drawn right with MSAA on: hard-edged dark wedges no longer spread over the scene.
+- MSAA leaves the textures a game draws into itself (shadows, reflections) at 1x; the picture on
+  screen keeps it.
 
-**Latest release: [v1.1.2](https://github.com/Press5elect/OGBox/releases/tag/v1.1.2).** Download
-`OGBox-v1.1.2.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.1.3](https://github.com/Press5elect/OGBox/releases/tag/v1.1.3).** Download
+`OGBox-v1.1.3.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -31,7 +31,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.1.2 is the twenty-first public release, after a long run of
+This is **experimental** software. 1.1.3 is the twenty-second public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 
