@@ -97,6 +97,7 @@ xbased (crazyriddler/xbased, GPL-3.0-or-later) 1.3.0 (`3fe6f76`, 2026-12-08; its
 
 | Tag | What | Question |
 | --- | --- | --- |
+| IN (ZIP sha256 starts `abb1bb33bab381d8`, identity `e1783a14542cdf63`; branch `claude/vigilant-dijkstra-wadihm`) | IM + FSRCNN precision **Half by default** + Graphics > Textures > **FSRCNN loading**: All at once (default) or Edge-keeping first (RTE `f7ccdb7`, core `65d64bc432`; section "Build IN") | 6x with FSRCNN (Half), a fresh start into an area that loads: Edge-keeping first against All at once. Fewer frames over 33 ms while loading? Do textures turn sharper a few at a time afterwards, with no flicker or wrong texture? The log: `RTE: fsrcnn spread: ...`, the 10 s lines `N images made again by fsrcnn ..., K waiting` (K should fall to 0) and `a Mpx: edge-lanczos2 X ms, fsrcnn Y ms` (the first measured costs on the console) |
 | IM (ZIP sha256 starts `7baa4fb4e99db90e`, identity `68fc90479f59c0cb`; branch `claude/vigilant-dijkstra-wadihm`) | IL + Graphics > Textures > **FSRCNN precision**: Full (default) or Half (RTE `3b70ded`'s `fsrcnn16`; section "Build IM") | Texture upscaling 4x or 6x with FSRCNN, Half against Full in the same spot: the 10 s `RTE:` GPU lines while an area loads (lower with Half?) and the textures (any difference visible?). The log: `rte: FSRCNN yes, in half precision`. Also IL's open question: After the frame against With the frame |
 | IL (ZIP sha256 starts `ea7d99f9bae9d79d`, identity `a79ebd7bb2e0aa1a`; branch `claude/vigilant-dijkstra-wadihm`) | IK + Graphics > Textures > **Texture upscaling work**: With the frame (default, as before) or After the frame (core `351a56fe93`, section "Build IL") | Texture upscaling 4x or 6x, a game that loads new areas: With the frame against After the frame. Fewer frame-rate dips while an area loads, and the upscaled textures still appear? The log: `texture upscaling: its work in a submission of its own, after the frame's`, the presenter's 10 s lines (longest gap between two frames), the 10 s `RTE:` GPU lines. Any Vulkan error or hang: the log |
 | IK (ZIP sha256 starts `3d8eccda95963918`, identity `414bd9611d798354`; branch `claude/vigilant-dijkstra-wadihm`) | OGBox 1.1.2 + RTE `065ef4e`: **FSRCNN** as a choice of Texture upscaling filter (GP's, confirmed) and **6x** as a choice of Texture upscaling, as Crux2 has it; core `tiers16` + `ffa409f` + `68982d824d` (section "Build IK") | Texture upscaling **6x** against 4x in the same spot, with Edge-keeping and with FSRCNN: sharper, and no shimmer on distant textures? The frame rate, above all while a new area loads. The log: `texture upscaling: 6x, ..., 2048 MiB of images at most; DXT textures' images RGBA8 (6x: ...)`, the 10 s lines (`texture upscaling 6x: N images, X of 2048 MiB`; `RTE: ... images by RTE, ... by OGBox's own pass`). Built-in with 6x should log `6x needs RTE ...: 4x`. Everything else: as 1.1.2 |
@@ -200,6 +201,38 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build IN: FSRCNN spread over frames; Half the default (RTE `f7ccdb7`, core `65d64bc432`, OGBox `972ee71`)
+
+The owner, after IM's log: make Half the default, then the next phase, chosen as spreading
+FSRCNN's work (IM's and IL's logs: what remains is the burst while an area loads, 160 images in
+a few seconds, up to 16 images or 8 Mpx a frame).
+
+**OGBox** (`3fc978b`): FSRCNN precision defaults to Half. (`972ee71`) Graphics > Textures >
+**FSRCNN loading**: All at once (default, as before) or Edge-keeping first; greyed unless the
+filter is FSRCNN. RTE pin `f7ccdb7`.
+
+**RTE** (`f7ccdb7`): `rte_vk_gpu_stats`: the measured frames since the last reset (count, GPU
+time, the longest frame, images, level-0 texels), and each filter's GPU time per output texel,
+learnt (a running mean) from frames that used that filter alone. Tested on lavapipe: every image
+counted, the cost learnt, the reset.
+
+**Core** (`65d64bc432`, `vk/draw.c`): with `NC_HLE_RTE_SPREAD=1` and fsrcnn, a texture's image is
+made by the edge filter (cheap) when it is due, as before but with that filter, and marked
+(`fast[e]`). In a frame that made no new image, `up_upgrades` makes FSRCNN's image of textures
+sampled in the last two frames, as many as fit `NC_HLE_RTE_SPREAD_MS` (2 ms) of GPU time by RTE's
+learnt cost a texel (4 ns until learnt); one over the budget only alone in its frame and 4 frames
+after the last such. The new image takes the old one's place for every texture of those texels
+(relinked at once, so no frame samples the small texture), and the old image is retired as an
+eviction is. An upgrade RTE cannot make leaves the edge filter's image (no fallback to OGBox's own
+pass). Frames of upgrades alone are FSRCNN alone, so RTE learns its cost on the console. The 10 s
+RTE line now adds: frames measured, images, Mpx, GPU ms (sum, the longest frame), the cost a Mpx
+of edge-lanczos2 and fsrcnn; with spread on, a line `N images made again by fsrcnn in place of the
+edge filter's (M could not be), K waiting`.
+
+Checked on the PC: IN builds (0 errors, no warning in the new code); OGBox's PC tests pass; RTE's
+8 tests pass, clang 20 and gcc `-Werror` clean. The core's upgrade path is not run anywhere: no
+game here. Not checked: anything on a console. Default All at once.
 
 ## Build IM: FSRCNN in half precision (RTE `3b70ded`, core `95bd13c907`, OGBox `8617d70`)
 
