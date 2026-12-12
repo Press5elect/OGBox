@@ -35,8 +35,8 @@ and `ui-nexus`).
 | `/home/user/hakux-native` | `tiers12` = `wg-inplace` (**pushed**, the owner's word, with `wg-glow`; the repository is now `Press5elect/hakuX-native`, the old address redirects) on `wg-glow` `734d3bbf47` | `d2dcec7e18`: the push-buffer line's counts from 0 for a new decoder. Below it `5067261a20` (build GU): `nc_core_reboot`, the guest's XBE switch in process behind `NC_XBE_INPLACE=1` |
 | `/home/user/hakux-native` | `wg-glow` (local, not pushed: this session's GitHub access is OGBox's; main's `ps5.patch` is made from it) on `0da5553` | `734d3bbf47` (build GR): signed target channels filtered in signed space, the glow rule on by default. Below it `b1d79a904c` (build GQ): `NC_HLE_GLOWRULE`, `target made:` / `target read:` logging above 1x |
 | `/home/user/OGBox` (second line of work) | `claude/vigilant-dijkstra-wadihm` (pushed) | Main 1.1.2 (`7b4ae08`) merged in, + FSRCNN and 6x texture upscaling (build IK: the filter choice, the 6x choice, RTE pinned at `065ef4e65f`; section "Build IK") + `e0cd77e` (build IL: Texture upscaling work, `ps5.patch` from core `351a56fe93`; section "Build IL"). GP (FSRCNN on 1.0.8) **confirmed** on a console |
-| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed through `65d64bc432`; `9b637cec3d` local until the owner's word) | `9b637cec3d` (build IO): `up_esr`, Real-ESRGAN spread over frames (section "Build IO"). Earlier: `351a56fe93` (build IL): texture upscaling after the frame, `NC_HLE_TEXUP_SIDE=1` (section "Build IL"). Below it `68982d824d` (build IK): texture upscaling 6x (section "Build IK"). Below it `7ea50b9a8a`: `tiers16` (`5e408ba52e`) merged with `ffa409f` (`fsrcnn` among `NC_HLE_RTE_ALGO`'s names in the log lines). Below it `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
-| `/home/user/RTE` | `main` and `claude/vigilant-dijkstra-wadihm` (pushed through `f7ccdb7`; `8d8b469`..`0eb75f7` local until the owner's word) | `0eb75f7` (build IO): Real-ESRGAN, its weights, shaders and the network in steps (section "Build IO"); `3443498`: the README on the BC test and old lavapipe. Earlier: `cbd1970`: FSRCNN (step 5); `e3bcec4`: 6x; `065ef4e`: the README on Crux2's adapter. OGBox main pins `13fefc06f3`; the work branch (`claude/vigilant-dijkstra-wadihm`) pins `065ef4e65f`. `fetch-rte.sh` fetches from GitHub (`RTE_MIRROR` for a local clone) |
+| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed through `9b637cec3d`; `79e26c56e9` and `123deac756` local until the owner's word) | `123deac756` (build IP): saved textures (section "Build IP"); `79e26c56e9`: esr's cost until learnt 25 ns. `9b637cec3d` (build IO): `up_esr`, Real-ESRGAN spread over frames (section "Build IO"). Earlier: `351a56fe93` (build IL): texture upscaling after the frame, `NC_HLE_TEXUP_SIDE=1` (section "Build IL"). Below it `68982d824d` (build IK): texture upscaling 6x (section "Build IK"). Below it `7ea50b9a8a`: `tiers16` (`5e408ba52e`) merged with `ffa409f` (`fsrcnn` among `NC_HLE_RTE_ALGO`'s names in the log lines). Below it `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
+| `/home/user/RTE` | `main` and `claude/vigilant-dijkstra-wadihm` (both pushed at `0eb75f7`, the owner's word) | `0eb75f7` (build IO): Real-ESRGAN, its weights, shaders and the network in steps (section "Build IO"); `3443498`: the README on the BC test and old lavapipe. Earlier: `cbd1970`: FSRCNN (step 5); `e3bcec4`: 6x; `065ef4e`: the README on Crux2's adapter. OGBox main pins `13fefc06f3`; the work branch (`claude/vigilant-dijkstra-wadihm`) pins `065ef4e65f`. `fetch-rte.sh` fetches from GitHub (`RTE_MIRROR` for a local clone) |
 | `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
 | (lost) | `wg-defrag`, `wg-hotblock`, `ui-nexus` | Local only on a replaced machine, gone: `d1dc9ce009` (a defrag blit fix, never tested), `4b34329ba4` (build FX, no benefit shown), `48d3e67` (the Nexus Core theme, build FO, never answered). Rebuild only if asked |
 | hakux-native | `fq-work` (pushed, `4dbb4dab98`) | FQ to FT's core, superseded by `wg-sharp` |
@@ -97,6 +97,7 @@ xbased (crazyriddler/xbased, GPL-3.0-or-later) 1.3.0 (`3fe6f76`, 2026-12-08; its
 
 | Tag | What | Question |
 | --- | --- | --- |
+| IP (ZIP sha256 starts `d68f93b3e68fc00a`, identity `1e48d7ecdd3bbb13`; branch `claude/vigilant-dijkstra-wadihm`) | IO + Real-ESRGAN **the default filter** + Graphics > Textures > **Keep improved textures** (off by default; core `123deac756`; section "Build IP") | With a USB drive plugged in, Texture upscaling 4x, Real-ESRGAN, Keep improved textures On: play a minute, then quit and start the game again. The first run's log: `saved textures: <folder>: 0 there ...`, `esr images copied to be saved` and `saved textures: N written`. The second run's: `saved textures: <folder>: N there, N of them used`, `replacement <key>: ...saved-textures...`, and fewer `esr networks begun`; textures sharp from the start, nothing wrong or missing? Is the folder on the USB drive (`OGBox/saved-textures/<title ID>/esr-4x`)? |
 | IO (ZIP sha256 starts `8f64068f42383289`, identity `4bf2c8f78f02cec4`; branch `claude/vigilant-dijkstra-wadihm`) | IN + Edge-keeping first the default + Texture upscaling filter **Real-ESRGAN** (RTE `0eb75f7`, core `9b637cec3d`; section "Build IO") | Texture upscaling 4x (then 6x) with Real-ESRGAN, After the frame: does the game stay smooth while an area loads, and do textures turn into Real-ESRGAN's one at a time afterwards, with no flicker, wrong texture or Vulkan error? Sharper or cleaner than FSRCNN in the same spot? The log: `RTE: esr spread: ...`, the 10 s lines `N esr networks begun, M let go, X M layer texels; one in flight` and `N images made again by esr`, and `esr a layer and source texel X ns` (the first measured cost on the console: how long a texture takes) |
 | IN (ZIP sha256 starts `abb1bb33bab381d8`, identity `e1783a14542cdf63`; branch `claude/vigilant-dijkstra-wadihm`) | IM + FSRCNN precision **Half by default** + Graphics > Textures > **FSRCNN loading**: All at once (default) or Edge-keeping first (RTE `f7ccdb7`, core `65d64bc432`; section "Build IN") | 6x with FSRCNN (Half), a fresh start into an area that loads: Edge-keeping first against All at once. Fewer frames over 33 ms while loading? Do textures turn sharper a few at a time afterwards, with no flicker or wrong texture? The log: `RTE: fsrcnn spread: ...`, the 10 s lines `N images made again by fsrcnn ..., K waiting` (K should fall to 0) and `a Mpx: edge-lanczos2 X ms, fsrcnn Y ms` (the first measured costs on the console) |
 | IM (ZIP sha256 starts `7baa4fb4e99db90e`, identity `68fc90479f59c0cb`; branch `claude/vigilant-dijkstra-wadihm`) | IL + Graphics > Textures > **FSRCNN precision**: Full (default) or Half (RTE `3b70ded`'s `fsrcnn16`; section "Build IM") | Texture upscaling 4x or 6x with FSRCNN, Half against Full in the same spot: the 10 s `RTE:` GPU lines while an area loads (lower with Half?) and the textures (any difference visible?). The log: `rte: FSRCNN yes, in half precision`. Also IL's open question: After the frame against With the frame |
@@ -202,6 +203,39 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build IP: Real-ESRGAN the default; Keep improved textures (core `123deac756`, OGBox `d8204e9`)
+
+IO's log (55530041 at 4x, Real-ESRGAN): 119.9 fps while it ran once the game had loaded, no refresh
+skipped then; 13 to 25 ns a layer and source texel (a 256 x 256 texture about 25 to 35 ms of GPU
+time, spread), 3 to 4 textures a second, 54 waiting at most, then 12 to 19; no Vulkan error, no
+network let go. 79 refreshes skipped in the 10 s the game loaded (with 126 edge-filter images and
+the game climbing from 83 to 116 fps): Real-ESRGAN's share of them is not known. The owner: make it
+the default, then the next phase (C, keeping the improved textures, as an option).
+
+**OGBox** (`d8204e9`): Texture upscaling filter's default **Real-ESRGAN** (was Edge-keeping); the
+setting's text says so. New Graphics > Textures > **Keep improved textures** (`tex_save`, off,
+shown only with Real-ESRGAN and upscaling on): `NC_HLE_TEXSAVE_DIR` = the first USB drive holding
+`OGBox/saved-textures/<title ID>/esr-<factor>x`, else the first USB drive plugged in, else the data
+folder's `saved-textures/...` (a folder of its own, never inside the HD texture pack's, so another
+filter or size never reads them).
+
+**Core** (`79e26c56e9`, `123deac756`): esr's cost until learnt 25 ns (was 50). `tex/texpack.c`:
+`NC_HLE_TEXSAVE_DIR`'s files are replacements as a pack's, below the pack's own (a key in both
+keeps the pack's file); `hle_texpack_save` queues an image for the writer thread once a key: DXT
+as DDS with every level, the rest as PNG of the first level (up to 2048 x 2048: a 6x image of a
+source over 341 texels a side is not saved). `vk/draw.c`: when esr's image is made and its key is
+wanted, `up_save_copy` copies its levels to a host-visible buffer in the same recording (the image
+to TRANSFER_SRC and back to SHADER_READ_ONLY, a buffer barrier to the host); `up_save_poll` at
+the next frames hands it to the writer once the timeline passes that submission; four in flight at
+most (a fifth: saved in a later run). Lines: `saved textures: <folder>: N there, M of them used`,
+the 10 s `N esr images copied to be saved, M not`, `saved textures: N written to <folder> this run`.
+
+Checked on the PC: `tests/hle/test_texpack.c` (gcc with ASan and UBSan, clang with TSan): the saved
+folder read below the pack, once a key, a DDS written with every level and read back byte for byte,
+a PNG through the codec, a too-large PNG not saved. IP builds (0 errors); OGBox's PC tests pass;
+the release check passes (224 files). Not checked: the GPU copy and the files in a game (no game
+here), anything on a console. Keep improved textures is off by default.
 
 ## Build IO: Real-ESRGAN as a filter, spread over frames (RTE `0eb75f7`, core `9b637cec3d`, OGBox `cdbafd7`)
 
