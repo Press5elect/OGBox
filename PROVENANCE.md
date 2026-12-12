@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.1.2.
+This record is current to OGBox 1.1.3.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's and `tiers15` for 1.1.2's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's and `tiers16` for 1.1.3's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -102,6 +102,20 @@ The following components contain OGBox's own PS5 implementation work, written by
     wrong (`native/dev/nv2a.c`);
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
+- **MSAA leaves rendered textures at 1x** (1.1.3), in hakuX-native `tiers16` and the patch: a pass
+  on a swizzled target (a texture the game renders, never the frame shown) is not multisampled
+  (`hw/xbox/hle/vk/back.c` `ms_pass`).
+- **Texture upscaling 6x, its trained filters and saved textures** (1.1.3), in hakuX-native
+  `tiers16` and the patch: 6x images in RGBA8 within 2 GiB; RTE's FSRCNN (full or half precision)
+  and Real-ESRGAN, each texture made with the edge-keeping filter first and redrawn in the
+  background a few at a time; xBRZ for point-sampled textures; the upscaling's work submitted after
+  the frame's; each Real-ESRGAN image saved and read back at the next start, below an HD pack's
+  (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`; the settings and the saved-textures folder in
+  `ps5/src/ogbox_settings.cpp` and `ps5/src/ogbox_main.cpp`).
+- **Headset sound on the controller speaker** (1.1.3): the Communicator's voice for each player
+  on their controller's speaker port, and left out of the TV's sound while it is open
+  (`ps5/src/platform.c` `padspk_set`, `ps5/hakux/apu/out_ps5.c` `ogbox_xblc_on_pad`,
+  `ps5/src/core/hakux_core.c` `pshx_core_headset_take`).
 - **A scaled surface sampled point by point** (1.1.2), in hakuX-native `tiers15` and the patch: a
   point-sampled lookup of a surface drawn at a render scale takes the console's texel
   (`hw/xbox/hle/shader/psh.c`, `ff.h` `HLE_SCALED_POINT_GLSL`).

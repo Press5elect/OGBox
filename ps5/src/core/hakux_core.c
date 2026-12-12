@@ -847,6 +847,26 @@ void pshx_core_mic(unsigned player, const int16_t *samples, unsigned count, unsi
     nc_xblc_mic_push(player, samples, count, rate);
 }
 
+void ogbox_xblc_on_pad(unsigned player, bool on);   /* hakux/apu/out_ps5.c */
+
+void pshx_core_headset_on_pad(unsigned player, bool on)
+{
+    ogbox_xblc_on_pad(player, on);
+}
+
+void pshx_core_headset_take(unsigned player, int16_t *mono, unsigned count)
+{
+    int16_t stereo[2 * 1024];
+    count = count > 1024 ? 1024 : count;
+    memset(stereo, 0, sizeof(int16_t) * 2 * count);
+    if (!nc_paused()) {             /* paused, silence; the voice waits in its ring, as the TV's */
+        nc_xblc_speaker_mix(player, stereo, count, 48000);
+    }
+    for (unsigned i = 0; i < count; i++) {
+        mono[i] = stereo[2 * i];    /* the speaker is mono: both channels the same */
+    }
+}
+
 void pshx_core_rumble(unsigned player, float *large, float *small)
 {
     uint16_t l = 0, r = 0;

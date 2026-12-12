@@ -9,13 +9,18 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.1.2:**
-- A What's New page, shown once after each update and any time from Settings > Updates.
-- Settings grouped by subject, and a clearer quick menu: Apply names what waits for a restart.
-- Fixes for savestates, a pause screen at 2x and up, and moving the data folder.
+**What's new in 1.1.3:**
+- Texture upscaling 6x, and two trained filters, FSRCNN and Real-ESRGAN (now the default), each
+  shown with Edge-keeping first and redrawn in the background, so loading doesn't stutter.
+- Save textures: keep Real-ESRGAN's textures for the next start, or save the originals for an HD
+  pack, on the console or a USB drive. Upscale pixel art and text with xBRZ (off by default).
+- Headset sound: with Xbox Communicator on, the headset's voices can play from each player's
+  controller speaker instead of the TV.
+- Shadows drawn right with MSAA on: hard-edged dark wedges no longer spread over the scene. MSAA
+  leaves the textures a game draws into itself (shadows, reflections) at 1x.
 
-**Latest release: [v1.1.2](https://github.com/Press5elect/OGBox/releases/tag/v1.1.2).** Download
-`OGBox-v1.1.2.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.1.3](https://github.com/Press5elect/OGBox/releases/tag/v1.1.3).** Download
+`OGBox-v1.1.3.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -31,7 +36,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.1.2 is the twenty-first public release, after a long run of
+This is **experimental** software. 1.1.3 is the twenty-second public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 
@@ -112,9 +117,11 @@ Settings, or the quick menu), and a change applies at once, even in a game.
 
 **Voice chat:** Settings > Controller > **Xbox Communicator** puts an Xbox Live Communicator (the
 Xbox's headset) in each player's controller. Games with voice chat then hear that player's
-DualSense microphone, or a headset plugged into the DualSense, and the voices they play come out
-with the game's sound. **Microphone volume** sets how loud you are to the game. It is off by
-default.
+DualSense microphone, or a headset plugged into the DualSense. The voices a game plays to the
+headset (voice chat, or a game that talks to you through it) come out of the TV with the game's
+sound; **Headset sound** can put them on that player's controller speaker instead (they go back to
+the TV if the controller's speaker can't be used). **Microphone volume** sets how loud you are to the
+game. It is off by default.
 
 ### Updates
 
@@ -220,9 +227,10 @@ more than 64 for one game are left out; the boot log lists every file it found f
 whether it was applied. OGBox's updates, game-fix downloads and rollbacks never write in that
 folder (moving the data folder in Settings > Data folder moves it with the rest).
 
-**HD texture packs.** OGBox can replace a game's textures with your own. Turn on **Dump textures**
-(Settings > Picture > Textures, for one game) and play: each texture the game uses is saved once
-into the data folder's `textures/<title ID>/dump`, compressed ones as DDS and the rest as PNG,
+**HD texture packs.** OGBox can replace a game's textures with your own. Set **Save textures** to
+**Originals** (Settings > Picture > Textures, for one game) and play: each texture the game uses is
+saved once into the data folder's `textures/<title ID>/dump` (or a USB drive's `OGBox/textures/<title
+ID>/dump`, if **Textures saved on** names one), compressed ones as DDS and the rest as PNG,
 named `tex_<16-digit code>_<width>x<height>_<format>`. Edit or upscale a file to 1 to 8 times its
 size (2x, 4x, 8x), keep `tex_<code>` in its name, and put it in `textures/<title ID>` (any
 subfolder but `dump`): with **HD texture packs** on (the default) it replaces that texture. PNG

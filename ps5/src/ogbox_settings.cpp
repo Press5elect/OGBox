@@ -254,37 +254,103 @@ std::vector<Option> makeOptions()
 		"folder, each named after the texture it replaces (tex_ and its 16-digit code, as the dumps are), at 1x "
 		"to 8x the texture's size.",
 		kOnOff, "1", true });
-	o.push_back({ "tex_dump", Section::Graphics, "Dump textures",
-		"Saves each texture the game uses, once, into textures/<title ID>/dump in the data folder: compressed "
-		"ones as DDS, the rest as PNG. Edit or upscale them and copy them to textures/<title ID> to make a "
-		"pack. Writing them can slow the game the first time it shows them.",
-		kOnOff, "0", true });
-	/* 1.0.4: texture upscaling at upload (hakuX-native's tex/texup.h, NC_HLE_TEXUP 2 or 4; its memory
-	 * budget, NC_HLE_TEXUP_MIB, left at the core's 1 GiB) */
+	/* 1.0.4: texture upscaling at upload (hakuX-native's tex/texup.h, NC_HLE_TEXUP 2, 4 or 6; its memory
+	 * budget, NC_HLE_TEXUP_MIB, left at the core's: 1 GiB, 2 GiB at 6x). 6x as Crux2 has it: RTE's
+	 * filters only (Built-in, or RTE unable to start, makes 4x), the image uncompressed */
 	o.push_back({ "tex_upscale", Section::Graphics, "Texture upscaling",
-		"Draws the game's textures again at 2x or 4x their size with an edge-keeping filter, once each stays the "
-		"same for a second. Text, masks, normal maps and pixel-art textures stay as they are. Uses up to 1 GB of "
-		"the GPU's memory. An HD texture pack's textures are not upscaled again.",
-		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" } }, "0", true });
+		"Draws the game's textures again at 2x, 4x or 6x their size with an edge-keeping filter, once each stays "
+		"the same for a second. Text, masks, normal maps and pixel-art textures stay as they are. Uses up to 1 GB "
+		"of the GPU's memory, 2 GB at 6x. 6x keeps every upscaled texture uncompressed and needs one of the "
+		"filters other than Built-in (with Built-in it is 4x). An HD texture pack's textures are not upscaled "
+		"again.",
+		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" }, { "6", "6x" } }, "0", true });
 	/* RTE (Runtime Texture Enhancement, vendor/rte): the upscaled images made by RTE's compute filters
 	 * (NC_HLE_RTE=1, NC_HLE_RTE_ALGO), or by the core's own pass (Built-in). Test build GJ on the
-	 * console: RTE looked better at no frame-rate cost that could be measured, so it is the default. */
+	 * console: RTE looked better at no frame-rate cost that could be measured, so it is the default.
+	 * FSRCNN (RTE's step 5): a choice, not the default, until a console has shown what it costs.
+	 * Real-ESRGAN (RTE's esr, NC_HLE_RTE_ALGO=esr): always spread (the edge filter's image first, its own
+	 * later in its place, one texture at a time). The default since build IO's console run (55530041 at
+	 * 4x: 119.9 fps while it ran, no refresh skipped after loading; 13 to 25 ns a layer and source texel,
+	 * 3 to 4 textures a second). */
 	o.push_back({ "tex_upscale_filter", Section::Graphics, "Texture upscaling filter",
-		"How texture upscaling draws the larger textures. Edge-keeping: sharp edges without halos (the default). "
+		"How texture upscaling draws the larger textures. Edge-keeping: sharp edges without halos. "
 		"Lanczos-3: sharper, with faint halos on hard edges. FSR 1: AMD's edge-adaptive upscale. FSR 1 + "
-		"sharpening: with AMD's sharpening after it. Built-in: the upscaler OGBox had before RTE.",
+		"sharpening: with AMD's sharpening after it. FSRCNN: a small trained network that redraws fine detail, "
+		"heavier on the GPU while textures are being made. Real-ESRGAN: a larger trained network that redraws "
+		"colour and detail, trained to undo blur and blocky compression too; each texture shows Edge-keeping first and "
+		"is redrawn in the background, a few a second (the default). Built-in: "
+		"the upscaler OGBox had before RTE.",
 		{ { "edge-lanczos2", "Edge-keeping" }, { "lanczos3", "Lanczos-3" }, { "easu", "FSR 1" },
-			{ "easu-rcas", "FSR 1 + sharpening" }, { "builtin", "Built-in" } }, "edge-lanczos2", true });
+			{ "easu-rcas", "FSR 1 + sharpening" }, { "fsrcnn", "FSRCNN" }, { "esr", "Real-ESRGAN" },
+			{ "builtin", "Built-in" } },
+		"esr", true });
 	/* FSR 1 + sharpening's RCAS strength, in AMD's stops as FSR1 sharpening's (NC_HLE_RTE_SHARPNESS) */
 	o.push_back({ "tex_upscale_sharp", Section::Graphics, "Texture upscaling sharpening",
 		"For the FSR 1 + sharpening filter: how much AMD's sharpening adds to the upscaled textures.",
 		{ { "low", "Low" }, { "medium", "Medium" }, { "high", "High" } }, "medium", true });
+	/* FSRCNN in half precision (RTE's fsrcnn16, NC_HLE_RTE_FP16=1; the core enables shaderFloat16 for it):
+	 * colour within 3 in 255 of full precision on the PC. Half by default since build IM's console run
+	 * (54540019 at 6x: frames over 33 ms while loading 1 against Full's 9, the longest 38.7 ms against
+	 * 61.5); a device without shaderFloat16 computes in full precision whatever the choice */
+	o.push_back({ "tex_upscale_fp16", Section::Graphics, "FSRCNN precision",
+		"For the FSRCNN filter: Full computes the network in 32-bit numbers. Half uses 16-bit numbers, which "
+		"is faster on the PS5's GPU (the default), with colours at most 3 steps in 255 away from Full's. Where "
+		"the GPU cannot do it, Full is used.",
+		{ { "0", "Full" }, { "1", "Half" } }, "1", true });
+	/* FSRCNN spread over frames (hakuX-native vk/draw.c up_upgrades, NC_HLE_RTE_SPREAD=1): each image by
+	 * the edge filter first, FSRCNN's in its place later, in frames that make no new image, within 2 ms
+	 * of GPU time a frame by RTE's learnt cost a texel. The default since build IN's console run (54540019
+	 * at 6x: no refresh skipped after the game's first 2 s, against 33 with All at once) */
+	o.push_back({ "tex_upscale_spread", Section::Graphics, "FSRCNN loading",
+		"For the FSRCNN filter: All at once makes each texture with FSRCNN as soon as it is ready, so many "
+		"at once (while a new area loads) can hold the picture back. Edge-keeping first gives each texture "
+		"the quick Edge-keeping filter at once, then redraws it with FSRCNN a few at a time while nothing "
+		"else is being made (the default: no stutter while an area loads).",
+		{ { "0", "All at once" }, { "1", "Edge-keeping first" } }, "1", true });
 	/* 1.0.4: upscaled DXT textures kept in DXT (hakuX-native's tex/texbc.h; NC_HLE_TEXUP_BC=0 for RGBA8) */
 	o.push_back({ "tex_upscale_bc", Section::Graphics, "Upscaled texture format",
 		"For compressed (DXT) textures, which most games use: Compressed keeps the upscaled texture in the same "
 		"compressed format as the original, so the GPU reads 4 to 8 times less memory for it. Uncompressed stores "
 		"every texel in full: slower at 4x, with no block steps in the new detail.",
 		{ { "1", "Compressed" }, { "0", "Uncompressed" } }, "1", true });
+	/* Texture upscaling's GPU work in a submission of its own after the frame's (hakuX-native vk/back.c,
+	 * NC_HLE_TEXUP_SIDE=1): the console's RADV has one ring (its compute queues share the graphics
+	 * ring), so the work cannot run beside the game's; after the frame, the picture is not held back
+	 * by it. After the frame by default since build IL's console run (log 13e60e82: it works, a
+	 * smaller loading hitch on a fresh start, none after a state load; the owner asked for it on) */
+	o.push_back({ "tex_upscale_work", Section::Graphics, "Texture upscaling work",
+		"When the GPU draws the upscaled textures. With the frame: before the picture is shown, so a frame "
+		"that makes many of them (while a new area loads) is shown later. After the frame: once the picture "
+		"has gone to the screen, while the next frame is being prepared.",
+		{ { "0", "With the frame" }, { "1", "After the frame" } }, "1", true });
+	/* xBRZ for textures a game samples with point (nearest) magnification: pixel art, fonts, menus
+	 * (RTE's xbrz, hakuX-native vk/draw.c NC_HLE_RTE_PIXELART=1). Those textures were never upscaled
+	 * before (no smooth filter suits them); now they get xBRZ's image, and point stages sample no
+	 * other. Off by default: untested on a console */
+	o.push_back({ "tex_pixelart", Section::Graphics, "Upscale pixel art and text",
+		"Textures a game draws with hard square pixels on purpose (fonts, menus, icons, pixel art) are left as "
+		"they are by the other filters. On redraws them with xBRZ, which keeps their edges hard and turns "
+		"stair steps into smooth lines, at the texture upscaling size.",
+		kOnOff, "0", true });
+	/* Build IQ: Dump textures (1.0.2, NC_HLE_TEXDUMP_DIR) and Keep improved textures (build IP,
+	 * NC_HLE_TEXSAVE_DIR: Real-ESRGAN's images, read again as a pack's) as one setting, and where they go
+	 * chosen (tex_save_place: a USB drive's root, or "" the data folder; ogbox_main.cpp texPlaceMenu).
+	 * Settings::load turns the two old ones into this. Off by default */
+	o.push_back({ "tex_save", Section::Graphics, "Save textures",
+		"Originals: each texture the game uses is saved once as it is (compressed ones as DDS, the rest as "
+		"PNG), to edit or upscale into an HD texture pack (copy them to textures/<title ID> in the data "
+		"folder). Improved: each texture the Real-ESRGAN filter redraws is saved once, and used straight away "
+		"the next time the game starts, with no redrawing (below an HD texture pack's own). Writing them can "
+		"slow the game the first time it shows them.",
+		{ { "0", "Off" }, { "orig", "Originals" }, { "improved", "Improved" } }, "0", true });
+	{
+		Option place{ "tex_save_place", Section::Graphics, "Textures saved on",
+			"This console (the data folder) or a USB drive (its OGBox folder). If the USB drive chosen is not "
+			"plugged in when a game starts, nothing is saved.",
+			{}, "", false };
+		place.text = true;
+		o.push_back(place);
+	}
 	/* 1.0.4: alpha-tested textures' smaller levels keep level 0's coverage (hakuX-native's tex/alpha_cov.h,
 	 * NC_HLE_ALPHA_AA 1 or 2) */
 	o.push_back({ "alpha_aa", Section::Graphics, "Foliage coverage",
@@ -423,8 +489,16 @@ std::vector<Option> makeOptions()
 		 * hearing that player's DualSense microphone; its speaker in the game's sound. Off until a
 		 * console has shown it working. */
 		add("comm", "Xbox Communicator", "A headset in each controller's first slot, for games with voice chat: the "
-			"game hears your DualSense's microphone (or a headset on it), and the voices it plays come out with "
-			"its sound.", kOnOff, "0");
+			"game hears your DualSense's microphone (or a headset on it), and the voices it plays come out where "
+			"Headset sound says.", kOnOff, "0");
+		/* 1.1.3: the Communicator's speaker on the TV with the game's sound (the default, as the owner
+		 * chose after test build IS), or on each player's own controller speaker (platform.c
+		 * padspk_set; IS's log 3eace623: the port refused 0x8026000f at first, open on the retry 3 s
+		 * later); the TV's sound where the console refuses the port */
+		add("comm_out", "Headset sound", "Where the voices a game plays to the Xbox headset come out (a game that "
+			"talks to you through it, or voice chat): the TV with the game's sound, or your controller's "
+			"speaker. If the controller's speaker cannot be used, they come out of the TV.",
+			{ { "tv", "TV" }, { "pad", "Controller speaker" } }, "tv");
 		add("comm_volume", "Microphone volume", "How loud your microphone is to the game.", { { "25", "25%" }, { "50", "50%" },
 			{ "75", "75%" }, { "100", "100%" }, { "150", "150%" }, { "200", "200%" }, { "300", "300%" }, { "400", "400%" } },
 			"100");
@@ -855,8 +929,8 @@ const std::vector<Group> &layout()
 		{ Page::Picture, "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour", "dither", "deband" } },
 		{ Page::Picture, "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
 		{ Page::Picture, "Texture filtering", { "aniso", "lod_bias", "tex_role" } },
-		{ Page::Picture, "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
-			"tex_upscale_bc", "alpha_aa" } },
+		{ Page::Picture, "Textures", { "tex_replace", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
+			"tex_upscale_fp16", "tex_upscale_spread", "tex_pixelart", "tex_save", "tex_save_place", "tex_upscale_bc", "tex_upscale_work", "alpha_aa" } },
 		{ Page::Picture, "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "glow_rule", "ao",
 			"ao_strength", "ao_radius", "ao_near", "ao_far", "ao_fov" } },
 		// ---- Performance and sound: what a player tunes most
@@ -870,7 +944,7 @@ const std::vector<Group> &layout()
 		{ Page::Controller, "Sticks and triggers", { "pad_sticks", "pad_invert_ly", "pad_invert_ry", "pad_dead_l", "pad_dead_r",
 			"pad_dead_t" } },
 		{ Page::Controller, "Rumble", { "pad_rumble" } },
-		{ Page::Controller, "Voice", { "comm", "comm_volume" } },
+		{ Page::Controller, "Voice", { "comm", "comm_out", "comm_volume" } },
 		// ---- XBOX: the Xbox's own settings, as its dashboard has them
 		{ Page::Xbox, "", { "language" } },
 		{ Page::Xbox, "Video", { "av_pack", "screen_format", "480p", "720p", "1080i", "pal60" } },
@@ -925,9 +999,36 @@ void Settings::load(const std::string &key)
 	if (globalValues.erase("online_mode")) {
 		dirtyGlobal = true;
 	}
+	/* build IQ: Dump textures (tex_dump on) is Save textures' Originals, Keep improved textures (tex_save 1)
+	 * its Improved (both on: Improved) */
+	const auto saveMerged = [](std::map<std::string, std::string> &m) {
+		bool changed = false;
+		const auto d = m.find("tex_dump");
+		if (d != m.end()) {
+			if (d->second == "1" && !m.count("tex_save")) {
+				m["tex_save"] = "orig";
+			}
+			m.erase("tex_dump");
+			changed = true;
+		}
+		const auto s = m.find("tex_save");
+		if (s != m.end() && s->second == "1") {
+			s->second = "improved";
+			changed = true;
+		}
+		return changed;
+	};
+	if (saveMerged(globalValues)) {
+		dirtyGlobal = true;
+		pshakux_log("settings: Dump textures and Keep improved textures are Save textures now: %s",
+			global("tex_save").c_str());
+	}
 	gameValues.clear();
 	if (!gameKey.empty()) {
 		readFile(gameSettingsPath(gameKey), gameValues);
+		if (saveMerged(gameValues)) {
+			dirtyGame = true;
+		}
 		for (auto it = gameValues.begin(); it != gameValues.end();) {
 			const Option *o = option(it->first);
 			it = (o && o->perGame) ? std::next(it) : gameValues.erase(it);
@@ -1260,17 +1361,30 @@ std::vector<std::string> Settings::coreArgs() const
 	if (value("tex_role") == "0") {
 		a.push_back("NC_HLE_TEXROLE=0");
 	}
-	if (value("tex_upscale") == "2" || value("tex_upscale") == "4") {
+	if (value("tex_upscale") == "2" || value("tex_upscale") == "4" || value("tex_upscale") == "6") {
 		a.push_back("NC_HLE_TEXUP=" + value("tex_upscale"));
 		if (value("tex_upscale_bc") == "0") {
 			a.push_back("NC_HLE_TEXUP_BC=0");
+		}
+		if (value("tex_upscale_work") == "1") {
+			a.push_back("NC_HLE_TEXUP_SIDE=1");
 		}
 		/* RTE makes the images unless Built-in is chosen (an unknown value: RTE's default filter) */
 		const std::string filter = value("tex_upscale_filter");
 		if (filter != "builtin") {
 			a.push_back("NC_HLE_RTE=1");
-			if (filter == "lanczos3" || filter == "easu" || filter == "easu-rcas") {
+			if (filter == "lanczos3" || filter == "easu" || filter == "easu-rcas" || filter == "fsrcnn" ||
+				filter == "esr") {
 				a.push_back("NC_HLE_RTE_ALGO=" + filter);
+			}
+			if (filter == "fsrcnn" && value("tex_upscale_fp16") == "1") {
+				a.push_back("NC_HLE_RTE_FP16=1");
+			}
+			if (filter == "fsrcnn" && value("tex_upscale_spread") == "1") {
+				a.push_back("NC_HLE_RTE_SPREAD=1");
+			}
+			if (value("tex_pixelart") == "1") {
+				a.push_back("NC_HLE_RTE_PIXELART=1");
 			}
 			if (filter == "easu-rcas") {
 				const std::string s = value("tex_upscale_sharp");

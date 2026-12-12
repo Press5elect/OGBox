@@ -1330,6 +1330,8 @@ public:
 	bool commOn{ false }, commSaid{ false };   // 1.0.8: Settings > Controller > Xbox Communicator
 	std::atomic<int> micPercent{ 100 };
 	uint32_t micPlayers{ 0 };
+	bool headsetOnPad{ false };     // 1.1.3: Settings > Controller > Headset sound (TV by default)
+	uint32_t spkPlayers{ 0 };       // 1.1.3: the players whose controller speaker plays their headset
 	float buzzLarge{ 0.0f }, buzzSmall{ 0.0f };   // 0.0.9: the buzz's motors (player 1's, until buzzUntil)
 	uint32_t lightBarWas[PAD_PLAYERS]{ 1u << 31, 1u << 31, 1u << 31, 1u << 31 };   // 0.0.9: as last set (bit 31: none)
 	uint32_t lightBarPlayers{ 0 };            // the controllers the light bars were set for
@@ -2637,8 +2639,34 @@ public:
 			if (prefs.on("tex_replace")) {
 				fromSettings.push_back("NC_HLE_TEXPACK_DIR=" + tex);
 			}
-			if (prefs.on("tex_dump")) {
-				fromSettings.push_back("NC_HLE_TEXDUMP_DIR=" + tex + "/dump");
+			/* Save textures (build IQ): the originals (hakuX's NC_HLE_TEXDUMP_DIR), or Real-ESRGAN's images
+			 * saved and read again as a pack's (NC_HLE_TEXSAVE_DIR), on the place chosen (tex_save_place):
+			 * the data folder's textures/<title ID>/dump and saved-textures/<title ID>/esr-<f>x, or the same
+			 * under a USB drive's OGBox folder. A USB drive that is not plugged in: nothing saved (never the
+			 * console's own storage in its place) */
+			const std::string save = prefs.value("tex_save"), place = prefs.global("tex_save_place");
+			const std::string up = prefs.value("tex_upscale"), id = key.substr(0, key.find('.'));
+			const bool improved = save == "improved" && prefs.value("tex_upscale_filter") == "esr" &&
+				(up == "2" || up == "4" || up == "6");
+			if (save == "orig" || improved) {
+				std::string root;
+				if (place.empty()) {
+					root = ogbox::storagePath("");
+				} else if (isMountPoint(place)) {
+					root = place + "/OGBox";
+				} else {
+					pshakux_log("textures: Save textures: %s is not plugged in: nothing saved this run", place.c_str());
+				}
+				if (!root.empty()) {
+					while (root.size() > 1 && root.back() == '/') {
+						root.pop_back();
+					}
+					if (save == "orig") {
+						fromSettings.push_back("NC_HLE_TEXDUMP_DIR=" + (place.empty() ? tex : root + "/textures/" + id) + "/dump");
+					} else {
+						fromSettings.push_back("NC_HLE_TEXSAVE_DIR=" + root + "/saved-textures/" + id + "/esr-" + up + "x");
+					}
+				}
 			}
 		}
 		std::string said;
@@ -4725,6 +4753,13 @@ public:
 			micPlayers = wantMic;
 			mic_set(wantMic, micToCore, this);
 			pshakux_log("ogbox: microphones for players 0x%x", wantMic);
+		}
+		/* 1.1.3: and their headset's voice on their own controller's speaker (Headset sound) */
+		const uint32_t wantSpk = commOn && headsetOnPad ? connected : 0u;
+		if (wantSpk != spkPlayers) {
+			spkPlayers = wantSpk;
+			padspk_set(wantSpk, headsetFromCore, headsetPortState, this);
+			pshakux_log("ogbox: headset sound on the controller speakers of players 0x%x", wantSpk);
 		}
 		/* 0.1.53: player 1's OPTIONS opens the quick menu (or, held, in the "OPTIONS held" mode); the
 		 * menu and its screens have the controller, and the game gets none while it is open */
@@ -8663,6 +8698,47 @@ public:
 		showToast("Deleting " + what.label + (what.here ? " here and on " : " on ") + place.name + "...");
 	}
 
+	/* build IQ: Save textures' place (tex_save_place): "" this console's data folder, else a USB drive's
+	 * root (/mnt/usbN; its OGBox folder). The core writes with plain files, so shares are not offered. */
+	std::string texPlaceName(const std::string &path) const
+	{
+		if (path.empty()) {
+			return "This console";
+		}
+		return (path.rfind("/mnt/usb", 0) == 0 ? "USB drive " + path.substr(8) : path) +
+			(isMountPoint(path) ? std::string() : std::string(" (not plugged in)"));
+	}
+
+	void texPlaceMenu()
+	{
+		const std::string now = prefs.global("tex_save_place");
+		std::vector<std::string> paths{ std::string() };
+		for (int i = 0; i < 8; i++) {
+			const std::string usb = "/mnt/usb" + std::to_string(i);
+			if (isMountPoint(usb) || usb == now) {
+				paths.push_back(usb);
+			}
+		}
+		std::vector<std::string> names;
+		for (const std::string &p : paths) {
+			names.push_back(texPlaceName(p) + (p == now ? "  (now)" : ""));
+		}
+		const std::string body = "Where Save textures puts them: this console's data folder (textures/<title ID>/dump "
+			"for the originals, saved-textures for the improved ones), or the same in a USB drive's OGBox folder, which "
+			"spares the console's own storage. If the USB drive chosen is not plugged in when a game starts, nothing is "
+			"saved." + std::string(paths.size() == 1 ? " No USB drive is plugged in now." : "");
+		openPopup("Textures saved on", body, names, [this, paths](int i) {
+			if (i < 0 || i >= static_cast<int>(paths.size())) {
+				return;
+			}
+			const ogbox::Option *o = ogbox::option("tex_save_place");
+			if (o) {
+				setValue(*o, paths[static_cast<size_t>(i)]);
+				pshakux_log("settings: tex_save_place = %s", paths[static_cast<size_t>(i)].c_str());
+			}
+		});
+	}
+
 	/* The hard disk manager's Keep saves in sync with...: a place (a share, a USB drive), Sync now,
 	 * or off. */
 	void hddSyncMenu()
@@ -10446,6 +10522,7 @@ public:
 		/* 1.0.8: the Xbox Communicator in every controller's slot A (the core plugs it in at the start,
 		 * or now, as the game sees one plugged in); the microphones follow the players (feedControllers) */
 		const bool comm = prefs.on("comm");
+		headsetOnPad = prefs.value("comm_out") == "pad";
 		const std::string mv = prefs.value("comm_volume");
 		micPercent.store(mv.empty() ? 100 : std::max(0, std::min(400, std::atoi(mv.c_str()))));
 		if (comm != commOn || !commSaid) {
@@ -10454,6 +10531,19 @@ public:
 			pshx_core_set_communicators(comm ? 0xFu : 0u);
 			pshakux_log("ogbox: Xbox Communicator %s (microphone volume %d%%)", comm ? "on" : "off", micPercent.load());
 		}
+	}
+
+	/* 1.1.3: a grain of a player's headset voice for their controller's speaker (padspk_set's thread);
+	 * while their port is open the game's sound leaves the voice out, and takes it again when it closes
+	 * or is refused, so it is heard somewhere either way. */
+	static void headsetFromCore(int player, int16_t *samples, int count, void *)
+	{
+		pshx_core_headset_take(static_cast<unsigned>(player), samples, static_cast<unsigned>(count));
+	}
+	static void headsetPortState(int player, bool open, void *)
+	{
+		pshx_core_headset_on_pad(static_cast<unsigned>(player), open);
+		pshakux_log("ogbox: player %d's headset sound on %s", player + 1, open ? "the controller speaker" : "the TV");
 	}
 
 	/* A player's microphone block for their Communicator, at the Microphone volume (mic_set's thread). */
@@ -10633,7 +10723,13 @@ public:
 		r.changed = forGame ? !own.empty() : (!o.text && v != o.def) || (o.text && !v.empty());
 		r.inherited = forGame && own.empty();
 		const ogbox::Option *op = &o;
-		if (o.text) {
+		if (std::string(o.key) == "tex_save_place") {
+			/* build IQ: chosen from a list (texPlaceMenu), not typed */
+			r.kind = ui::SetRow::Kind::Text;
+			r.value = texPlaceName(v);
+			r.placeholder = "This console";
+			a.press = [this]() { texPlaceMenu(); };
+		} else if (o.text) {
 			r.kind = ui::SetRow::Kind::Text;
 			r.value = v;
 			r.placeholder = std::string(o.key) == "insignia_dns" ? "46.101.64.175 (Insignia's)" : std::string(o.key) == "lan_peers"
@@ -11007,10 +11103,16 @@ public:
 					(key == "framegen_rate" && (pageValue("framegen") == "off" || pageValue("framegen").empty())) ||
 					(key == "vrr" && pageValue("output_refresh") != "120") ||
 					((key == "hdr_white" || key == "hdr_highlights") && pageValue("hdr") != "1") ||
-					((key == "tex_upscale_bc" || key == "tex_upscale_filter") &&
+					((key == "tex_upscale_bc" || key == "tex_upscale_filter" || key == "tex_upscale_work") &&
 						(pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
 					(key == "tex_upscale_sharp" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
 						pageValue("tex_upscale_filter") != "easu-rcas")) ||
+					((key == "tex_upscale_fp16" || key == "tex_upscale_spread") && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
+						pageValue("tex_upscale_filter") != "fsrcnn")) ||
+					(key == "tex_save_place" && (pageValue("tex_save").empty() || pageValue("tex_save") == "0")) ||
+					(key == "comm_out" && pageValue("comm") != "1") ||
+					(key == "tex_pixelart" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
+						pageValue("tex_upscale_filter") == "builtin")) ||
 					(key == "kai_engine" && pageValue("network") != "kai") ||
 					(key == "lan_peers" && pageValue("network") != "lan") ||
 					(key == "save_sync_place" && pageValue("save_sync") != "1")) {
