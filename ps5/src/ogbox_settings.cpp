@@ -254,11 +254,6 @@ std::vector<Option> makeOptions()
 		"folder, each named after the texture it replaces (tex_ and its 16-digit code, as the dumps are), at 1x "
 		"to 8x the texture's size.",
 		kOnOff, "1", true });
-	o.push_back({ "tex_dump", Section::Graphics, "Dump textures",
-		"Saves each texture the game uses, once, into textures/<title ID>/dump in the data folder: compressed "
-		"ones as DDS, the rest as PNG. Edit or upscale them and copy them to textures/<title ID> to make a "
-		"pack. Writing them can slow the game the first time it shows them.",
-		kOnOff, "0", true });
 	/* 1.0.4: texture upscaling at upload (hakuX-native's tex/texup.h, NC_HLE_TEXUP 2, 4 or 6; its memory
 	 * budget, NC_HLE_TEXUP_MIB, left at the core's: 1 GiB, 2 GiB at 6x). 6x as Crux2 has it: RTE's
 	 * filters only (Built-in, or RTE unable to start, makes 4x), the image uncompressed */
@@ -327,15 +322,34 @@ std::vector<Option> makeOptions()
 		"that makes many of them (while a new area loads) is shown later. After the frame: once the picture "
 		"has gone to the screen, while the next frame is being prepared.",
 		{ { "0", "With the frame" }, { "1", "After the frame" } }, "0", true });
-	/* Real-ESRGAN's textures kept (hakuX-native's tex/texpack.h, NC_HLE_TEXSAVE_DIR; ogbox_main.cpp picks
-	 * the folder: a USB drive's OGBox/saved-textures when one is plugged in, else the data folder's
-	 * saved-textures, then <title ID>/esr-<factor>x). Off by default: untested on a console */
-	o.push_back({ "tex_save", Section::Graphics, "Keep improved textures",
-		"For the Real-ESRGAN filter: each texture it redraws is also saved, once, and used straight away the "
-		"next time the game starts, with no redrawing. Saved on a USB drive when one is plugged in (OGBox/"
-		"saved-textures), else in the data folder's saved-textures, for each game and size of its own. An HD "
-		"texture pack's own textures come first.",
+	/* xBRZ for textures a game samples with point (nearest) magnification: pixel art, fonts, menus
+	 * (RTE's xbrz, hakuX-native vk/draw.c NC_HLE_RTE_PIXELART=1). Those textures were never upscaled
+	 * before (no smooth filter suits them); now they get xBRZ's image, and point stages sample no
+	 * other. Off by default: untested on a console */
+	o.push_back({ "tex_pixelart", Section::Graphics, "Upscale pixel art and text",
+		"Textures a game draws with hard square pixels on purpose (fonts, menus, icons, pixel art) are left as "
+		"they are by the other filters. On redraws them with xBRZ, which keeps their edges hard and turns "
+		"stair steps into smooth lines, at the texture upscaling size.",
 		kOnOff, "0", true });
+	/* Build IQ: Dump textures (1.0.2, NC_HLE_TEXDUMP_DIR) and Keep improved textures (build IP,
+	 * NC_HLE_TEXSAVE_DIR: Real-ESRGAN's images, read again as a pack's) as one setting, and where they go
+	 * chosen (tex_save_place: a USB drive's root, or "" the data folder; ogbox_main.cpp texPlaceMenu).
+	 * Settings::load turns the two old ones into this. Off by default */
+	o.push_back({ "tex_save", Section::Graphics, "Save textures",
+		"Originals: each texture the game uses is saved once as it is (compressed ones as DDS, the rest as "
+		"PNG), to edit or upscale into an HD texture pack (copy them to textures/<title ID> in the data "
+		"folder). Improved: each texture the Real-ESRGAN filter redraws is saved once, and used straight away "
+		"the next time the game starts, with no redrawing (below an HD texture pack's own). Writing them can "
+		"slow the game the first time it shows them.",
+		{ { "0", "Off" }, { "orig", "Originals" }, { "improved", "Improved" } }, "0", true });
+	{
+		Option place{ "tex_save_place", Section::Graphics, "Textures saved on",
+			"This console (the data folder) or a USB drive (its OGBox folder). If the USB drive chosen is not "
+			"plugged in when a game starts, nothing is saved.",
+			{}, "", false };
+		place.text = true;
+		o.push_back(place);
+	}
 	/* 1.0.4: alpha-tested textures' smaller levels keep level 0's coverage (hakuX-native's tex/alpha_cov.h,
 	 * NC_HLE_ALPHA_AA 1 or 2) */
 	o.push_back({ "alpha_aa", Section::Graphics, "Foliage coverage",
@@ -906,8 +920,8 @@ const std::vector<Group> &layout()
 		{ Page::Picture, "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour", "dither", "deband" } },
 		{ Page::Picture, "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
 		{ Page::Picture, "Texture filtering", { "aniso", "lod_bias", "tex_role" } },
-		{ Page::Picture, "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
-			"tex_upscale_fp16", "tex_upscale_spread", "tex_save", "tex_upscale_bc", "tex_upscale_work", "alpha_aa" } },
+		{ Page::Picture, "Textures", { "tex_replace", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
+			"tex_upscale_fp16", "tex_upscale_spread", "tex_pixelart", "tex_save", "tex_save_place", "tex_upscale_bc", "tex_upscale_work", "alpha_aa" } },
 		{ Page::Picture, "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "glow_rule", "ao",
 			"ao_strength", "ao_radius", "ao_near", "ao_far", "ao_fov" } },
 		// ---- Performance and sound: what a player tunes most
@@ -976,9 +990,36 @@ void Settings::load(const std::string &key)
 	if (globalValues.erase("online_mode")) {
 		dirtyGlobal = true;
 	}
+	/* build IQ: Dump textures (tex_dump on) is Save textures' Originals, Keep improved textures (tex_save 1)
+	 * its Improved (both on: Improved) */
+	const auto saveMerged = [](std::map<std::string, std::string> &m) {
+		bool changed = false;
+		const auto d = m.find("tex_dump");
+		if (d != m.end()) {
+			if (d->second == "1" && !m.count("tex_save")) {
+				m["tex_save"] = "orig";
+			}
+			m.erase("tex_dump");
+			changed = true;
+		}
+		const auto s = m.find("tex_save");
+		if (s != m.end() && s->second == "1") {
+			s->second = "improved";
+			changed = true;
+		}
+		return changed;
+	};
+	if (saveMerged(globalValues)) {
+		dirtyGlobal = true;
+		pshakux_log("settings: Dump textures and Keep improved textures are Save textures now: %s",
+			global("tex_save").c_str());
+	}
 	gameValues.clear();
 	if (!gameKey.empty()) {
 		readFile(gameSettingsPath(gameKey), gameValues);
+		if (saveMerged(gameValues)) {
+			dirtyGame = true;
+		}
 		for (auto it = gameValues.begin(); it != gameValues.end();) {
 			const Option *o = option(it->first);
 			it = (o && o->perGame) ? std::next(it) : gameValues.erase(it);
@@ -1332,6 +1373,9 @@ std::vector<std::string> Settings::coreArgs() const
 			}
 			if (filter == "fsrcnn" && value("tex_upscale_spread") == "1") {
 				a.push_back("NC_HLE_RTE_SPREAD=1");
+			}
+			if (value("tex_pixelart") == "1") {
+				a.push_back("NC_HLE_RTE_PIXELART=1");
 			}
 			if (filter == "easu-rcas") {
 				const std::string s = value("tex_upscale_sharp");

@@ -1,27 +1,36 @@
 # HD texture packs
 
-OGBox can save the textures a game uses and draw your own in their place (1.0.2). Both switches
-are in **Settings > Picture > Textures**, and each can be set for one game (the game's page >
+OGBox can save the textures a game uses and draw your own in their place (1.0.2). The settings
+are in **Settings > Picture > Textures**; the first two can be set for one game (the game's page >
 Game settings).
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | **HD texture packs** | On | Replaces textures with the files in the game's texture folder |
-| **Dump textures** | Off | Saves each texture the game uses, once, into the folder's `dump` |
+| **Save textures** | Off | **Originals**: each texture the game uses, once, into the folder's `dump`. **Improved**: each texture the Real-ESRGAN filter redraws, once, used again at the next start instead of redrawing it |
+| **Textures saved on** | This console | Where Save textures writes: this console's data folder, or a plugged-in USB drive's `OGBox` folder (which spares the console's own storage). A USB drive that is not plugged in when the game starts: nothing is saved |
+
+Until build IQ these were two switches, Dump textures (now Originals) and Keep improved textures
+(now Improved); OGBox turns the old settings into the new one at its first start.
 
 ## Where the files go
 
 ```
 <data folder>/textures/<title ID>/          your replacements (any subfolders)
-<data folder>/textures/<title ID>/dump/     what Dump textures writes; never read as replacements
+<data folder>/textures/<title ID>/dump/     what Save textures' Originals writes; never read as replacements
+<data folder>/saved-textures/<title ID>/esr-<f>x/   what Improved writes, read again at the next start
+<USB drive>/OGBox/textures/<title ID>/dump/ and <USB drive>/OGBox/saved-textures/...   the same on a USB drive
 ```
+
+Your own replacements are read from the data folder's `textures/<title ID>` only: to use originals
+saved on a USB drive in a pack, copy your edited files there.
 
 The data folder is `/data/ogbox` unless you chose another (Settings > Data folder); the `textures`
 folder moves with it. The title ID is the eight characters the game's page shows (`4D530039`).
 
 ## Making a pack
 
-1. Turn **Dump textures** on for the game and play through what you want to change. Each texture is
+1. Set **Save textures** to **Originals** for the game and play through what you want to change. Each texture is
    written once, on a thread of its own; textures already in `dump` are not written again.
    - Compressed textures (DXT1, DXT3, DXT5) are saved as `.dds` with the game's data and every
      mip level.

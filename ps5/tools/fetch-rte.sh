@@ -25,7 +25,8 @@ vendor="$root/vendor/rte"
 # 3b70ded008 (2026-12-11): FSRCNN in half precision (NC_HLE_RTE_FP16=1).
 # f7ccdb73ab (2026-12-12): GPU statistics (rte_vk_gpu_stats) for FSRCNN's spread over frames.
 # 0eb75f71aa (2026-12-12): Real-ESRGAN (NC_HLE_RTE_ALGO=esr), its layers spread over frames.
-revision=0eb75f71aa567972590cc186f352ee1bdbff3972
+# 16538855aa (2026-12-12): xBRZ for pixel art (NC_HLE_RTE_ALGO=xbrz; hakuX's NC_HLE_RTE_PIXELART=1).
+revision=16538855aad753527a097fb7121ede1000d81990
 source=${RTE_MIRROR:-https://github.com/Press5elect/RTE}
 [[ -d $source ]] && source=$(cd "$source" && pwd)
 
