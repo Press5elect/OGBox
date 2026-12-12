@@ -2632,6 +2632,24 @@ public:
 				}
 			}
 		}
+		/* DIAGNOSTIC BUILD (taken out again before any release): 42530007 stops 1.7 s in, its sound
+		 * library writing an effect's data out of RAM (001d25a2) through an effect table entry that
+		 * holds another object's fields (handover, "42530007"). The core's own debug switches for that
+		 * title only: probes on the library's table allocation (1cbe7e, 1cca0a), the image's copy
+		 * (1ccc86), the effect map's relocation (1cc9dd), the table's copy (1ccb03) and SetEffectData's
+		 * lookup (1ccce8), each with the stack and the entry's word 8369e2b4; the stores into the
+		 * table's bytes (pa 0369e200..0369e300) with their EIPs; the kernel calls from the DSP image's
+		 * open on, with their frames */
+		if (key.rfind("42530007", 0) == 0) {
+			fromSettings.push_back("HAKUX_HLE_PROBE_TITLE=42530007");
+			fromSettings.push_back("HAKUX_HLE_PROBE=1cbe7e:40,1cca0a:8,1ccc86:8,1cc9dd:8,1ccb03:8,1ccce8:64");
+			fromSettings.push_back("HAKUX_HLE_PROBE_STACK=1");
+			fromSettings.push_back("HAKUX_HLE_PROBE_WORD=8369e2b4");
+			fromSettings.push_back("NC_WATCHPA=0369e200:100");
+			fromSettings.push_back("NC_TRACE_KCALL_AT=cocdspcombined");
+			fromSettings.push_back("NC_TRACE_KCALL=400");
+			pshakux_log("ogbox: diagnostic build: 42530007's sound library probes, store watch and kernel call trace on");
+		}
 		/* OGBox 1.0.2: the game's texture pack and dumps (hakuX's tex/texpack.h), in the data folder's
 		 * textures/<title ID> */
 		if (!key.empty()) {
