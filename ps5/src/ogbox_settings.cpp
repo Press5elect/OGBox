@@ -272,14 +272,20 @@ std::vector<Option> makeOptions()
 	/* RTE (Runtime Texture Enhancement, vendor/rte): the upscaled images made by RTE's compute filters
 	 * (NC_HLE_RTE=1, NC_HLE_RTE_ALGO), or by the core's own pass (Built-in). Test build GJ on the
 	 * console: RTE looked better at no frame-rate cost that could be measured, so it is the default.
-	 * FSRCNN (RTE's step 5): a choice, not the default, until a console has shown what it costs. */
+	 * FSRCNN (RTE's step 5): a choice, not the default, until a console has shown what it costs.
+	 * Real-ESRGAN (RTE's esr, NC_HLE_RTE_ALGO=esr): always spread (the edge filter's image first, its own
+	 * later in its place, one texture at a time); a choice, not the default, untested on a console. */
 	o.push_back({ "tex_upscale_filter", Section::Graphics, "Texture upscaling filter",
 		"How texture upscaling draws the larger textures. Edge-keeping: sharp edges without halos (the default). "
 		"Lanczos-3: sharper, with faint halos on hard edges. FSR 1: AMD's edge-adaptive upscale. FSR 1 + "
 		"sharpening: with AMD's sharpening after it. FSRCNN: a small trained network that redraws fine detail, "
-		"heavier on the GPU while textures are being made. Built-in: the upscaler OGBox had before RTE.",
+		"heavier on the GPU while textures are being made. Real-ESRGAN: a larger trained network that redraws "
+		"colour and detail, trained to undo blur and blocky compression too; each texture shows Edge-keeping first and "
+		"is redrawn in the background, one at a time, so it takes a while to reach every texture. Built-in: "
+		"the upscaler OGBox had before RTE.",
 		{ { "edge-lanczos2", "Edge-keeping" }, { "lanczos3", "Lanczos-3" }, { "easu", "FSR 1" },
-			{ "easu-rcas", "FSR 1 + sharpening" }, { "fsrcnn", "FSRCNN" }, { "builtin", "Built-in" } },
+			{ "easu-rcas", "FSR 1 + sharpening" }, { "fsrcnn", "FSRCNN" }, { "esr", "Real-ESRGAN" },
+			{ "builtin", "Built-in" } },
 		"edge-lanczos2", true });
 	/* FSR 1 + sharpening's RCAS strength, in AMD's stops as FSR1 sharpening's (NC_HLE_RTE_SHARPNESS) */
 	o.push_back({ "tex_upscale_sharp", Section::Graphics, "Texture upscaling sharpening",
@@ -1306,7 +1312,8 @@ std::vector<std::string> Settings::coreArgs() const
 		const std::string filter = value("tex_upscale_filter");
 		if (filter != "builtin") {
 			a.push_back("NC_HLE_RTE=1");
-			if (filter == "lanczos3" || filter == "easu" || filter == "easu-rcas" || filter == "fsrcnn") {
+			if (filter == "lanczos3" || filter == "easu" || filter == "easu-rcas" || filter == "fsrcnn" ||
+				filter == "esr") {
 				a.push_back("NC_HLE_RTE_ALGO=" + filter);
 			}
 			if (filter == "fsrcnn" && value("tex_upscale_fp16") == "1") {
