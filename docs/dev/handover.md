@@ -34,8 +34,9 @@ and `ui-nexus`).
 | `/home/user/hakux-native` | `wg-lrimg` (local, not pushed: no word for it; its changes are in the work branch's `ps5.patch`) on `tiers12` | `89950c0abc` (build GZ): an XBE switch in process waits at most 3 s for the title reset's GPU fence (`hle_tl_wait_until`), then relaunches the process. Below it `90e967d864` (build GY): a third XBE entry/thunk key pair (`E682F45B`/`46437DCD`), tried after retail, debug and plain; test `test_alt_keys` (8 of 8 in `test_xbe`). Below it `c68e2fc386` (build GW, confirmed): at a render scale every position moves so a guest pixel's centre is its block's first image pixel's; lookups of scaled surfaces follow; the readback at an exact scale takes each block's first pixel by image copies (a forced 32-bit target: copied, then blitted 1:1). After hakuX-lr `99535239d3`, without its point-sampled branch (the core has no point-sampling flag). Host tests: 33 of 36 pass (`test_vkcompat`, `test_texup`, `test_texbc` need Vulkan headers here), all 76 dumped shaders compile (glslang) |
 | `/home/user/hakux-native` | `tiers12` = `wg-inplace` (**pushed**, the owner's word, with `wg-glow`; the repository is now `Press5elect/hakuX-native`, the old address redirects) on `wg-glow` `734d3bbf47` | `d2dcec7e18`: the push-buffer line's counts from 0 for a new decoder. Below it `5067261a20` (build GU): `nc_core_reboot`, the guest's XBE switch in process behind `NC_XBE_INPLACE=1` |
 | `/home/user/hakux-native` | `wg-glow` (local, not pushed: this session's GitHub access is OGBox's; main's `ps5.patch` is made from it) on `0da5553` | `734d3bbf47` (build GR): signed target channels filtered in signed space, the glow rule on by default. Below it `b1d79a904c` (build GQ): `NC_HLE_GLOWRULE`, `target made:` / `target read:` logging above 1x |
-| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed) on `wg-tu` | `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
-| `/home/user/RTE` | `main` (pushed to github.com/Press5elect/RTE, the owner's word) | `5831772` (its `PROVENANCE.md`); OGBox pins `13fefc06f3`, fetched from GitHub by `fetch-rte.sh` (`RTE_MIRROR` for a local clone) |
+| `/home/user/OGBox` (second line of work) | `claude/vigilant-dijkstra-wadihm` (pushed, the owner's word) | `7fe056d` (build IQ: xBRZ for pixel art and text, Save textures as one setting; section "Build IQ"), on IP's `d8204e9`. Main 1.1.2 (`7b4ae08`) merged in, + FSRCNN and 6x texture upscaling (build IK: the filter choice, the 6x choice, RTE pinned at `065ef4e65f`; section "Build IK") + `e0cd77e` (build IL: Texture upscaling work, `ps5.patch` from core `351a56fe93`; section "Build IL"). GP (FSRCNN on 1.0.8) **confirmed** on a console |
+| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed through `9c8968da09`, the owner's word) | `9c8968da09` (build IQ): `NC_HLE_RTE_PIXELART`, xBRZ for point-magnification stages (section "Build IQ"). `123deac756` (build IP): saved textures (section "Build IP"); `79e26c56e9`: esr's cost until learnt 25 ns. `9b637cec3d` (build IO): `up_esr`, Real-ESRGAN spread over frames (section "Build IO"). Earlier: `351a56fe93` (build IL): texture upscaling after the frame, `NC_HLE_TEXUP_SIDE=1` (section "Build IL"). Below it `68982d824d` (build IK): texture upscaling 6x (section "Build IK"). Below it `7ea50b9a8a`: `tiers16` (`5e408ba52e`) merged with `ffa409f` (`fsrcnn` among `NC_HLE_RTE_ALGO`'s names in the log lines). Below it `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
+| `/home/user/RTE` | `main` and `claude/vigilant-dijkstra-wadihm` (both pushed at `16538855aa`, the owner's word) | `16538855aa` (build IQ): xBRZ 1.8 (`Algo::Xbrz`; section "Build IQ"). `0eb75f7` (build IO): Real-ESRGAN, its weights, shaders and the network in steps (section "Build IO"); `3443498`: the README on the BC test and old lavapipe. Earlier: `cbd1970`: FSRCNN (step 5); `e3bcec4`: 6x; `065ef4e`: the README on Crux2's adapter. OGBox main pins `13fefc06f3`; the work branch (`claude/vigilant-dijkstra-wadihm`) pins `16538855aa`. `fetch-rte.sh` fetches from GitHub (`RTE_MIRROR` for a local clone) |
 | `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
 | (lost) | `wg-defrag`, `wg-hotblock`, `ui-nexus` | Local only on a replaced machine, gone: `d1dc9ce009` (a defrag blit fix, never tested), `4b34329ba4` (build FX, no benefit shown), `48d3e67` (the Nexus Core theme, build FO, never answered). Rebuild only if asked |
 | hakux-native | `fq-work` (pushed, `4dbb4dab98`) | FQ to FT's core, superseded by `wg-sharp` |
@@ -96,11 +97,18 @@ xbased (crazyriddler/xbased, GPL-3.0-or-later) 1.3.0 (`3fe6f76`, 2026-12-08; its
 
 | Tag | What | Question |
 | --- | --- | --- |
+| IQ (**answered**: pixel art kept off, log `e240e057`; ZIP sha256 starts `72fa161e6308aa3d`, identity `0fb51dd0f6ba16b4`; branch `claude/vigilant-dijkstra-wadihm`) | IP + Graphics > Textures > **Upscale pixel art and text** (xBRZ, off by default; RTE `16538855aa`, core `9c8968da09`) + **Save textures** (Off / Originals / Improved: Dump textures and Keep improved textures as one) and **Textures saved on** (this console or a USB drive, from a list) (section "Build IQ") | 1. Texture upscaling 4x, Upscale pixel art and text On, a game with a pixel font or a menu drawn with hard pixels: are the letters and icons sharper, with smooth lines and hard edges, nothing missing, misplaced or with a wrong colour? The log: `RTE: pixel art: ...` at the start and `N images by RTE (M of them by xBRZ)` every 10 s. 2. Are Dump textures / Keep improved textures, if you had them on, now Save textures Originals / Improved? 3. Textures saved on: pick the USB drive, Save textures Improved (Real-ESRGAN): the files in `OGBox/saved-textures/...` on the drive; then Originals: `OGBox/textures/<title ID>/dump` on the drive. With the drive unplugged: the log's `nothing saved this run` |
+| IP (ZIP sha256 starts `d68f93b3e68fc00a`, identity `1e48d7ecdd3bbb13`; branch `claude/vigilant-dijkstra-wadihm`) | IO + Real-ESRGAN **the default filter** + Graphics > Textures > **Keep improved textures** (off by default; core `123deac756`; section "Build IP") | With a USB drive plugged in, Texture upscaling 4x, Real-ESRGAN, Keep improved textures On: play a minute, then quit and start the game again. The first run's log: `saved textures: <folder>: 0 there ...`, `esr images copied to be saved` and `saved textures: N written`. The second run's: `saved textures: <folder>: N there, N of them used`, `replacement <key>: ...saved-textures...`, and fewer `esr networks begun`; textures sharp from the start, nothing wrong or missing? Is the folder on the USB drive (`OGBox/saved-textures/<title ID>/esr-4x`)? |
+| IO (ZIP sha256 starts `8f64068f42383289`, identity `4bf2c8f78f02cec4`; branch `claude/vigilant-dijkstra-wadihm`) | IN + Edge-keeping first the default + Texture upscaling filter **Real-ESRGAN** (RTE `0eb75f7`, core `9b637cec3d`; section "Build IO") | Texture upscaling 4x (then 6x) with Real-ESRGAN, After the frame: does the game stay smooth while an area loads, and do textures turn into Real-ESRGAN's one at a time afterwards, with no flicker, wrong texture or Vulkan error? Sharper or cleaner than FSRCNN in the same spot? The log: `RTE: esr spread: ...`, the 10 s lines `N esr networks begun, M let go, X M layer texels; one in flight` and `N images made again by esr`, and `esr a layer and source texel X ns` (the first measured cost on the console: how long a texture takes) |
+| IN (ZIP sha256 starts `abb1bb33bab381d8`, identity `e1783a14542cdf63`; branch `claude/vigilant-dijkstra-wadihm`) | IM + FSRCNN precision **Half by default** + Graphics > Textures > **FSRCNN loading**: All at once (default) or Edge-keeping first (RTE `f7ccdb7`, core `65d64bc432`; section "Build IN") | 6x with FSRCNN (Half), a fresh start into an area that loads: Edge-keeping first against All at once. Fewer frames over 33 ms while loading? Do textures turn sharper a few at a time afterwards, with no flicker or wrong texture? The log: `RTE: fsrcnn spread: ...`, the 10 s lines `N images made again by fsrcnn ..., K waiting` (K should fall to 0) and `a Mpx: edge-lanczos2 X ms, fsrcnn Y ms` (the first measured costs on the console) |
+| IM (ZIP sha256 starts `7baa4fb4e99db90e`, identity `68fc90479f59c0cb`; branch `claude/vigilant-dijkstra-wadihm`) | IL + Graphics > Textures > **FSRCNN precision**: Full (default) or Half (RTE `3b70ded`'s `fsrcnn16`; section "Build IM") | Texture upscaling 4x or 6x with FSRCNN, Half against Full in the same spot: the 10 s `RTE:` GPU lines while an area loads (lower with Half?) and the textures (any difference visible?). The log: `rte: FSRCNN yes, in half precision`. Also IL's open question: After the frame against With the frame |
+| IL (ZIP sha256 starts `ea7d99f9bae9d79d`, identity `a79ebd7bb2e0aa1a`; branch `claude/vigilant-dijkstra-wadihm`) | IK + Graphics > Textures > **Texture upscaling work**: With the frame (default, as before) or After the frame (core `351a56fe93`, section "Build IL") | Texture upscaling 4x or 6x, a game that loads new areas: With the frame against After the frame. Fewer frame-rate dips while an area loads, and the upscaled textures still appear? The log: `texture upscaling: its work in a submission of its own, after the frame's`, the presenter's 10 s lines (longest gap between two frames), the 10 s `RTE:` GPU lines. Any Vulkan error or hang: the log |
+| IK (ZIP sha256 starts `3d8eccda95963918`, identity `414bd9611d798354`; branch `claude/vigilant-dijkstra-wadihm`) | OGBox 1.1.2 + RTE `065ef4e`: **FSRCNN** as a choice of Texture upscaling filter (GP's, confirmed) and **6x** as a choice of Texture upscaling, as Crux2 has it; core `tiers16` + `ffa409f` + `68982d824d` (section "Build IK") | Texture upscaling **6x** against 4x in the same spot, with Edge-keeping and with FSRCNN: sharper, and no shimmer on distant textures? The frame rate, above all while a new area loads. The log: `texture upscaling: 6x, ..., 2048 MiB of images at most; DXT textures' images RGBA8 (6x: ...)`, the 10 s lines (`texture upscaling 6x: N images, X of 2048 MiB`; `RTE: ... images by RTE, ... by OGBox's own pass`). Built-in with 6x should log `6x needs RTE ...: 4x`. Everything else: as 1.1.2 |
 | IG (ZIP sha256 starts `c8731a6836c4b913`, identity `6159c935416f01ad`) | IF + OGBox `e7b79a8`, core unchanged. The owner asked for the quick menu made consistent and its Apply row friendlier, with mock-ups (drawn by the UI code from a copy of `tests/ui/render.cpp` in the scratchpad; on the report page, not in the repository). `runStart` keeps each setting's value as the run started (after `prefs.load`); `waitsForRestart` compares with it (`needsRestart`: the core's sections less `liveKey` and `speed_limit`; `fxaa` only when SSAA or Quincunx comes or goes); `refreshApply` sets `qm.applyPending` from it at each change, at the opening and each frame the menu is open, moving the cursor with the row; `markApply` is gone. The Apply row: its count and the names (two, then a count) on a second line, right words that say the game continues from where it is; a waiting setting's row has a warn-colour dot; the head says how many wait; closing the menu after changing some says once (a toast) that they take the next start. So IF's open point (Apply staying after a value is put back) is closed. Restart: a popup opening on Go back, as Quit (`restartArmed` removed). Greyed rows pressed say why (empty slot, no title ID: `kNoTitleId`). Labels stay in title case, as the game page's actions are. PC tests pass; console build clean. Not run on a console. | Change a setting that needs a restart in the quick menu: is the Apply row clear, does it go when the value is put back, does Apply continue from the same place? Is Restart's question better than pressing twice? |
 | IH (ZIP sha256 starts `4968522773f634a0`, identity `0edce0f95fb9239d`) | IG + OGBox `897555c`, core unchanged. The owner reported that What's New shows nothing and asked for the page as Crux2 and PSSwanStation have it, then another bug pass. **Cause:** `whatsNew()` read version notes from `README.md`, which no longer has them (they are in `docs/releases/`, not shipped). **Now:** `link-title.sh` copies `docs/releases/CHANGELOG.md` into the title folder; `ogbox_news.cpp` (`readNews`, `versionParts`, `newsSummary`; PC test `tests/news`) reads `## x.y.z` headings, `Added`/`Changed`/`Fixed` lines and `- ` points; `ui::drawNews` draws the page (`Screen::News`): UP/DOWN and both sticks scroll, L1/R1 a page, L2/R2 the ends. Settings > Updates > What's New? opens every version (a popup of this version's points while a game runs). `newsAfterUpdate` opens it once at the game list when `/data/ogbox/news-seen.txt` holds an older version, with the versions since; no file and no `settings.txt` at start (`newsPage.hadBefore`) is a first start and shows nothing; no file but settings there shows this version's. **Second review** (an independent reader of the diff since ID, each point checked in the code): `pshakux_log_drain_crash` waits up to 3 s for another thread's `pshakux_log_keep` (IE made it skip the memory log then; the report could land in among it); `apply.state` deleted when the relaunch is refused; a save's toast is shown after `quickClose` (the waiting-settings toast replaced it); `plain()` passes a bracket that is not a link; the page's heading and label heights follow the text size; the 0.0.1 entry no longer points at a section the file does not have. Found, left: an export stopped midway leaves `.<save>.old`/`.new` in the backup folder until that save's next export (the list passes them over). PC tests pass (news: 22 checks); console build clean; `CHANGELOG.md` is in the ZIP (319 files). Not run on a console. | Settings > Updates > What's New?: does the page show the versions and scroll well? Updating over IG should open it once at the game list with 1.1.1's changes (same version number, so only a missing `news-seen.txt` triggers it: once). |
 | II (ZIP sha256 starts `ca21d6ac9d0eba2c`, identity `8d27a5b7e325258a`) | IH + OGBox `ae0af2c`, core unchanged. The owner sent a picture of the smaller Xbox pad and asked for the controller settings' picture in that shape, the logo left out. `drawPadPicture` (`ogbox_ui_settings.cpp`) draws it by code on a 1040 x 770 grid: an outline smoothed through points (Catmull-Rom), filled by `fillOutline` (ear clipping: imgui 1.65 fills only convex shapes); a plain round middle; the left stick high, Back and Start at the left, the D-pad dish and the right stick low, the Y/X/B/A buttons in their colours in a well, Black and White below, the triggers behind the top. Start's callout moved to the left column. No image from the owner is in the repository. PC tests pass; console build clean. Not run on a console. | Settings > Controller: does the picture look right, and does each row light the right control? |
 | IJ (ZIP sha256 starts `3108d72097e1b405`, identity `dab5c582f301217f`) | II + OGBox `654841e`, core unchanged. The owner asked for another bug hunt. Three independent readers (the diff since IG; library, storage and saves; the updater and re-signing), each point checked in the code. **Fixed:** a data folder move writes a journal (`storage.txt.moving`: from, to, `rename <part>` and `aside <part> <path>` before each step); `finishStorageMove()` at the first `storageRoot()` puts renamed parts back while the note still names the old folder, and the new folder's own copy put aside goes back (also on a stopped move now); storage test 87 checks. Covers and descriptions with none (`.none`) leave `asked`, so they are asked again once the mark is old (they stayed Queued, holding up `pump`). `RunRollBack` keeps `.previous` when `g_stop` cut its check short. `writeSig` fsyncs. `newsAfterUpdate` waits while `startPath` is set. Controller callouts ordered by height; `s_keeping` atomic. **Found, left (design, or for the owner):** on a drive without links the swap of `eboot.bin` has a short window where a power cut leaves none (the header accepts it); `FreeFor` removes `.previous` before the download when space is short (README says so); version suffixes (`-rc1`) are not ranked; a release with no checksum installs on TLS alone; the game-fixes fetcher and an update share `mods/` and `gamedata/` with no lock; `Install()` runs on the UI thread; Clear caches leaves hidden entries; a relative redirect for a cover is not followed. PC tests pass; console build clean. Not run on a console. | Move the data folder (Settings > Storage) and back: still right? Covers fill in as before? |
-| IK (ZIP sha256 starts `a73d35946aa3429d`, identity `b16c291f1aa432d9`) | IJ + OGBox `082f9a1`, `63897c8`, `29d4055`; core `wg-hw` `5e408ba52e`. The owner sent a video of `54540019` with hard-edged dark wedges spreading from the boards and bins over the floor and walls, then reported that MSAA off fixes it, and sent two boot logs and the XBE (copies in the scratchpad, `manhunt/in`; never in the repository). **Evidence:** settings MSAA 4x, scale 6; Shadow filtering 3, 4, 5 and 0 changed nothing, MSAA 2 then 0 did. The game draws its shadows into a swizzled 512 x 512 colour target (with a swizzled 512 x 512 depth buffer, cleared `0xf3` each frame), reads it into a 512 x 32 strip and back (`target read` lines: shrinks, grows), then samples it onto the 640 x 480 scene: a projected texture, clamped, so wrong texels spread into wedges. The log's MSAA line: those passes multisampled (rt and depth the same size, 0 sizes differ, 0 ineligible). Reading `open_pass`, `ms_pass`, `hle_back_ms_resolve`, `hle_surf_transition`, the clears and every image write found the bookkeeping consistent; the exact faulty step is **not identified**. **Change:** `ms_pass` leaves a swizzled target (`!rt->d.pitch`: a texture the game renders, never the frame shown) at 1x, as with MSAA off; the MSAA log line counts them (`swizzled targets`). The displayed frame keeps MSAA. Console build clean. **Confirmed on the console:** the owner reports the shadows right with MSAA on. The owner's word to push: core `tiers16` = `5e408ba52e` **pushed**; branch `claude/ik-main-1796980238` (main + `ps5.patch` from `tiers16`, `game-fixes.txt` regenerated, unchanged) PR #54 squash-merged into main as `7b4ae08` (CI green, the owner's word); main's `ps5.patch` is core `tiers16`. Then PR #55 (the 1.1.2 notes and this handover, the owner's word) squash-merged as `8110e79`: main's tree was the work branch's at `d8a2994`. | Done. |
+| IK (the MSAA one: ZIP sha256 starts `a73d35946aa3429d`, identity `b16c291f1aa432d9`; branch `claude/quirky-clarke-cb739s`; the other line of work's IK, FSRCNN, is a different build) | IJ + OGBox `082f9a1`, `63897c8`, `29d4055`; core `wg-hw` `5e408ba52e`. The owner sent a video of `54540019` with hard-edged dark wedges spreading from the boards and bins over the floor and walls, then reported that MSAA off fixes it, and sent two boot logs and the XBE (copies in the scratchpad, `manhunt/in`; never in the repository). **Evidence:** settings MSAA 4x, scale 6; Shadow filtering 3, 4, 5 and 0 changed nothing, MSAA 2 then 0 did. The game draws its shadows into a swizzled 512 x 512 colour target (with a swizzled 512 x 512 depth buffer, cleared `0xf3` each frame), reads it into a 512 x 32 strip and back (`target read` lines: shrinks, grows), then samples it onto the 640 x 480 scene: a projected texture, clamped, so wrong texels spread into wedges. The log's MSAA line: those passes multisampled (rt and depth the same size, 0 sizes differ, 0 ineligible). Reading `open_pass`, `ms_pass`, `hle_back_ms_resolve`, `hle_surf_transition`, the clears and every image write found the bookkeeping consistent; the exact faulty step is **not identified**. **Change:** `ms_pass` leaves a swizzled target (`!rt->d.pitch`: a texture the game renders, never the frame shown) at 1x, as with MSAA off; the MSAA log line counts them (`swizzled targets`). The displayed frame keeps MSAA. Console build clean. **Confirmed on the console:** the owner reports the shadows right with MSAA on. The owner's word to push: core `tiers16` = `5e408ba52e` **pushed**; branch `claude/ik-main-1796980238` (main + `ps5.patch` from `tiers16`, `game-fixes.txt` regenerated, unchanged) PR #54 squash-merged into main as `7b4ae08` (CI green, the owner's word); main's `ps5.patch` is core `tiers16`. Then PR #55 (the 1.1.2 notes and this handover, the owner's word) squash-merged as `8110e79`: main's tree was the work branch's at `d8a2994`. | Done. |
 | IF (ZIP sha256 starts `4eb29eff99dfc7c3`, identity `886afb2334a89a15`) | IE + OGBox `72f9d94`, core unchanged. The owner asked for the quick menu reviewed too (`gameMenuControls`, `quick*`, `drawQuickMenu`, `ui::drawQuickMenu`; read whole). Fixed: opening the menu, or leaving its editing, while a change waits put the cursor on Apply Changes Now (`qm.sel = 0` with the row inserted at 0), so the press meant for Resume restarted the game: `quickFirstRow`; the menu read `menuPad.pressed` only (no left stick, no held repeat) where every other menu uses `navPressed`: it uses it now, and `quickHoldOff` at the opening keeps a direction held in the game from moving the cursor until let go; a setting's row with `runKey` empty changed nothing (`setOverride` keeps none) yet marked Apply: a toast, nothing marked; the dashboard's patches screen was titled `none`; a refused state load un-paused an idle core (the restart's check added). Left open: Apply Changes Now stays after a value is put back to what the run started with (`applyPending` is never cleared: needs the run's starting values); Restart stays armed 4 s after the cursor leaves its row (the row says so); `drawQuickMenu` stats the slot's state file every frame; OPTIONS held while entering Game Settings closes the menu on the way back (`optionsDown` kept). PC tests pass; console build clean. Not run on a console. | In a game: does the menu open on Resume with a change waiting, do the stick and a held direction move the cursor, and is anything in the menu worse than in ID? |
 | IE (ZIP sha256 starts `aa8e5c7e7e7fed42`, identity `265042aa09170bc7`) | ID + OGBox `fd13e0e`, core unchanged (`wg-hw` `38d3638cc0`). The owner asked for a review of the code (bugs, inconsistencies, dead code) and for the settings screen regrouped so related settings sit together. The settings pages are now drawn from one table, `ogbox::layout()` in `ogbox_settings.cpp` (page, group heading, keys); `setGroups` in `ogbox_main.cpp` reads it, Advanced gets an "Other" group for any option the table doesn't place; `Section` stays and only decides behaviour (which changes wait for the game's next start, which options the quick menu offers). The option table is in screen order; keys and values of kept options are unchanged; removed as unread: `list_layout`, `list_details`, `audio_dsp`, `list_names`; the dead Data and Hard disk pages removed. New PC test `tests/settings`: each option placed once, no duplicates, defaults among their choices. Fixes from the review (each checked in the code; save tests added for the export and leftover `.part` files): settings.txt lines over 1023 bytes were cut; eight delete/replace/empty confirmations open on Go back; Square's Reset section did nothing on Performance and Controller; the loading screen's separator was mojibake; the game page's Language row read the settings files every frame; `apply.state` was never deleted (now at the next run's first picture unless that run applies); save export stages beside the backup and keeps the old one until the new is in place, copies fsync, an unopenable folder fails; save sync passes over `.part` leftovers and names with slashes; resign doesn't record a failed write as done; fixes fetch removes a withdrawn mod file only if unchanged; the updater frees space only after its checks; takeover values past its table stop it unless forced; the boot log's crash drain skips writing while another thread writes; unreadable patch records give a reason, the disc folder search steps over padding as the core does; an intro decoder that stops partway lets the start go on; the cover worker reads its rest time under the lock. PC tests all pass; console build clean (warnings only in imgui and tinygltf). Not run on a console. | Does the settings screen read well page by page, and do settings still apply as before (picture, performance, network, game list)? Anything that worked in ID and doesn't now? |
 | ID (ZIP sha256 starts `0607ff83e8fc3628`, identity `c4fe011838355c51`) | IC + OGBox `69d0b20`. IC's log (`ad80f206`, `55530041`, render scale applied twice): the state save 0.8 s (was 8 s); from `loading the state` to `relaunch:` still 2.2 s, of it the three `syncLog`s 0.6-0.8 s each: `pshakux_diag_drain` = `LogFlush` (20 ms at a quiet exit) + `Forward(0.5)`, the copy of the log's backlog to klog; fsync 1 ms. Fix: `pshakux_log_flush` (`ps5_bootlog.cpp`: `LogFlush` only); `syncLog` uses it; `pshakux_relaunch` still drains once (klog's copy) before `sceSystemServiceLoadExec`, and the watcher goes on copying. Expected about 1.3 s less per exit (every exit: applying a setting, a state load, back to the list, a restart, a guest relaunch). Applying a setting in all, expected: about 7 s (save 0.8, exit about 0.9, the new process 5.6 of which the 120 Hz configure 2.2), was 16. PC tests pass. | Apply a setting: the time from `loading the state` to `relaunch:` and the `log synced` lines. |
@@ -197,6 +205,305 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build IQ: xBRZ for pixel art and text; Save textures as one setting (RTE `16538855aa`, core `9c8968da09`, OGBox `7fe056d`)
+
+**IQ's log (`e240e057`, identity `0fb51dd0f6ba16b4`)**: 55530041 (its 120 fps mod) and 4D530039 at 4x,
+Upscale pixel art and text on: `RTE: pixel art: ...` at each start, but 1 xBRZ image in 37 ten-second
+reports (20 to 190 images by the other filter in each); no Vulkan error; 59.9 fps mostly. Eight
+`hang vCPU` reports during play, each by a file open or a kernel call (not RTE's: no xBRZ work then).
+Save textures was not tried. The owner: keep it off (the default) and push.
+
+IP's two runs (4D57002C at 4x, USB drive 0): 200 textures written, then all 200 read back, 9
+networks against hundreds, 59.9 fps both times. The owner: the textures look sharp; Keep improved
+textures stays off by default; then the next phase (B, xBRZ for pixel art). The owner also asked
+why Dump textures and Keep improved textures were two switches, and chose one setting with a
+choice of place.
+
+**RTE** (`16538855aa`): `Algo::Xbrz` (`xbrz`), `shaders/xbrz.comp`: a port of Zenju's xBRZ 1.8, its
+ARGB variant, 2x to 6x, one output texel an invocation from a 5 x 5 neighbourhood; past the edge
+the texels repeat or wrap as the texture samples (xBRZ's ARGB reads transparent there). Its blend
+tables (`shaders/xbrz_tables.glsl`) are read out of xBRZ's own Scaler2x..6x by
+`tools/xbrz-tables.cpp`. xBRZ 1.8 itself is in `tests/xbrz/` (GPL-3.0), the GPU tests' reference
+only. Lavapipe (Mesa main): pixel-art images bit for bit at 2x-6x in every edge mode; noise and
+gradients 0.006% of texels off (float against double near ties); the backend test byte for byte,
+BC included. Rounding the distances to 1/256 was tried and made it worse (0.012%): taken out.
+
+**Core** (`9c8968da09`, `vk/draw.c`): `NC_HLE_RTE_PIXELART=1`: `up_stage_ok` also lets a stage
+with point magnification through (colour or alpha role), returning 2 for it; `up_stage_slot` marks
+such a texture `upix` when it has no image yet, and a point stage samples only an xBRZ image
+(`g_up.pix`); a texture marked so is made with `RTE_ALGO_XBRZ` (never `fast`, never upgraded to
+esr, no fallback to OGBox's own pass). A texture whose image another filter made first keeps it
+for linear stages; its point stages keep the original. The 10 s line counts xBRZ's images.
+
+**OGBox** (`7fe056d`): **Upscale pixel art and text** (`tex_pixelart`, off; shown unless upscaling
+is off or Built-in). **Save textures** (`tex_save`: Off, Originals, Improved; per game) replaces
+Dump textures and Keep improved textures; `Settings::load` turns `tex_dump=1` into Originals and
+`tex_save=1` into Improved (both: Improved), in the app's file and a game's. **Textures saved on**
+(`tex_save_place`: "" this console, or `/mnt/usbN`), chosen from a list (`texPlaceMenu`: this
+console and the USB drives plugged in): Originals go to `textures/<title ID>/dump` in the data
+folder or the drive's `OGBox`, Improved to `saved-textures/<title ID>/esr-<f>x` the same way; a
+chosen drive not plugged in: nothing saved, logged. Shares are not offered (the core writes plain
+files). RTE pin `16538855aa`; the notices name xBRZ.
+
+Checked on the PC: RTE's 8 test suites (gcc, and clang builds clean); OGBox's PC tests (settings:
+134 options, 133 on the screen); IQ builds with 0 errors; the release check passes (224 files).
+Not checked: anything on a console; the settings' carrying over (Settings::load reads
+`/data/ogbox`, which the PC test does not have).
+
+## Build IP: Real-ESRGAN the default; Keep improved textures (core `123deac756`, OGBox `d8204e9`)
+
+IO's log (55530041 at 4x, Real-ESRGAN): 119.9 fps while it ran once the game had loaded, no refresh
+skipped then; 13 to 25 ns a layer and source texel (a 256 x 256 texture about 25 to 35 ms of GPU
+time, spread), 3 to 4 textures a second, 54 waiting at most, then 12 to 19; no Vulkan error, no
+network let go. 79 refreshes skipped in the 10 s the game loaded (with 126 edge-filter images and
+the game climbing from 83 to 116 fps): Real-ESRGAN's share of them is not known. The owner: make it
+the default, then the next phase (C, keeping the improved textures, as an option).
+
+**OGBox** (`d8204e9`): Texture upscaling filter's default **Real-ESRGAN** (was Edge-keeping); the
+setting's text says so. New Graphics > Textures > **Keep improved textures** (`tex_save`, off,
+shown only with Real-ESRGAN and upscaling on): `NC_HLE_TEXSAVE_DIR` = the first USB drive holding
+`OGBox/saved-textures/<title ID>/esr-<factor>x`, else the first USB drive plugged in, else the data
+folder's `saved-textures/...` (a folder of its own, never inside the HD texture pack's, so another
+filter or size never reads them).
+
+**Core** (`79e26c56e9`, `123deac756`): esr's cost until learnt 25 ns (was 50). `tex/texpack.c`:
+`NC_HLE_TEXSAVE_DIR`'s files are replacements as a pack's, below the pack's own (a key in both
+keeps the pack's file); `hle_texpack_save` queues an image for the writer thread once a key: DXT
+as DDS with every level, the rest as PNG of the first level (up to 2048 x 2048: a 6x image of a
+source over 341 texels a side is not saved). `vk/draw.c`: when esr's image is made and its key is
+wanted, `up_save_copy` copies its levels to a host-visible buffer in the same recording (the image
+to TRANSFER_SRC and back to SHADER_READ_ONLY, a buffer barrier to the host); `up_save_poll` at
+the next frames hands it to the writer once the timeline passes that submission; four in flight at
+most (a fifth: saved in a later run). Lines: `saved textures: <folder>: N there, M of them used`,
+the 10 s `N esr images copied to be saved, M not`, `saved textures: N written to <folder> this run`.
+
+Checked on the PC: `tests/hle/test_texpack.c` (gcc with ASan and UBSan, clang with TSan): the saved
+folder read below the pack, once a key, a DDS written with every level and read back byte for byte,
+a PNG through the codec, a too-large PNG not saved. IP builds (0 errors); OGBox's PC tests pass;
+the release check passes (224 files). Not checked: the GPU copy and the files in a game (no game
+here), anything on a console. Keep improved textures is off by default.
+
+## Build IO: Real-ESRGAN as a filter, spread over frames (RTE `0eb75f7`, core `9b637cec3d`, OGBox `cdbafd7`)
+
+The owner, after IN's log: make Edge-keeping first the default (`c2574be`), push, and the next
+phase, chosen as "A and C (as an option)": A, a stronger network drawn within the spread budget
+(this build); C, keeping improved textures as a texture pack for later starts, as an option (not
+started).
+
+**OGBox** (`cdbafd7`): Graphics > Textures > Texture upscaling filter gains **Real-ESRGAN**
+(`NC_HLE_RTE_ALGO=esr`), not the default. FSRCNN precision and FSRCNN loading stay greyed with it
+(Real-ESRGAN is always spread). RTE pin `0eb75f7`; `ps5/cmake/hakux.cmake` compiles
+`reference_esr.cpp` (the embedded weights); `components.json` ships
+`licenses/Real-ESRGAN-LICENSE.txt` (BSD-3-Clause: its text goes with every binary).
+
+**RTE** (`8d8b469`..`0eb75f7`): Real-ESRGAN's compact network (SRVGGNetCompact,
+`realesr-general-x4v3`, 1.2 M parameters, about 1.2 M multiply-adds a source texel: 100 times
+FSRCNN's), weights embedded as half pairs. Shaders `esr_first`, `esr` (32 body layers), `esr_last`
+(pixel shuffle and the input added, an rgba16f 4x image) and `esr_merge` (to the factor, with the
+edge filter's alpha); activations half pairs, arithmetic fp32 (no shaderFloat16 needed). Sources
+up to 512 x 512. `netBegin` / `netStep` / `make` with the network / `netCancel` spread the layers
+over frames, and `gpuStats` learns a layer's cost a source texel from frames that only stepped.
+On lavapipe: CPU reference against NumPy 4e-6 (NumPy against PyTorch 2e-6); the GPU against the
+reference at most 1 in 255 (colour times alpha) at 2x, 4x and 6x; 7 frames of 5 layers give the
+same bytes as one recording; synchronization validation clean. The weights are decoded at their
+first use only.
+
+**Core** (`9b637cec3d`, `vk/draw.c` `up_esr`): with esr, a texture's image is the edge filter's at
+once (as Edge-keeping first). In a frame that made no new image, one network at a time: its first
+layer for a texture sampled in the last two frames whose image is the edge filter's; then as many
+layers a frame as fit `NC_HLE_RTE_SPREAD_MS` (2 ms) by RTE's learnt cost (50 ns a layer and
+source texel until learnt; one layer over the budget at most every 4 frames); then the last layer
+and the image in the edge filter's place, for every texture of these texels. The network is let go
+when its texture's texels, entry or size change. Textures over 512 x 512 keep the edge filter's
+image. 10 s line: networks begun, let go, layer texels, one in flight.
+
+Rough cost on the console, not measured: a 256 x 256 texture is about 157 GFLOP (each of 34
+layers about 4.6 GFLOP); at a few TFLOPS reached, some tens of ms in all, so at 2 ms a frame one
+texture takes some tens of frames, and an area of 100 textures some minutes. The log's learnt
+cost will say.
+
+Checked on the PC: IO builds (0 errors, no warning); OGBox's PC tests pass; the release check
+passes on the title folder (224 files); RTE's 8 tests pass on Mesa main's lavapipe, clang 20 and
+gcc `-Werror` clean. The core's `up_esr` is not run anywhere: no game here. Not checked: anything
+on a console. Not the default.
+
+Found on the way: RTE's backend test fails its BC checks on the system's old lavapipe (LLVM 20),
+whose BC1 decoding is up to 255 off `rte::bc_decode` (punch-through alpha) and BC3 up to 6;
+Mesa main's matches within 1. A driver difference, not RTE's (RTE README `3443498`).
+
+## Build IN: FSRCNN spread over frames; Half the default (RTE `f7ccdb7`, core `65d64bc432`, OGBox `972ee71`)
+
+**IN's answer** (the owner's boot log `05be67a4`, identity `e1783a14542cdf63`, `54540019` at 6x
+with FSRCNN in half precision, After the frame and **Edge-keeping first**, one run of 392 s):
+`fsrcnn spread` on; the first 20 s made 64 + 103 images by the edge filter, and 61 + 97 were made
+again by fsrcnn in the same windows (3, then 9 waiting), 0 waiting from the fourth window on,
+none that could not be; every image by RTE; RTE's longest measured frame 8.6 ms (IM: up to 37).
+The presenter: 3 refreshes skipped in the whole run, all within the game's first 2 s (5.4-7.3 s,
+before any image was due: 27.1, 54.2 and 14.1 ms), then none in 385 s; its longest gap 8.4 ms in
+every 10 s window after the first. IM's Half run (All at once, the same start): 33 skipped, the
+longest 38.7 ms. 59.9 fps throughout; no Vulkan error; a clean exit. The CPU's recording rose
+(114 and 163 ms in the first two windows, against 69 and 83): the upgrades' recording, spread
+over frames. RTE's learnt costs a Mpx: edge-lanczos2 0.26-0.94 ms, fsrcnn 2.2-13.8 ms; the
+measured frames cluster at 0.51, 1.36, 2.5, 4.9 and 8.4 ms, so on the one ring the timestamps
+seem to take in other work too: rough, though the budget held.
+
+The owner, after IM's log: make Half the default, then the next phase, chosen as spreading
+FSRCNN's work (IM's and IL's logs: what remains is the burst while an area loads, 160 images in
+a few seconds, up to 16 images or 8 Mpx a frame).
+
+**OGBox** (`3fc978b`): FSRCNN precision defaults to Half. (`972ee71`) Graphics > Textures >
+**FSRCNN loading**: All at once (default, as before) or Edge-keeping first; greyed unless the
+filter is FSRCNN. RTE pin `f7ccdb7`.
+
+**RTE** (`f7ccdb7`): `rte_vk_gpu_stats`: the measured frames since the last reset (count, GPU
+time, the longest frame, images, level-0 texels), and each filter's GPU time per output texel,
+learnt (a running mean) from frames that used that filter alone. Tested on lavapipe: every image
+counted, the cost learnt, the reset.
+
+**Core** (`65d64bc432`, `vk/draw.c`): with `NC_HLE_RTE_SPREAD=1` and fsrcnn, a texture's image is
+made by the edge filter (cheap) when it is due, as before but with that filter, and marked
+(`fast[e]`). In a frame that made no new image, `up_upgrades` makes FSRCNN's image of textures
+sampled in the last two frames, as many as fit `NC_HLE_RTE_SPREAD_MS` (2 ms) of GPU time by RTE's
+learnt cost a texel (4 ns until learnt); one over the budget only alone in its frame and 4 frames
+after the last such. The new image takes the old one's place for every texture of those texels
+(relinked at once, so no frame samples the small texture), and the old image is retired as an
+eviction is. An upgrade RTE cannot make leaves the edge filter's image (no fallback to OGBox's own
+pass). Frames of upgrades alone are FSRCNN alone, so RTE learns its cost on the console. The 10 s
+RTE line now adds: frames measured, images, Mpx, GPU ms (sum, the longest frame), the cost a Mpx
+of edge-lanczos2 and fsrcnn; with spread on, a line `N images made again by fsrcnn in place of the
+edge filter's (M could not be), K waiting`.
+
+Checked on the PC: IN builds (0 errors, no warning in the new code); OGBox's PC tests pass; RTE's
+8 tests pass, clang 20 and gcc `-Werror` clean. The core's upgrade path is not run anywhere: no
+game here. Not checked: anything on a console. Default All at once.
+
+## Build IM: FSRCNN in half precision (RTE `3b70ded`, core `95bd13c907`, OGBox `8617d70`)
+
+**IM's answer** (the owner's boot log `f404116b`, identity `68fc90479f59c0cb`, `54540019` at 6x
+with FSRCNN and After the frame; one fresh start with Full, then one with Half, the setting
+changed in between): the log says `FSRCNN yes, in 32 bits`, then `FSRCNN yes, in half
+precision`, so `shaderFloat16` is enabled and used on the console. Like for like (163 images in
+the first 20 s with Full, 163 with Half): refreshes skipped 47 against 33, over 33 ms 9 against
+1, over 50 ms 2 against 0, the longest 61.5 ms against 38.7; the hitch monitor's lines 72 against
+51; 59.9 fps once loaded in both; every image by RTE; no Vulkan error, a clean exit. One run of
+each: a clear gain, not yet a measured one per image (RTE logs one frame's GPU time per 10 s).
+Whether Half looks different: not reported yet.
+
+**IL's answer** (the owner's boot log `c00eee98`, "it works, proceed to next phase"): identity
+`a79ebd7bb2e0aa1a` (IL), `54540019` at 6x with FSRCNN: 220 images, about 1 GB, all by RTE, none
+by OGBox's own pass, 59.9 fps once loaded; while an area loaded RTE's GPU time reached 37 ms in a
+frame and the longest gap between two frames 73.5 ms. 6x works on the console. **After the frame
+was not on in that run** (no `NC_HLE_TEXUP_SIDE`): IL's question is still open. The log also
+says `rte: shaderFloat16 yes`, so the owner chose FSRCNN in fp16 as the next phase.
+
+**RTE** (`3b70ded`, local, not pushed): `fsrcnn16.comp` keeps the weights as packed f16 pairs and
+each layer in shared memory as f16 channel pairs (12 KB instead of 23 KB), and reads each input
+value once for all the outputs it feeds; the last layer and the level correction stay fp32. It
+runs when the application asks (`RteVkHost.float16`) on a device that enabled `shaderFloat16`,
+else the fp32 shader as before; `logCaps()` says `FSRCNN yes, in half precision`. Checked on the
+PC (lavapipe, validation layer on, 0 messages): colour times alpha within 3 in 255 of the fp32
+reference (mean 0.14); the stored colour can differ more where alpha is near 0 (dividing by a
+tiny alpha), traced to the f16 weights alone; BC blocks from it 0.6% further from the texels than
+the reference's; 2x, 4x and 6x. RTE's 8 tests pass; clang 20 and gcc with `-Werror` clean.
+lavapipe's times (fp32 against fp16, 6x 91-103 against 75-82 ms) are a CPU's, not the console's.
+
+**Core** (`95bd13c907`, `vk/vkdev.c`, `vk/draw.c`): `NC_HLE_RTE_FP16=1` (with `NC_HLE_RTE=1`) on
+a 1.3 device that offers `shaderFloat16` enables it in the device (`caps.f16`) and sets
+`RteVkHost.float16`. Without the switch the device is made exactly as before. The one-device
+path checks the title's device has it like any other feature.
+
+**OGBox** (`8617d70`): Graphics > Textures > **FSRCNN precision**: Full (default) or Half;
+greyed unless texture upscaling is on with the FSRCNN filter. RTE pin `3b70ded`.
+
+Checked on the PC: IM builds (0 errors; the build says `+dirty` for this file only); OGBox's PC tests pass. Not checked: anything on a
+console, above all whether Half is faster there. Default Full.
+
+## Build IL: texture upscaling's work after the frame (core `351a56fe93`, OGBox `e0cd77e`)
+
+**IL's answer** (the owner's boot log `13e60e82`, identity `a79ebd7bb2e0aa1a`, `54540019` at 6x
+with FSRCNN, After the frame on; compared with `c00eee98`, the same build and game with it off):
+the side submission works on the console (`its work in a submission of its own, after the
+frame's`; every image by RTE, none by OGBox's own pass; no Vulkan error, no hang; 59.9 fps once
+loaded; a clean apply through a state and a clean exit). Like for like (a fresh start, 162 images
+in its first 20 s against 163): refreshes skipped 46 against 48, over 33 ms 9 against 13, over
+50 ms 2 against 5, the longest 61.9 ms against 73.5. After applying a setting (the state loaded,
+167 images made in its first 10 s at once): over 50 ms 7, the longest 68.6 ms. The presenter's
+own submit still waits 28-38 ms in the worst frames with it on: on the one ring its work queues
+behind the upscaling whichever submission carries it. So a smaller loading hitch on a fresh start,
+none shown after a state load; not a clear win. It stays a choice, default With the frame.
+
+The owner asked to run texture upscaling on a separate thread. The evidence first: GP's log
+(4x, FSRCNN) has the CPU recording 0.2 to 3 ms in 10 s in play and 65 to 67 ms in 10 s while
+an area loads, and RTE's GPU time 7.3, 14.0 and 16.7 ms in single frames: the GPU time, not
+the CPU's, is what reaches 60 fps's 16.7 ms. So the question became a second GPU queue.
+
+**The queue, checked:** the console's RADV (`PS5_Mesa`, `08965df` "a compute and transfer queue
+family on the graphics ring") offers a compute family of four queues, but its submissions go to
+the one graphics ring through `sceAgcDriverSubmitDcb`, in turn with graphics. GP's log shows
+the one ring (`radv: queue: allocating the ring`). Real concurrency needs AGC's asynchronous
+compute queues (`sceAgcDriverSubmitAcb`), whose console probe is designed and not run
+(`PS5_Vulkan` `docs/CTS_GAPS.md` backlog, `docs/RADV_PHASE.md` 2026-09-27). A second queue on
+the PS5 today would gain nothing over one.
+
+**What IL does instead** (`NC_HLE_TEXUP_SIDE=1`, the setting's "After the frame"): until now
+`hle_draw_texup_frame` recorded the upscaling into the frame's command buffer before the
+picture, so the presenter, which waits for the frame's timeline value, waited for it too. Now
+it records after the swap's submit, into a frame slot of its own submitted without a timeline
+value (`side_submit` in `vk/back.c`): the frame's value signals before the upscaling runs, and
+the GPU does it while the CPU emulates the next frame. The slot's value becomes the next
+submit's (its signal follows the side submission in the queue's order, which covers all earlier
+commands); whatever the upscaling retired is stamped by that submit; `flush_idle` clears it.
+The images are linked at once as before: the next frame's commands come after them in the
+queue, with `cb_get`'s memory barrier. A frame that makes images uses two of the three frame
+slots, so while an area loads the CPU can run one frame ahead instead of two.
+
+**Not done, and why:** recording on a worker thread. It would save the 65 ms in 10 s while
+loading, but the recording shares the bindless descriptor set, the texture objects and RTE's
+state with the render thread; that is a larger change for the smaller cost. Worth it if IL's
+log shows the render thread, not the GPU, holding the frames back.
+
+Checked on the PC: IL builds (0 errors); OGBox's PC tests pass. No game ran on the PC (no
+game files here): the side submission is not run anywhere yet.
+
+Not checked: anything on a console. Default off.
+
+## Build IK: 6x texture upscaling and FSRCNN on 1.1.2 (RTE `065ef4e`, core `68982d824d`)
+
+**GP's answer** (the owner's boot log `5d06e61a`, `54540019`, 4x, FSRCNN, identity
+`efc02c37fe6c70cc`): `FSRCNN yes`, 65,536 bytes of shared memory, RADV NAVI21, Vulkan 1.4.366;
+240 images by RTE, none by the fallback; RTE's GPU time in a measured frame median 0.56 ms, p90
+7.3 ms, at most 16.7 ms (frames that made images); 59.9 fps in 111 of 118 windows (the dips at
+loading, or in windows where RTE made little); no Vulkan error; a clean exit. FSRCNN works on the
+console. The owner then asked for the next phase and for 6x, as Crux2 has it.
+
+**6x** (core `68982d824d`, `tex/texup.h` and `vk/draw.c`): `NC_HLE_TEXUP=6`, the setting's
+new "6x" choice. 6 is not a power of two, so no level of a 6x image is the game's size; as in
+Crux2 and RTE's plan, the image is made by RTE, RGBA8 whatever the game's format (none of the
+game's levels copied). Unlike Crux2's three levels (6x, 3x, 1.5x), OGBox's image has a full chain
+halved from level 0 down to 1 x 1: OGBox's games minify upscaled textures through their mipmaps,
+and without the small levels distant textures would shimmer. The GPU's LOD on the image is the
+guest's plus log2(6) = 2.585 levels, so the stage's LOD clamps move by 662/256 of a level
+(`HLE_TEXUP_LOD6`; `slot_shift` now holds 1/256ths); a stage without mipmapping (base 0) blends
+the 1.5x and 0.75x levels when minified, the nearest the image has to the game's 1x. A texture
+too large for 6x (a side over 341) takes 4x, then 2x. OGBox's own pass makes no 6x image: with
+Built-in, or RTE off or unable, the factor is 4x (logged), and an image RTE refuses is made at
+4x. The budget is 2 GiB at 6x (a 6x image is 2.25 times a 4x one; Crux2 does the same).
+
+**FSRCNN** (RTE `cbd1970`): the network on a texture's premultiplied luma in one compute pass a
+model; colour and alpha Edge-keeping's, its luma moved to FSRCNN's within [0, alpha]; 2x and 4x
+their own model, 6x x2 then x3; weights Saafke's FSRCNN_Tensorflow (Apache-2.0, in the notices).
+OGBox: `fsrcnn` in Texture upscaling filter; `fetch-rte.sh` pins `065ef4e65f`.
+
+Checked on the PC: hakux-native's `test_texup` (gcc and clang 20, `-Werror`): the 6x plan (sizes,
+a full chain, RGBA8 bytes, 6x to 4x to 2x past the side), the budget, the LOD clamps at 6x
+(log2(6) within half a 1/256th) and every 2x/4x check as before in 1/256ths. RTE's tests
+(lavapipe, Mesa main `8a34e9a0`, the validation layer `0c94381` with synchronization
+validation): the backend's 6x images, no validation message. IK builds (0 errors); OGBox's PC
+tests: all pass (gcc, `--fetch`).
+
+Not checked: anything of 6x on a console (its look, its GPU time, its memory). 6x needs the
+GPU to make 2.25 times the texels of 4x: expect longer RTE frames while a new area loads.
 
 ## Build GU: the guest's XBE switch in process (core `wg-inplace` `5067261a20`, OGBox `b428a57`)
 

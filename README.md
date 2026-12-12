@@ -220,9 +220,10 @@ more than 64 for one game are left out; the boot log lists every file it found f
 whether it was applied. OGBox's updates, game-fix downloads and rollbacks never write in that
 folder (moving the data folder in Settings > Data folder moves it with the rest).
 
-**HD texture packs.** OGBox can replace a game's textures with your own. Turn on **Dump textures**
-(Settings > Picture > Textures, for one game) and play: each texture the game uses is saved once
-into the data folder's `textures/<title ID>/dump`, compressed ones as DDS and the rest as PNG,
+**HD texture packs.** OGBox can replace a game's textures with your own. Set **Save textures** to
+**Originals** (Settings > Picture > Textures, for one game) and play: each texture the game uses is
+saved once into the data folder's `textures/<title ID>/dump` (or a USB drive's `OGBox/textures/<title
+ID>/dump`, if **Textures saved on** names one), compressed ones as DDS and the rest as PNG,
 named `tex_<16-digit code>_<width>x<height>_<format>`. Edit or upscale a file to 1 to 8 times its
 size (2x, 4x, 8x), keep `tex_<code>` in its name, and put it in `textures/<title ID>` (any
 subfolder but `dump`): with **HD texture packs** on (the default) it replaces that texture. PNG

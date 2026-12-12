@@ -2637,8 +2637,34 @@ public:
 			if (prefs.on("tex_replace")) {
 				fromSettings.push_back("NC_HLE_TEXPACK_DIR=" + tex);
 			}
-			if (prefs.on("tex_dump")) {
-				fromSettings.push_back("NC_HLE_TEXDUMP_DIR=" + tex + "/dump");
+			/* Save textures (build IQ): the originals (hakuX's NC_HLE_TEXDUMP_DIR), or Real-ESRGAN's images
+			 * saved and read again as a pack's (NC_HLE_TEXSAVE_DIR), on the place chosen (tex_save_place):
+			 * the data folder's textures/<title ID>/dump and saved-textures/<title ID>/esr-<f>x, or the same
+			 * under a USB drive's OGBox folder. A USB drive that is not plugged in: nothing saved (never the
+			 * console's own storage in its place) */
+			const std::string save = prefs.value("tex_save"), place = prefs.global("tex_save_place");
+			const std::string up = prefs.value("tex_upscale"), id = key.substr(0, key.find('.'));
+			const bool improved = save == "improved" && prefs.value("tex_upscale_filter") == "esr" &&
+				(up == "2" || up == "4" || up == "6");
+			if (save == "orig" || improved) {
+				std::string root;
+				if (place.empty()) {
+					root = ogbox::storagePath("");
+				} else if (isMountPoint(place)) {
+					root = place + "/OGBox";
+				} else {
+					pshakux_log("textures: Save textures: %s is not plugged in: nothing saved this run", place.c_str());
+				}
+				if (!root.empty()) {
+					while (root.size() > 1 && root.back() == '/') {
+						root.pop_back();
+					}
+					if (save == "orig") {
+						fromSettings.push_back("NC_HLE_TEXDUMP_DIR=" + (place.empty() ? tex : root + "/textures/" + id) + "/dump");
+					} else {
+						fromSettings.push_back("NC_HLE_TEXSAVE_DIR=" + root + "/saved-textures/" + id + "/esr-" + up + "x");
+					}
+				}
 			}
 		}
 		std::string said;
@@ -8663,6 +8689,47 @@ public:
 		showToast("Deleting " + what.label + (what.here ? " here and on " : " on ") + place.name + "...");
 	}
 
+	/* build IQ: Save textures' place (tex_save_place): "" this console's data folder, else a USB drive's
+	 * root (/mnt/usbN; its OGBox folder). The core writes with plain files, so shares are not offered. */
+	std::string texPlaceName(const std::string &path) const
+	{
+		if (path.empty()) {
+			return "This console";
+		}
+		return (path.rfind("/mnt/usb", 0) == 0 ? "USB drive " + path.substr(8) : path) +
+			(isMountPoint(path) ? std::string() : std::string(" (not plugged in)"));
+	}
+
+	void texPlaceMenu()
+	{
+		const std::string now = prefs.global("tex_save_place");
+		std::vector<std::string> paths{ std::string() };
+		for (int i = 0; i < 8; i++) {
+			const std::string usb = "/mnt/usb" + std::to_string(i);
+			if (isMountPoint(usb) || usb == now) {
+				paths.push_back(usb);
+			}
+		}
+		std::vector<std::string> names;
+		for (const std::string &p : paths) {
+			names.push_back(texPlaceName(p) + (p == now ? "  (now)" : ""));
+		}
+		const std::string body = "Where Save textures puts them: this console's data folder (textures/<title ID>/dump "
+			"for the originals, saved-textures for the improved ones), or the same in a USB drive's OGBox folder, which "
+			"spares the console's own storage. If the USB drive chosen is not plugged in when a game starts, nothing is "
+			"saved." + std::string(paths.size() == 1 ? " No USB drive is plugged in now." : "");
+		openPopup("Textures saved on", body, names, [this, paths](int i) {
+			if (i < 0 || i >= static_cast<int>(paths.size())) {
+				return;
+			}
+			const ogbox::Option *o = ogbox::option("tex_save_place");
+			if (o) {
+				setValue(*o, paths[static_cast<size_t>(i)]);
+				pshakux_log("settings: tex_save_place = %s", paths[static_cast<size_t>(i)].c_str());
+			}
+		});
+	}
+
 	/* The hard disk manager's Keep saves in sync with...: a place (a share, a USB drive), Sync now,
 	 * or off. */
 	void hddSyncMenu()
@@ -10633,7 +10700,13 @@ public:
 		r.changed = forGame ? !own.empty() : (!o.text && v != o.def) || (o.text && !v.empty());
 		r.inherited = forGame && own.empty();
 		const ogbox::Option *op = &o;
-		if (o.text) {
+		if (std::string(o.key) == "tex_save_place") {
+			/* build IQ: chosen from a list (texPlaceMenu), not typed */
+			r.kind = ui::SetRow::Kind::Text;
+			r.value = texPlaceName(v);
+			r.placeholder = "This console";
+			a.press = [this]() { texPlaceMenu(); };
+		} else if (o.text) {
 			r.kind = ui::SetRow::Kind::Text;
 			r.value = v;
 			r.placeholder = std::string(o.key) == "insignia_dns" ? "46.101.64.175 (Insignia's)" : std::string(o.key) == "lan_peers"
@@ -11007,10 +11080,15 @@ public:
 					(key == "framegen_rate" && (pageValue("framegen") == "off" || pageValue("framegen").empty())) ||
 					(key == "vrr" && pageValue("output_refresh") != "120") ||
 					((key == "hdr_white" || key == "hdr_highlights") && pageValue("hdr") != "1") ||
-					((key == "tex_upscale_bc" || key == "tex_upscale_filter") &&
+					((key == "tex_upscale_bc" || key == "tex_upscale_filter" || key == "tex_upscale_work") &&
 						(pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
 					(key == "tex_upscale_sharp" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
 						pageValue("tex_upscale_filter") != "easu-rcas")) ||
+					((key == "tex_upscale_fp16" || key == "tex_upscale_spread") && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
+						pageValue("tex_upscale_filter") != "fsrcnn")) ||
+					(key == "tex_save_place" && (pageValue("tex_save").empty() || pageValue("tex_save") == "0")) ||
+					(key == "tex_pixelart" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
+						pageValue("tex_upscale_filter") == "builtin")) ||
 					(key == "kai_engine" && pageValue("network") != "kai") ||
 					(key == "lan_peers" && pageValue("network") != "lan") ||
 					(key == "save_sync_place" && pageValue("save_sync") != "1")) {
