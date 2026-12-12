@@ -286,13 +286,14 @@ std::vector<Option> makeOptions()
 		"For the FSR 1 + sharpening filter: how much AMD's sharpening adds to the upscaled textures.",
 		{ { "low", "Low" }, { "medium", "Medium" }, { "high", "High" } }, "medium", true });
 	/* FSRCNN in half precision (RTE's fsrcnn16, NC_HLE_RTE_FP16=1; the core enables shaderFloat16 for it):
-	 * colour within 3 in 255 of full precision on the PC. Off by default until a console shows its time
-	 * (build IM) */
+	 * colour within 3 in 255 of full precision on the PC. Half by default since build IM's console run
+	 * (54540019 at 6x: frames over 33 ms while loading 1 against Full's 9, the longest 38.7 ms against
+	 * 61.5); a device without shaderFloat16 computes in full precision whatever the choice */
 	o.push_back({ "tex_upscale_fp16", Section::Graphics, "FSRCNN precision",
 		"For the FSRCNN filter: Full computes the network in 32-bit numbers. Half uses 16-bit numbers, which "
-		"can be faster on the GPU, with colours at most 3 steps in 255 away from Full's. Where the GPU cannot "
-		"do it, Full is used.",
-		{ { "0", "Full" }, { "1", "Half" } }, "0", true });
+		"is faster on the PS5's GPU (the default), with colours at most 3 steps in 255 away from Full's. Where "
+		"the GPU cannot do it, Full is used.",
+		{ { "0", "Full" }, { "1", "Half" } }, "1", true });
 	/* 1.0.4: upscaled DXT textures kept in DXT (hakuX-native's tex/texbc.h; NC_HLE_TEXUP_BC=0 for RGBA8) */
 	o.push_back({ "tex_upscale_bc", Section::Graphics, "Upscaled texture format",
 		"For compressed (DXT) textures, which most games use: Compressed keeps the upscaled texture in the same "
