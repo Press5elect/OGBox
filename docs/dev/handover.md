@@ -234,6 +234,18 @@ console, above all whether Half is faster there. Default Full.
 
 ## Build IL: texture upscaling's work after the frame (core `351a56fe93`, OGBox `e0cd77e`)
 
+**IL's answer** (the owner's boot log `13e60e82`, identity `a79ebd7bb2e0aa1a`, `54540019` at 6x
+with FSRCNN, After the frame on; compared with `c00eee98`, the same build and game with it off):
+the side submission works on the console (`its work in a submission of its own, after the
+frame's`; every image by RTE, none by OGBox's own pass; no Vulkan error, no hang; 59.9 fps once
+loaded; a clean apply through a state and a clean exit). Like for like (a fresh start, 162 images
+in its first 20 s against 163): refreshes skipped 46 against 48, over 33 ms 9 against 13, over
+50 ms 2 against 5, the longest 61.9 ms against 73.5. After applying a setting (the state loaded,
+167 images made in its first 10 s at once): over 50 ms 7, the longest 68.6 ms. The presenter's
+own submit still waits 28-38 ms in the worst frames with it on: on the one ring its work queues
+behind the upscaling whichever submission carries it. So a smaller loading hitch on a fresh start,
+none shown after a state load; not a clear win. It stays a choice, default With the frame.
+
 The owner asked to run texture upscaling on a separate thread. The evidence first: GP's log
 (4x, FSRCNN) has the CPU recording 0.2 to 3 ms in 10 s in play and 65 to 67 ms in 10 s while
 an area loads, and RTE's GPU time 7.3, 14.0 and 16.7 ms in single frames: the GPU time, not
