@@ -203,6 +203,16 @@ FQ's questions, one per area:
 
 ## Build IM: FSRCNN in half precision (RTE `3b70ded`, core `95bd13c907`, OGBox `8617d70`)
 
+**IM's answer** (the owner's boot log `f404116b`, identity `68fc90479f59c0cb`, `54540019` at 6x
+with FSRCNN and After the frame; one fresh start with Full, then one with Half, the setting
+changed in between): the log says `FSRCNN yes, in 32 bits`, then `FSRCNN yes, in half
+precision`, so `shaderFloat16` is enabled and used on the console. Like for like (163 images in
+the first 20 s with Full, 163 with Half): refreshes skipped 47 against 33, over 33 ms 9 against
+1, over 50 ms 2 against 0, the longest 61.5 ms against 38.7; the hitch monitor's lines 72 against
+51; 59.9 fps once loaded in both; every image by RTE; no Vulkan error, a clean exit. One run of
+each: a clear gain, not yet a measured one per image (RTE logs one frame's GPU time per 10 s).
+Whether Half looks different: not reported yet.
+
 **IL's answer** (the owner's boot log `c00eee98`, "it works, proceed to next phase"): identity
 `a79ebd7bb2e0aa1a` (IL), `54540019` at 6x with FSRCNN: 220 images, about 1 GB, all by RTE, none
 by OGBox's own pass, 59.9 fps once loaded; while an area loaded RTE's GPU time reached 37 ms in a
