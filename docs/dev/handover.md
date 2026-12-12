@@ -204,6 +204,20 @@ FQ's questions, one per area:
 
 ## Build IN: FSRCNN spread over frames; Half the default (RTE `f7ccdb7`, core `65d64bc432`, OGBox `972ee71`)
 
+**IN's answer** (the owner's boot log `05be67a4`, identity `e1783a14542cdf63`, `54540019` at 6x
+with FSRCNN in half precision, After the frame and **Edge-keeping first**, one run of 392 s):
+`fsrcnn spread` on; the first 20 s made 64 + 103 images by the edge filter, and 61 + 97 were made
+again by fsrcnn in the same windows (3, then 9 waiting), 0 waiting from the fourth window on,
+none that could not be; every image by RTE; RTE's longest measured frame 8.6 ms (IM: up to 37).
+The presenter: 3 refreshes skipped in the whole run, all within the game's first 2 s (5.4-7.3 s,
+before any image was due: 27.1, 54.2 and 14.1 ms), then none in 385 s; its longest gap 8.4 ms in
+every 10 s window after the first. IM's Half run (All at once, the same start): 33 skipped, the
+longest 38.7 ms. 59.9 fps throughout; no Vulkan error; a clean exit. The CPU's recording rose
+(114 and 163 ms in the first two windows, against 69 and 83): the upgrades' recording, spread
+over frames. RTE's learnt costs a Mpx: edge-lanczos2 0.26-0.94 ms, fsrcnn 2.2-13.8 ms; the
+measured frames cluster at 0.51, 1.36, 2.5, 4.9 and 8.4 ms, so on the one ring the timestamps
+seem to take in other work too: rough, though the budget held.
+
 The owner, after IM's log: make Half the default, then the next phase, chosen as spreading
 FSRCNN's work (IM's and IL's logs: what remains is the burst while an area loads, 160 images in
 a few seconds, up to 16 images or 8 Mpx a frame).
