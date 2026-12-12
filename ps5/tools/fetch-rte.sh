@@ -23,7 +23,8 @@ root=$(dirname "$ps5")
 vendor="$root/vendor/rte"
 # 065ef4e65f (2026-12-11): FSRCNN (NC_HLE_RTE_ALGO=fsrcnn), 6x, the edge filter's code shared.
 # 3b70ded008 (2026-12-11): FSRCNN in half precision (NC_HLE_RTE_FP16=1).
-revision=3b70ded00800e7ba7ee012989626f8c7564185dd
+# f7ccdb73ab (2026-12-12): GPU statistics (rte_vk_gpu_stats) for FSRCNN's spread over frames.
+revision=f7ccdb73aba3944e7c25a2d5127606c52526114c
 source=${RTE_MIRROR:-https://github.com/Press5elect/RTE}
 [[ -d $source ]] && source=$(cd "$source" && pwd)
 

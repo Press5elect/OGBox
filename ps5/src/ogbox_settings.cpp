@@ -294,6 +294,15 @@ std::vector<Option> makeOptions()
 		"is faster on the PS5's GPU (the default), with colours at most 3 steps in 255 away from Full's. Where "
 		"the GPU cannot do it, Full is used.",
 		{ { "0", "Full" }, { "1", "Half" } }, "1", true });
+	/* FSRCNN spread over frames (hakuX-native vk/draw.c up_upgrades, NC_HLE_RTE_SPREAD=1): each image by
+	 * the edge filter first, FSRCNN's in its place later, in frames that make no new image, within 2 ms
+	 * of GPU time a frame by RTE's learnt cost a texel. Off by default until a console shows it (build IN) */
+	o.push_back({ "tex_upscale_spread", Section::Graphics, "FSRCNN loading",
+		"For the FSRCNN filter: All at once makes each texture with FSRCNN as soon as it is ready, so many "
+		"at once (while a new area loads) can hold the picture back. Edge-keeping first gives each texture "
+		"the quick Edge-keeping filter at once, then redraws it with FSRCNN a few at a time while nothing "
+		"else is being made.",
+		{ { "0", "All at once" }, { "1", "Edge-keeping first" } }, "0", true });
 	/* 1.0.4: upscaled DXT textures kept in DXT (hakuX-native's tex/texbc.h; NC_HLE_TEXUP_BC=0 for RGBA8) */
 	o.push_back({ "tex_upscale_bc", Section::Graphics, "Upscaled texture format",
 		"For compressed (DXT) textures, which most games use: Compressed keeps the upscaled texture in the same "
@@ -880,7 +889,7 @@ const std::vector<Group> &layout()
 		{ Page::Picture, "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
 		{ Page::Picture, "Texture filtering", { "aniso", "lod_bias", "tex_role" } },
 		{ Page::Picture, "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
-			"tex_upscale_fp16", "tex_upscale_bc", "tex_upscale_work", "alpha_aa" } },
+			"tex_upscale_fp16", "tex_upscale_spread", "tex_upscale_bc", "tex_upscale_work", "alpha_aa" } },
 		{ Page::Picture, "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "glow_rule", "ao",
 			"ao_strength", "ao_radius", "ao_near", "ao_far", "ao_fov" } },
 		// ---- Performance and sound: what a player tunes most
@@ -1301,6 +1310,9 @@ std::vector<std::string> Settings::coreArgs() const
 			}
 			if (filter == "fsrcnn" && value("tex_upscale_fp16") == "1") {
 				a.push_back("NC_HLE_RTE_FP16=1");
+			}
+			if (filter == "fsrcnn" && value("tex_upscale_spread") == "1") {
+				a.push_back("NC_HLE_RTE_SPREAD=1");
 			}
 			if (filter == "easu-rcas") {
 				const std::string s = value("tex_upscale_sharp");
