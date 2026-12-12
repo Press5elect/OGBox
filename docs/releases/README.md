@@ -6,7 +6,7 @@ fixed, what was tested on a PS5, the installation steps, and the build's version
 
 | Release | Date | Main points |
 | --- | --- | --- |
-| [`v1.1.3`](v1.1.3.md) | 2026-12-12 | MSAA leaves rendered textures at 1x: `54540019`'s shadows right with MSAA on |
+| [`v1.1.3`](v1.1.3.md) | 2026-12-12 | Texture upscaling 6x, FSRCNN and Real-ESRGAN (the default filter), Save textures, xBRZ for pixel art; Headset sound on the controller speaker; MSAA leaves rendered textures at 1x: `54540019`'s shadows right with MSAA on |
 | [`v1.1.2`](v1.1.2.md) | 2026-12-11 | What's New page; settings grouped by subject; a clearer quick menu and faster Apply; `4B4E0004`'s pause screen at 2x+, states in `4553000F` |
 | [`v1.1.1`](v1.1.1.md) | 2026-12-10 | MSAA at a fraction of the GPU time; no bright edge at 2x-4x; a new startup video; fixes from other hakuX forks and new mods |
 | [`v1.1.0`](v1.1.0.md) | 2026-12-09 | MSAA; Auto language from the PS5; full LTO and smoother 120 Hz pacing; `4D530021` past its relaunch, `4D53004B` fixes and mods |

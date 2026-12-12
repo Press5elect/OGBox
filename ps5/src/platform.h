@@ -113,6 +113,15 @@ void audio_stop(void);
 typedef void (*mic_fn)(int player, const int16_t *samples, int count, unsigned rate, void *user);
 void mic_set(uint32_t players, mic_fn fn, void *user);
 
+/* OGBox 1.1.3: the speakers of the players in `players` (bit n: player n), each their own user's
+ * controller speaker (sceAudioOut's pad speaker port): a thread a player asks fn for 256 mono
+ * 48 kHz samples at a time and plays them, the port pacing it. state is told when a player's
+ * port opens (true) and when it closes or is refused (false). 0 closes them all. fn and state
+ * run on those threads. The host build has none. */
+typedef void (*padspk_fn)(int player, int16_t *samples, int count, void *user);
+typedef void (*padspk_state_fn)(int player, bool open, void *user);
+void padspk_set(uint32_t players, padspk_fn fn, padspk_state_fn state, void *user);
+
 #ifdef __cplusplus
 }
 #endif

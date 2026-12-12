@@ -592,3 +592,109 @@ mic_set(uint32_t players, mic_fn fn, void *user)
       }
    }
 }
+
+/* ------------------------------------------------------- the pad speakers */
+
+/* OGBox 1.1.3: a player's controller speaker: their user's sceAudioOut port of type 4 (the pad
+ * speaker), 48 kHz, 256 samples a grain, 16-bit mono (format 0), else stereo (format 1) with the
+ * sample twice. sceAudioOutOutput blocks while the grain before plays, which paces the thread. A
+ * refused port is tried again every 3 s, said the first few times; state hears each open and
+ * close, so the caller can play the sound elsewhere meanwhile. */
+#define SPK_GRAIN 256
+
+static struct spk_player {
+   pthread_t thread;
+   atomic_bool wanted, running;
+} spk_players[PAD_PLAYERS];
+static padspk_fn spk_take;
+static padspk_state_fn spk_state;
+static void *spk_user;
+
+static void *
+spk_main(void *arg)
+{
+   const int player = (int)(intptr_t)arg;
+   struct spk_player *m = &spk_players[player];
+   pshakux_priority_set(PSHAKUX_ROLE_SOUND);
+   int16_t mono[SPK_GRAIN] __attribute__((aligned(64)));
+   int16_t stereo[SPK_GRAIN * 2] __attribute__((aligned(64)));
+   int32_t port = -1;
+   bool is_stereo = false;
+   unsigned failures = 0;
+   while (atomic_load(&m->wanted)) {
+      if (port < 0) {
+         const struct pad_player_state *st = pad_state(player);
+         const int32_t user = st ? st->user : -1;
+         if (user < 0) {
+            sceKernelUsleep(500000);
+            continue;
+         }
+         static const uint32_t formats[] = {0, 1};   /* mono, stereo */
+         for (unsigned i = 0; i < 2 && port < 0; i++) {
+            port = sceAudioOutOpen(user, 4, 0, SPK_GRAIN, 48000, formats[i]);
+            is_stereo = formats[i] == 1;
+            if (failures < 4 || port >= 0)
+               say("controller speaker: player %d (user %d), %s: %s 0x%08x", player + 1, (int)user,
+                   formats[i] ? "stereo" : "mono", port >= 0 ? "open" : "refused", (unsigned)port);
+         }
+         if (port < 0) {
+            failures++;
+            sceKernelUsleep(3000000);
+            continue;
+         }
+         if (spk_state)
+            spk_state(player, true, spk_user);
+      }
+      memset(mono, 0, sizeof(mono));
+      if (spk_take)
+         spk_take(player, mono, SPK_GRAIN, spk_user);
+      const void *out = mono;
+      if (is_stereo) {
+         for (int i = 0; i < SPK_GRAIN; i++)
+            stereo[2 * i] = stereo[2 * i + 1] = mono[i];
+         out = stereo;
+      }
+      const int rc = sceAudioOutOutput(port, out);
+      if (rc < 0) {
+         say("controller speaker: player %d: sceAudioOutOutput 0x%08x", player + 1, (unsigned)rc);
+         (void)sceAudioOutClose(port);
+         port = -1;
+         if (spk_state)
+            spk_state(player, false, spk_user);
+         sceKernelUsleep(1000000);
+      }
+   }
+   if (port >= 0) {
+      (void)sceAudioOutClose(port);
+      if (spk_state)
+         spk_state(player, false, spk_user);
+      say("controller speaker: player %d closed", player + 1);
+   }
+   atomic_store(&m->running, false);
+   return NULL;
+}
+
+void
+padspk_set(uint32_t players, padspk_fn fn, padspk_state_fn state, void *user)
+{
+   spk_take = fn;
+   spk_state = state;
+   spk_user = user;
+   for (int p = 0; p < PAD_PLAYERS; p++) {
+      struct spk_player *m = &spk_players[p];
+      const bool want = (players >> p) & 1;
+      atomic_store(&m->wanted, want);
+      if (!want || atomic_load(&m->running))
+         continue;
+      if (m->thread) {
+         pthread_join(m->thread, NULL);
+         m->thread = 0;
+      }
+      atomic_store(&m->running, true);
+      if (pthread_create(&m->thread, NULL, spk_main, (void *)(intptr_t)p) != 0) {
+         say("controller speaker: player %d: no thread", p + 1);
+         atomic_store(&m->running, false);
+         m->thread = 0;
+      }
+   }
+}

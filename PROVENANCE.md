@@ -105,6 +105,17 @@ The following components contain OGBox's own PS5 implementation work, written by
 - **MSAA leaves rendered textures at 1x** (1.1.3), in hakuX-native `tiers16` and the patch: a pass
   on a swizzled target (a texture the game renders, never the frame shown) is not multisampled
   (`hw/xbox/hle/vk/back.c` `ms_pass`).
+- **Texture upscaling 6x, its trained filters and saved textures** (1.1.3), in hakuX-native
+  `tiers16` and the patch: 6x images in RGBA8 within 2 GiB; RTE's FSRCNN (full or half precision)
+  and Real-ESRGAN, each texture made with the edge-keeping filter first and redrawn in the
+  background a few at a time; xBRZ for point-sampled textures; the upscaling's work submitted after
+  the frame's; each Real-ESRGAN image saved and read back at the next start, below an HD pack's
+  (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`; the settings and the saved-textures folder in
+  `ps5/src/ogbox_settings.cpp` and `ps5/src/ogbox_main.cpp`).
+- **Headset sound on the controller speaker** (1.1.3): the Communicator's voice for each player
+  on their controller's speaker port, and left out of the TV's sound while it is open
+  (`ps5/src/platform.c` `padspk_set`, `ps5/hakux/apu/out_ps5.c` `ogbox_xblc_on_pad`,
+  `ps5/src/core/hakux_core.c` `pshx_core_headset_take`).
 - **A scaled surface sampled point by point** (1.1.2), in hakuX-native `tiers15` and the patch: a
   point-sampled lookup of a surface drawn at a render scale takes the console's texel
   (`hw/xbox/hle/shader/psh.c`, `ff.h` `HLE_SCALED_POINT_GLSL`).
