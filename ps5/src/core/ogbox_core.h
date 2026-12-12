@@ -92,6 +92,10 @@ void pshx_core_set_players(unsigned mask);
  * player's microphone samples for it, at any rate. */
 void pshx_core_set_communicators(unsigned mask);
 void pshx_core_mic(unsigned player, const int16_t *samples, unsigned count, unsigned rate);
+/* OGBox 1.1.3: a player's Communicator voice played on their controller's speaker: on, the game's
+ * sound leaves it out; take gives `count` (at most 1024) 48 kHz mono samples of it. */
+void pshx_core_headset_on_pad(unsigned player, bool on);
+void pshx_core_headset_take(unsigned player, int16_t *mono, unsigned count);
 /* The rumble the title asked of a player's controller: the large and the small motor, 0..1. */
 void pshx_core_rumble(unsigned player, float *large, float *small);
 

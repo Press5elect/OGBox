@@ -1330,6 +1330,8 @@ public:
 	bool commOn{ false }, commSaid{ false };   // 1.0.8: Settings > Controller > Xbox Communicator
 	std::atomic<int> micPercent{ 100 };
 	uint32_t micPlayers{ 0 };
+	bool headsetOnPad{ true };      // 1.1.3: Settings > Controller > Headset sound (Controller speaker)
+	uint32_t spkPlayers{ 0 };       // 1.1.3: the players whose controller speaker plays their headset
 	float buzzLarge{ 0.0f }, buzzSmall{ 0.0f };   // 0.0.9: the buzz's motors (player 1's, until buzzUntil)
 	uint32_t lightBarWas[PAD_PLAYERS]{ 1u << 31, 1u << 31, 1u << 31, 1u << 31 };   // 0.0.9: as last set (bit 31: none)
 	uint32_t lightBarPlayers{ 0 };            // the controllers the light bars were set for
@@ -4751,6 +4753,13 @@ public:
 			micPlayers = wantMic;
 			mic_set(wantMic, micToCore, this);
 			pshakux_log("ogbox: microphones for players 0x%x", wantMic);
+		}
+		/* 1.1.3: and their headset's voice on their own controller's speaker (Headset sound) */
+		const uint32_t wantSpk = commOn && headsetOnPad ? connected : 0u;
+		if (wantSpk != spkPlayers) {
+			spkPlayers = wantSpk;
+			padspk_set(wantSpk, headsetFromCore, headsetPortState, this);
+			pshakux_log("ogbox: headset sound on the controller speakers of players 0x%x", wantSpk);
 		}
 		/* 0.1.53: player 1's OPTIONS opens the quick menu (or, held, in the "OPTIONS held" mode); the
 		 * menu and its screens have the controller, and the game gets none while it is open */
@@ -10513,6 +10522,7 @@ public:
 		/* 1.0.8: the Xbox Communicator in every controller's slot A (the core plugs it in at the start,
 		 * or now, as the game sees one plugged in); the microphones follow the players (feedControllers) */
 		const bool comm = prefs.on("comm");
+		headsetOnPad = prefs.value("comm_out") != "tv";
 		const std::string mv = prefs.value("comm_volume");
 		micPercent.store(mv.empty() ? 100 : std::max(0, std::min(400, std::atoi(mv.c_str()))));
 		if (comm != commOn || !commSaid) {
@@ -10521,6 +10531,19 @@ public:
 			pshx_core_set_communicators(comm ? 0xFu : 0u);
 			pshakux_log("ogbox: Xbox Communicator %s (microphone volume %d%%)", comm ? "on" : "off", micPercent.load());
 		}
+	}
+
+	/* 1.1.3: a grain of a player's headset voice for their controller's speaker (padspk_set's thread);
+	 * while their port is open the game's sound leaves the voice out, and takes it again when it closes
+	 * or is refused, so it is heard somewhere either way. */
+	static void headsetFromCore(int player, int16_t *samples, int count, void *)
+	{
+		pshx_core_headset_take(static_cast<unsigned>(player), samples, static_cast<unsigned>(count));
+	}
+	static void headsetPortState(int player, bool open, void *)
+	{
+		pshx_core_headset_on_pad(static_cast<unsigned>(player), open);
+		pshakux_log("ogbox: player %d's headset sound on %s", player + 1, open ? "the controller speaker" : "the TV");
 	}
 
 	/* A player's microphone block for their Communicator, at the Microphone volume (mic_set's thread). */
@@ -11087,6 +11110,7 @@ public:
 					((key == "tex_upscale_fp16" || key == "tex_upscale_spread") && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
 						pageValue("tex_upscale_filter") != "fsrcnn")) ||
 					(key == "tex_save_place" && (pageValue("tex_save").empty() || pageValue("tex_save") == "0")) ||
+					(key == "comm_out" && pageValue("comm") != "1") ||
 					(key == "tex_pixelart" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
 						pageValue("tex_upscale_filter") == "builtin")) ||
 					(key == "kai_engine" && pageValue("network") != "kai") ||

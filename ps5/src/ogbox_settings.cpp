@@ -316,12 +316,13 @@ std::vector<Option> makeOptions()
 	/* Texture upscaling's GPU work in a submission of its own after the frame's (hakuX-native vk/back.c,
 	 * NC_HLE_TEXUP_SIDE=1): the console's RADV has one ring (its compute queues share the graphics
 	 * ring), so the work cannot run beside the game's; after the frame, the picture is not held back
-	 * by it. Off by default until a console shows it (build IL) */
+	 * by it. After the frame by default since build IL's console run (log 13e60e82: it works, a
+	 * smaller loading hitch on a fresh start, none after a state load; the owner asked for it on) */
 	o.push_back({ "tex_upscale_work", Section::Graphics, "Texture upscaling work",
 		"When the GPU draws the upscaled textures. With the frame: before the picture is shown, so a frame "
 		"that makes many of them (while a new area loads) is shown later. After the frame: once the picture "
 		"has gone to the screen, while the next frame is being prepared.",
-		{ { "0", "With the frame" }, { "1", "After the frame" } }, "0", true });
+		{ { "0", "With the frame" }, { "1", "After the frame" } }, "1", true });
 	/* xBRZ for textures a game samples with point (nearest) magnification: pixel art, fonts, menus
 	 * (RTE's xbrz, hakuX-native vk/draw.c NC_HLE_RTE_PIXELART=1). Those textures were never upscaled
 	 * before (no smooth filter suits them); now they get xBRZ's image, and point stages sample no
@@ -488,8 +489,15 @@ std::vector<Option> makeOptions()
 		 * hearing that player's DualSense microphone; its speaker in the game's sound. Off until a
 		 * console has shown it working. */
 		add("comm", "Xbox Communicator", "A headset in each controller's first slot, for games with voice chat: the "
-			"game hears your DualSense's microphone (or a headset on it), and the voices it plays come out with "
-			"its sound.", kOnOff, "0");
+			"game hears your DualSense's microphone (or a headset on it), and the voices it plays come out where "
+			"Headset sound says.", kOnOff, "0");
+		/* 1.1.3: the Communicator's speaker on each player's own controller speaker (platform.c
+		 * padspk_set), as the headset's voice was the player's alone on the console; with the TV's
+		 * sound where the console refuses the port, and when TV is chosen */
+		add("comm_out", "Headset sound", "Where the voices a game plays to the Xbox headset come out (a game that "
+			"talks to you through it, or voice chat): your controller's speaker, or the TV with the game's "
+			"sound. If the controller's speaker cannot be used, they come out of the TV.",
+			{ { "pad", "Controller speaker" }, { "tv", "TV" } }, "pad");
 		add("comm_volume", "Microphone volume", "How loud your microphone is to the game.", { { "25", "25%" }, { "50", "50%" },
 			{ "75", "75%" }, { "100", "100%" }, { "150", "150%" }, { "200", "200%" }, { "300", "300%" }, { "400", "400%" } },
 			"100");
@@ -935,7 +943,7 @@ const std::vector<Group> &layout()
 		{ Page::Controller, "Sticks and triggers", { "pad_sticks", "pad_invert_ly", "pad_invert_ry", "pad_dead_l", "pad_dead_r",
 			"pad_dead_t" } },
 		{ Page::Controller, "Rumble", { "pad_rumble" } },
-		{ Page::Controller, "Voice", { "comm", "comm_volume" } },
+		{ Page::Controller, "Voice", { "comm", "comm_out", "comm_volume" } },
 		// ---- XBOX: the Xbox's own settings, as its dashboard has them
 		{ Page::Xbox, "", { "language" } },
 		{ Page::Xbox, "Video", { "av_pack", "screen_format", "480p", "720p", "1080i", "pal60" } },

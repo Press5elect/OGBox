@@ -140,3 +140,12 @@ mic_set(uint32_t players, mic_fn fn, void *user)
    (void)fn;
    (void)user;
 }
+
+void
+padspk_set(uint32_t players, padspk_fn fn, padspk_state_fn state, void *user)
+{
+   (void)players;
+   (void)fn;
+   (void)state;
+   (void)user;
+}

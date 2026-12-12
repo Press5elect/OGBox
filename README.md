@@ -112,9 +112,11 @@ Settings, or the quick menu), and a change applies at once, even in a game.
 
 **Voice chat:** Settings > Controller > **Xbox Communicator** puts an Xbox Live Communicator (the
 Xbox's headset) in each player's controller. Games with voice chat then hear that player's
-DualSense microphone, or a headset plugged into the DualSense, and the voices they play come out
-with the game's sound. **Microphone volume** sets how loud you are to the game. It is off by
-default.
+DualSense microphone, or a headset plugged into the DualSense. The voices a game plays to the
+headset (voice chat, or a game that talks to you through it) come out of that player's controller
+speaker; **Headset sound** can put them on the TV with the game's sound instead, and they go there
+too if the controller's speaker can't be used. **Microphone volume** sets how loud you are to the
+game. It is off by default.
 
 ### Updates
 

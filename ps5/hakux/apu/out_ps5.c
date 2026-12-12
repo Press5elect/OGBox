@@ -48,6 +48,21 @@ static struct {
     uint32_t callbacks, short_callbacks;
 } g_out = {.port = -1};
 
+/* OGBox 1.1.3: the players whose Communicator's voice their controller's speaker plays (bit n:
+ * player n + 1; hakux_core.c pshx_core_headset_on_pad): fill leaves it out of the game's sound */
+static uint32_t g_xblc_on_pad;
+
+void ogbox_xblc_on_pad(unsigned player, bool on)
+{
+    if (player < 4) {
+        if (on) {
+            __atomic_fetch_or(&g_xblc_on_pad, 1u << player, __ATOMIC_ACQ_REL);
+        } else {
+            __atomic_fetch_and(&g_xblc_on_pad, ~(1u << player), __ATOMIC_ACQ_REL);
+        }
+    }
+}
+
 int apu_out_queued(void)
 {
     return (int)(apu_ld_acq(&g_out.head) - apu_ld_acq(&g_out.tail));
@@ -95,9 +110,13 @@ static void fill(uint8_t *grain, int bytes)
         apu_inc(&g_out.short_callbacks);
         memset(grain + n, 0, (size_t)(bytes - n));
     }
-    /* OGBox 1.0.8: the Xbox Live Communicators' speakers (native/dev/xblc.c), into the game's sound */
+    /* OGBox 1.0.8: the Xbox Live Communicators' speakers (native/dev/xblc.c), into the game's sound;
+     * 1.1.3: not a player's whose controller speaker plays it (ogbox_xblc_on_pad) */
+    const uint32_t on_pad = __atomic_load_n(&g_xblc_on_pad, __ATOMIC_ACQUIRE);
     for (unsigned p = 0; p < 4; p++) {
-        nc_xblc_speaker_mix(p, (int16_t *)grain, (unsigned)bytes / OUT_FRAME_BYTES, OUT_RATE);
+        if (!(on_pad >> p & 1)) {
+            nc_xblc_speaker_mix(p, (int16_t *)grain, (unsigned)bytes / OUT_FRAME_BYTES, OUT_RATE);
+        }
     }
     pthread_cond_broadcast(g_out.wake);
 }
