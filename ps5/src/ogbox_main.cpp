@@ -1330,7 +1330,7 @@ public:
 	bool commOn{ false }, commSaid{ false };   // 1.0.8: Settings > Controller > Xbox Communicator
 	std::atomic<int> micPercent{ 100 };
 	uint32_t micPlayers{ 0 };
-	bool headsetOnPad{ true };      // 1.1.3: Settings > Controller > Headset sound (Controller speaker)
+	bool headsetOnPad{ false };     // 1.1.3: Settings > Controller > Headset sound (TV by default)
 	uint32_t spkPlayers{ 0 };       // 1.1.3: the players whose controller speaker plays their headset
 	float buzzLarge{ 0.0f }, buzzSmall{ 0.0f };   // 0.0.9: the buzz's motors (player 1's, until buzzUntil)
 	uint32_t lightBarWas[PAD_PLAYERS]{ 1u << 31, 1u << 31, 1u << 31, 1u << 31 };   // 0.0.9: as last set (bit 31: none)
@@ -10522,7 +10522,7 @@ public:
 		/* 1.0.8: the Xbox Communicator in every controller's slot A (the core plugs it in at the start,
 		 * or now, as the game sees one plugged in); the microphones follow the players (feedControllers) */
 		const bool comm = prefs.on("comm");
-		headsetOnPad = prefs.value("comm_out") != "tv";
+		headsetOnPad = prefs.value("comm_out") == "pad";
 		const std::string mv = prefs.value("comm_volume");
 		micPercent.store(mv.empty() ? 100 : std::max(0, std::min(400, std::atoi(mv.c_str()))));
 		if (comm != commOn || !commSaid) {

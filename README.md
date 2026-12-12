@@ -10,9 +10,14 @@ a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made 
 and it was called PSHakuX up to version 0.1.5.
 
 **What's new in 1.1.3:**
-- Shadows drawn right with MSAA on: hard-edged dark wedges no longer spread over the scene.
-- MSAA leaves the textures a game draws into itself (shadows, reflections) at 1x; the picture on
-  screen keeps it.
+- Texture upscaling 6x, and two trained filters, FSRCNN and Real-ESRGAN (now the default), each
+  shown with Edge-keeping first and redrawn in the background, so loading doesn't stutter.
+- Save textures: keep Real-ESRGAN's textures for the next start, or save the originals for an HD
+  pack, on the console or a USB drive. Upscale pixel art and text with xBRZ (off by default).
+- Headset sound: with Xbox Communicator on, the headset's voices can play from each player's
+  controller speaker instead of the TV.
+- Shadows drawn right with MSAA on: hard-edged dark wedges no longer spread over the scene. MSAA
+  leaves the textures a game draws into itself (shadows, reflections) at 1x.
 
 **Latest release: [v1.1.3](https://github.com/Press5elect/OGBox/releases/tag/v1.1.3).** Download
 `OGBox-v1.1.3.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
@@ -113,9 +118,9 @@ Settings, or the quick menu), and a change applies at once, even in a game.
 **Voice chat:** Settings > Controller > **Xbox Communicator** puts an Xbox Live Communicator (the
 Xbox's headset) in each player's controller. Games with voice chat then hear that player's
 DualSense microphone, or a headset plugged into the DualSense. The voices a game plays to the
-headset (voice chat, or a game that talks to you through it) come out of that player's controller
-speaker; **Headset sound** can put them on the TV with the game's sound instead, and they go there
-too if the controller's speaker can't be used. **Microphone volume** sets how loud you are to the
+headset (voice chat, or a game that talks to you through it) come out of the TV with the game's
+sound; **Headset sound** can put them on that player's controller speaker instead (they go back to
+the TV if the controller's speaker can't be used). **Microphone volume** sets how loud you are to the
 game. It is off by default.
 
 ### Updates

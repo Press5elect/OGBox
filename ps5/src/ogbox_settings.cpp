@@ -491,13 +491,14 @@ std::vector<Option> makeOptions()
 		add("comm", "Xbox Communicator", "A headset in each controller's first slot, for games with voice chat: the "
 			"game hears your DualSense's microphone (or a headset on it), and the voices it plays come out where "
 			"Headset sound says.", kOnOff, "0");
-		/* 1.1.3: the Communicator's speaker on each player's own controller speaker (platform.c
-		 * padspk_set), as the headset's voice was the player's alone on the console; with the TV's
-		 * sound where the console refuses the port, and when TV is chosen */
+		/* 1.1.3: the Communicator's speaker on the TV with the game's sound (the default, as the owner
+		 * chose after test build IS), or on each player's own controller speaker (platform.c
+		 * padspk_set; IS's log 3eace623: the port refused 0x8026000f at first, open on the retry 3 s
+		 * later); the TV's sound where the console refuses the port */
 		add("comm_out", "Headset sound", "Where the voices a game plays to the Xbox headset come out (a game that "
-			"talks to you through it, or voice chat): your controller's speaker, or the TV with the game's "
-			"sound. If the controller's speaker cannot be used, they come out of the TV.",
-			{ { "pad", "Controller speaker" }, { "tv", "TV" } }, "pad");
+			"talks to you through it, or voice chat): the TV with the game's sound, or your controller's "
+			"speaker. If the controller's speaker cannot be used, they come out of the TV.",
+			{ { "tv", "TV" }, { "pad", "Controller speaker" } }, "tv");
 		add("comm_volume", "Microphone volume", "How loud your microphone is to the game.", { { "25", "25%" }, { "50", "50%" },
 			{ "75", "75%" }, { "100", "100%" }, { "150", "150%" }, { "200", "200%" }, { "300", "300%" }, { "400", "400%" } },
 			"100");

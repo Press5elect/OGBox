@@ -6,6 +6,19 @@ installation, the build's versions and checksum) are its page in this folder: se
 
 ## 1.1.3
 
+Added
+- Texture upscaling 6x (2 GB of the GPU's memory; with any filter but Built-in, which makes 4x).
+- Texture upscaling filters FSRCNN and Real-ESRGAN, trained networks that redraw detail; Real-ESRGAN
+  is now the default filter. Each texture shows Edge-keeping first and is redrawn in the background.
+- Settings > Graphics > Textures: FSRCNN precision (Half by default), FSRCNN loading (Edge-keeping
+  first by default), Texture upscaling work (After the frame by default), and Upscale pixel art and
+  text (xBRZ, off by default).
+- Save textures (Off, Originals, Improved) in place of Dump textures: Improved keeps each texture
+  Real-ESRGAN redraws and uses it the next time the game starts. Textures saved on: this console or
+  a USB drive.
+- Settings > Controller > Voice > Headset sound: with Xbox Communicator on, the headset's voices on
+  the TV (the default) or on each player's controller speaker.
+
 Changed
 - MSAA leaves the textures a game draws into itself (shadows, reflections, blur buffers) at 1x;
   the picture on screen keeps it.
