@@ -35,8 +35,8 @@ and `ui-nexus`).
 | `/home/user/hakux-native` | `tiers12` = `wg-inplace` (**pushed**, the owner's word, with `wg-glow`; the repository is now `Press5elect/hakuX-native`, the old address redirects) on `wg-glow` `734d3bbf47` | `d2dcec7e18`: the push-buffer line's counts from 0 for a new decoder. Below it `5067261a20` (build GU): `nc_core_reboot`, the guest's XBE switch in process behind `NC_XBE_INPLACE=1` |
 | `/home/user/hakux-native` | `wg-glow` (local, not pushed: this session's GitHub access is OGBox's; main's `ps5.patch` is made from it) on `0da5553` | `734d3bbf47` (build GR): signed target channels filtered in signed space, the glow rule on by default. Below it `b1d79a904c` (build GQ): `NC_HLE_GLOWRULE`, `target made:` / `target read:` logging above 1x |
 | `/home/user/OGBox` (second line of work) | `claude/vigilant-dijkstra-wadihm` (pushed) | Main 1.1.2 (`7b4ae08`) merged in, + FSRCNN and 6x texture upscaling (build IK: the filter choice, the 6x choice, RTE pinned at `065ef4e65f`; section "Build IK") + `e0cd77e` (build IL: Texture upscaling work, `ps5.patch` from core `351a56fe93`; section "Build IL"). GP (FSRCNN on 1.0.8) **confirmed** on a console |
-| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed through `ffa409f`; `7ea50b9a8a`, `68982d824d` and `351a56fe93` local until the owner's word) | `351a56fe93` (build IL): texture upscaling after the frame, `NC_HLE_TEXUP_SIDE=1` (section "Build IL"). Below it `68982d824d` (build IK): texture upscaling 6x (section "Build IK"). Below it `7ea50b9a8a`: `tiers16` (`5e408ba52e`) merged with `ffa409f` (`fsrcnn` among `NC_HLE_RTE_ALGO`'s names in the log lines). Below it `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
-| `/home/user/RTE` | `main` and `claude/vigilant-dijkstra-wadihm` (both pushed at `065ef4e`, the owner's word) | `cbd1970`: FSRCNN (step 5); `e3bcec4`: 6x; `065ef4e`: the README on Crux2's adapter. OGBox main pins `13fefc06f3`; the work branch (`claude/vigilant-dijkstra-wadihm`) pins `065ef4e65f`. `fetch-rte.sh` fetches from GitHub (`RTE_MIRROR` for a local clone) |
+| `/home/user/hakux-native` | `claude/vigilant-dijkstra-wadihm` (pushed through `65d64bc432`; `9b637cec3d` local until the owner's word) | `9b637cec3d` (build IO): `up_esr`, Real-ESRGAN spread over frames (section "Build IO"). Earlier: `351a56fe93` (build IL): texture upscaling after the frame, `NC_HLE_TEXUP_SIDE=1` (section "Build IL"). Below it `68982d824d` (build IK): texture upscaling 6x (section "Build IK"). Below it `7ea50b9a8a`: `tiers16` (`5e408ba52e`) merged with `ffa409f` (`fsrcnn` among `NC_HLE_RTE_ALGO`'s names in the log lines). Below it `0da5553`: the Xbox Live Communicator (`native/dev/xblc.c`) and isochronous TDs in the OHCI, USB state v2 (build GO; `ps5.patch` on the work branch is made from it, since `ps5/cmake/hakux.cmake` names `xblc.c`). Below it `f6aba00`: a state's load puts back only the config area's cache drive table, never the console's Xbox Live accounts (`native/state/cache.c`, `tests/statecache`). Below it `ee445cb`: hard disk files parked past 128 open (`native/kernel/io_hostfd.h`, test `tests/native/linux/hostfd.c`; issue 37). Below it `af3951a`: texture upscaling's images made by RTE under `HLE_RTE` (`hw/xbox/hle/vk/draw.c`, `native/cmake/hle.cmake`); DXT slots' LOD shift read from `p->shift` (was an uninitialized local). Not in ps5.patch on main; GJ swaps it in |
+| `/home/user/RTE` | `main` and `claude/vigilant-dijkstra-wadihm` (pushed through `f7ccdb7`; `8d8b469`..`0eb75f7` local until the owner's word) | `0eb75f7` (build IO): Real-ESRGAN, its weights, shaders and the network in steps (section "Build IO"); `3443498`: the README on the BC test and old lavapipe. Earlier: `cbd1970`: FSRCNN (step 5); `e3bcec4`: 6x; `065ef4e`: the README on Crux2's adapter. OGBox main pins `13fefc06f3`; the work branch (`claude/vigilant-dijkstra-wadihm`) pins `065ef4e65f`. `fetch-rte.sh` fetches from GitHub (`RTE_MIRROR` for a local clone) |
 | `/home/user/hakux-native` | `wg-tu` (pushed) on `wg-sharp` (`80eabc096d`, pushed) | `c3b1425fa1`: a title update's XBE found under its own title ID; `ufind`/`ucount` manifest lines applied to it. `ps5/patches/hakux/ps5.patch` on main is made from it |
 | (lost) | `wg-defrag`, `wg-hotblock`, `ui-nexus` | Local only on a replaced machine, gone: `d1dc9ce009` (a defrag blit fix, never tested), `4b34329ba4` (build FX, no benefit shown), `48d3e67` (the Nexus Core theme, build FO, never answered). Rebuild only if asked |
 | hakux-native | `fq-work` (pushed, `4dbb4dab98`) | FQ to FT's core, superseded by `wg-sharp` |
@@ -97,6 +97,7 @@ xbased (crazyriddler/xbased, GPL-3.0-or-later) 1.3.0 (`3fe6f76`, 2026-12-08; its
 
 | Tag | What | Question |
 | --- | --- | --- |
+| IO (ZIP sha256 starts `8f64068f42383289`, identity `4bf2c8f78f02cec4`; branch `claude/vigilant-dijkstra-wadihm`) | IN + Edge-keeping first the default + Texture upscaling filter **Real-ESRGAN** (RTE `0eb75f7`, core `9b637cec3d`; section "Build IO") | Texture upscaling 4x (then 6x) with Real-ESRGAN, After the frame: does the game stay smooth while an area loads, and do textures turn into Real-ESRGAN's one at a time afterwards, with no flicker, wrong texture or Vulkan error? Sharper or cleaner than FSRCNN in the same spot? The log: `RTE: esr spread: ...`, the 10 s lines `N esr networks begun, M let go, X M layer texels; one in flight` and `N images made again by esr`, and `esr a layer and source texel X ns` (the first measured cost on the console: how long a texture takes) |
 | IN (ZIP sha256 starts `abb1bb33bab381d8`, identity `e1783a14542cdf63`; branch `claude/vigilant-dijkstra-wadihm`) | IM + FSRCNN precision **Half by default** + Graphics > Textures > **FSRCNN loading**: All at once (default) or Edge-keeping first (RTE `f7ccdb7`, core `65d64bc432`; section "Build IN") | 6x with FSRCNN (Half), a fresh start into an area that loads: Edge-keeping first against All at once. Fewer frames over 33 ms while loading? Do textures turn sharper a few at a time afterwards, with no flicker or wrong texture? The log: `RTE: fsrcnn spread: ...`, the 10 s lines `N images made again by fsrcnn ..., K waiting` (K should fall to 0) and `a Mpx: edge-lanczos2 X ms, fsrcnn Y ms` (the first measured costs on the console) |
 | IM (ZIP sha256 starts `7baa4fb4e99db90e`, identity `68fc90479f59c0cb`; branch `claude/vigilant-dijkstra-wadihm`) | IL + Graphics > Textures > **FSRCNN precision**: Full (default) or Half (RTE `3b70ded`'s `fsrcnn16`; section "Build IM") | Texture upscaling 4x or 6x with FSRCNN, Half against Full in the same spot: the 10 s `RTE:` GPU lines while an area loads (lower with Half?) and the textures (any difference visible?). The log: `rte: FSRCNN yes, in half precision`. Also IL's open question: After the frame against With the frame |
 | IL (ZIP sha256 starts `ea7d99f9bae9d79d`, identity `a79ebd7bb2e0aa1a`; branch `claude/vigilant-dijkstra-wadihm`) | IK + Graphics > Textures > **Texture upscaling work**: With the frame (default, as before) or After the frame (core `351a56fe93`, section "Build IL") | Texture upscaling 4x or 6x, a game that loads new areas: With the frame against After the frame. Fewer frame-rate dips while an area loads, and the upscaled textures still appear? The log: `texture upscaling: its work in a submission of its own, after the frame's`, the presenter's 10 s lines (longest gap between two frames), the 10 s `RTE:` GPU lines. Any Vulkan error or hang: the log |
@@ -201,6 +202,54 @@ FQ's questions, one per area:
    sign-in from a game. Never run on a PS5 before: any step may fail; the log says where.
 3. Online mode: with Insignia, the log's `core: Online mode` and `mods: Online mode` lines; a
    game with a 60 fps patch on runs without it.
+
+## Build IO: Real-ESRGAN as a filter, spread over frames (RTE `0eb75f7`, core `9b637cec3d`, OGBox `cdbafd7`)
+
+The owner, after IN's log: make Edge-keeping first the default (`c2574be`), push, and the next
+phase, chosen as "A and C (as an option)": A, a stronger network drawn within the spread budget
+(this build); C, keeping improved textures as a texture pack for later starts, as an option (not
+started).
+
+**OGBox** (`cdbafd7`): Graphics > Textures > Texture upscaling filter gains **Real-ESRGAN**
+(`NC_HLE_RTE_ALGO=esr`), not the default. FSRCNN precision and FSRCNN loading stay greyed with it
+(Real-ESRGAN is always spread). RTE pin `0eb75f7`; `ps5/cmake/hakux.cmake` compiles
+`reference_esr.cpp` (the embedded weights); `components.json` ships
+`licenses/Real-ESRGAN-LICENSE.txt` (BSD-3-Clause: its text goes with every binary).
+
+**RTE** (`8d8b469`..`0eb75f7`): Real-ESRGAN's compact network (SRVGGNetCompact,
+`realesr-general-x4v3`, 1.2 M parameters, about 1.2 M multiply-adds a source texel: 100 times
+FSRCNN's), weights embedded as half pairs. Shaders `esr_first`, `esr` (32 body layers), `esr_last`
+(pixel shuffle and the input added, an rgba16f 4x image) and `esr_merge` (to the factor, with the
+edge filter's alpha); activations half pairs, arithmetic fp32 (no shaderFloat16 needed). Sources
+up to 512 x 512. `netBegin` / `netStep` / `make` with the network / `netCancel` spread the layers
+over frames, and `gpuStats` learns a layer's cost a source texel from frames that only stepped.
+On lavapipe: CPU reference against NumPy 4e-6 (NumPy against PyTorch 2e-6); the GPU against the
+reference at most 1 in 255 (colour times alpha) at 2x, 4x and 6x; 7 frames of 5 layers give the
+same bytes as one recording; synchronization validation clean. The weights are decoded at their
+first use only.
+
+**Core** (`9b637cec3d`, `vk/draw.c` `up_esr`): with esr, a texture's image is the edge filter's at
+once (as Edge-keeping first). In a frame that made no new image, one network at a time: its first
+layer for a texture sampled in the last two frames whose image is the edge filter's; then as many
+layers a frame as fit `NC_HLE_RTE_SPREAD_MS` (2 ms) by RTE's learnt cost (50 ns a layer and
+source texel until learnt; one layer over the budget at most every 4 frames); then the last layer
+and the image in the edge filter's place, for every texture of these texels. The network is let go
+when its texture's texels, entry or size change. Textures over 512 x 512 keep the edge filter's
+image. 10 s line: networks begun, let go, layer texels, one in flight.
+
+Rough cost on the console, not measured: a 256 x 256 texture is about 157 GFLOP (each of 34
+layers about 4.6 GFLOP); at a few TFLOPS reached, some tens of ms in all, so at 2 ms a frame one
+texture takes some tens of frames, and an area of 100 textures some minutes. The log's learnt
+cost will say.
+
+Checked on the PC: IO builds (0 errors, no warning); OGBox's PC tests pass; the release check
+passes on the title folder (224 files); RTE's 8 tests pass on Mesa main's lavapipe, clang 20 and
+gcc `-Werror` clean. The core's `up_esr` is not run anywhere: no game here. Not checked: anything
+on a console. Not the default.
+
+Found on the way: RTE's backend test fails its BC checks on the system's old lavapipe (LLVM 20),
+whose BC1 decoding is up to 255 off `rte::bc_decode` (punch-through alpha) and BC3 up to 6;
+Mesa main's matches within 1. A driver difference, not RTE's (RTE README `3443498`).
 
 ## Build IN: FSRCNN spread over frames; Half the default (RTE `f7ccdb7`, core `65d64bc432`, OGBox `972ee71`)
 
