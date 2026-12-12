@@ -2640,6 +2640,30 @@ public:
 			if (prefs.on("tex_dump")) {
 				fromSettings.push_back("NC_HLE_TEXDUMP_DIR=" + tex + "/dump");
 			}
+			/* Keep improved textures (hakuX's NC_HLE_TEXSAVE_DIR): Real-ESRGAN's images saved and read
+			 * again as a pack's. On a USB drive when one is plugged in (the first that holds this game's
+			 * folder, else the first), sparing the console's own storage; else the data folder */
+			const std::string up = prefs.value("tex_upscale");
+			if (prefs.on("tex_save") && prefs.value("tex_upscale_filter") == "esr" && (up == "2" || up == "4" || up == "6")) {
+				const std::string sub = "/" + key.substr(0, key.find('.')) + "/esr-" + up + "x";
+				std::string dir;
+				for (int i = 0; i < 8 && dir.empty(); i++) {
+					const std::string usb = "/mnt/usb" + std::to_string(i);
+					if (isMountPoint(usb) && isFolder(usb + "/OGBox/saved-textures" + sub)) {
+						dir = usb + "/OGBox/saved-textures" + sub;
+					}
+				}
+				for (int i = 0; i < 8 && dir.empty(); i++) {
+					const std::string usb = "/mnt/usb" + std::to_string(i);
+					if (isMountPoint(usb)) {
+						dir = usb + "/OGBox/saved-textures" + sub;
+					}
+				}
+				if (dir.empty()) {
+					dir = ogbox::storagePath("saved-textures") + sub;
+				}
+				fromSettings.push_back("NC_HLE_TEXSAVE_DIR=" + dir);
+			}
 		}
 		std::string said;
 		for (const std::string &option : fromSettings) {
@@ -11013,6 +11037,8 @@ public:
 						pageValue("tex_upscale_filter") != "easu-rcas")) ||
 					((key == "tex_upscale_fp16" || key == "tex_upscale_spread") && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
 						pageValue("tex_upscale_filter") != "fsrcnn")) ||
+					(key == "tex_save" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
+						pageValue("tex_upscale_filter") != "esr")) ||
 					(key == "kai_engine" && pageValue("network") != "kai") ||
 					(key == "lan_peers" && pageValue("network") != "lan") ||
 					(key == "save_sync_place" && pageValue("save_sync") != "1")) {

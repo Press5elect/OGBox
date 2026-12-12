@@ -274,19 +274,21 @@ std::vector<Option> makeOptions()
 	 * console: RTE looked better at no frame-rate cost that could be measured, so it is the default.
 	 * FSRCNN (RTE's step 5): a choice, not the default, until a console has shown what it costs.
 	 * Real-ESRGAN (RTE's esr, NC_HLE_RTE_ALGO=esr): always spread (the edge filter's image first, its own
-	 * later in its place, one texture at a time); a choice, not the default, untested on a console. */
+	 * later in its place, one texture at a time). The default since build IO's console run (55530041 at
+	 * 4x: 119.9 fps while it ran, no refresh skipped after loading; 13 to 25 ns a layer and source texel,
+	 * 3 to 4 textures a second). */
 	o.push_back({ "tex_upscale_filter", Section::Graphics, "Texture upscaling filter",
-		"How texture upscaling draws the larger textures. Edge-keeping: sharp edges without halos (the default). "
+		"How texture upscaling draws the larger textures. Edge-keeping: sharp edges without halos. "
 		"Lanczos-3: sharper, with faint halos on hard edges. FSR 1: AMD's edge-adaptive upscale. FSR 1 + "
 		"sharpening: with AMD's sharpening after it. FSRCNN: a small trained network that redraws fine detail, "
 		"heavier on the GPU while textures are being made. Real-ESRGAN: a larger trained network that redraws "
 		"colour and detail, trained to undo blur and blocky compression too; each texture shows Edge-keeping first and "
-		"is redrawn in the background, one at a time, so it takes a while to reach every texture. Built-in: "
+		"is redrawn in the background, a few a second (the default). Built-in: "
 		"the upscaler OGBox had before RTE.",
 		{ { "edge-lanczos2", "Edge-keeping" }, { "lanczos3", "Lanczos-3" }, { "easu", "FSR 1" },
 			{ "easu-rcas", "FSR 1 + sharpening" }, { "fsrcnn", "FSRCNN" }, { "esr", "Real-ESRGAN" },
 			{ "builtin", "Built-in" } },
-		"edge-lanczos2", true });
+		"esr", true });
 	/* FSR 1 + sharpening's RCAS strength, in AMD's stops as FSR1 sharpening's (NC_HLE_RTE_SHARPNESS) */
 	o.push_back({ "tex_upscale_sharp", Section::Graphics, "Texture upscaling sharpening",
 		"For the FSR 1 + sharpening filter: how much AMD's sharpening adds to the upscaled textures.",
@@ -325,6 +327,15 @@ std::vector<Option> makeOptions()
 		"that makes many of them (while a new area loads) is shown later. After the frame: once the picture "
 		"has gone to the screen, while the next frame is being prepared.",
 		{ { "0", "With the frame" }, { "1", "After the frame" } }, "0", true });
+	/* Real-ESRGAN's textures kept (hakuX-native's tex/texpack.h, NC_HLE_TEXSAVE_DIR; ogbox_main.cpp picks
+	 * the folder: a USB drive's OGBox/saved-textures when one is plugged in, else the data folder's
+	 * saved-textures, then <title ID>/esr-<factor>x). Off by default: untested on a console */
+	o.push_back({ "tex_save", Section::Graphics, "Keep improved textures",
+		"For the Real-ESRGAN filter: each texture it redraws is also saved, once, and used straight away the "
+		"next time the game starts, with no redrawing. Saved on a USB drive when one is plugged in (OGBox/"
+		"saved-textures), else in the data folder's saved-textures, for each game and size of its own. An HD "
+		"texture pack's own textures come first.",
+		kOnOff, "0", true });
 	/* 1.0.4: alpha-tested textures' smaller levels keep level 0's coverage (hakuX-native's tex/alpha_cov.h,
 	 * NC_HLE_ALPHA_AA 1 or 2) */
 	o.push_back({ "alpha_aa", Section::Graphics, "Foliage coverage",
@@ -896,7 +907,7 @@ const std::vector<Group> &layout()
 		{ Page::Picture, "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
 		{ Page::Picture, "Texture filtering", { "aniso", "lod_bias", "tex_role" } },
 		{ Page::Picture, "Textures", { "tex_replace", "tex_dump", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
-			"tex_upscale_fp16", "tex_upscale_spread", "tex_upscale_bc", "tex_upscale_work", "alpha_aa" } },
+			"tex_upscale_fp16", "tex_upscale_spread", "tex_save", "tex_upscale_bc", "tex_upscale_work", "alpha_aa" } },
 		{ Page::Picture, "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "glow_rule", "ao",
 			"ao_strength", "ao_radius", "ao_near", "ao_far", "ao_fov" } },
 		// ---- Performance and sound: what a player tunes most
