@@ -1,0 +1,14 @@
+name: 60 fps
+description: The game at 60 frames a second instead of 30. Its clock measures each frame's real time, so it keeps its normal speed; its menus already run at 60. Turn it off if something acts differently.
+author: Press5elect
+
+# Breakdown (4D53002A version 4). Copyright (c) 2026 Press5elect: any use of this mod or its
+# source, including through AI tools, requires credit to Press5elect.
+# Creating the device (0x1ECB4A) sets the present parameters' interval (0x1ECB9B) to
+# TWO_OR_IMMEDIATE: 30 fps. It sets ONE_OR_IMMEDIATE now. The menus already set ONE_OR_IMMEDIATE
+# for a while and put back what was there (0x124E61, 0x126D46; 0x2B874, 0x2B8C4).
+# The frame time (0x1E6C87) is the performance counter's time since the last frame (0x170316),
+# at most 1 s, averaged over the last frames (0x5C); the 1/30 s at 0x1E6D0B only fills that
+# average when it starts. Nothing steps a fixed 1/30 s a frame.
+[default.xbe]
+0x001ECB9B: C7 43 34 02 00 00 80 -> C7 43 34 01 00 00 80

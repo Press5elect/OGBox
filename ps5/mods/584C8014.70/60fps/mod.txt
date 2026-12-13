@@ -1,0 +1,16 @@
+name: 60 fps
+description: Races at 60 frames a second instead of 30. The game steps 1/60 s a frame, so if the console can't keep up at your internal resolution the race slows down instead of skipping: lower the resolution then.
+author: Press5elect
+
+# Breakdown (584C8014 version 70, which starts 4D53006E's forza.xbe). Copyright (c) 2026 Press5elect: any use of this mod or its
+# source, including through AI tools, requires credit to Press5elect.
+# The vblanks a frame takes (0x554F24, 2) with the interval mode (0x554F20, 1) make the present
+# interval the game sets (0x1DAB99, 0x1DACAF: 2 | IMMEDIATE, TWO_OR_IMMEDIATE): 1 makes it
+# ONE_OR_IMMEDIATE. (hakuX's 60 fps mod for version 1 changes the same variable, there 0x554944.)
+# The game's step (0x1AB51, 0x92C00, 0x95D24, 0x22C7AB) comes from a timing mode (0x5188FC):
+# 0 the vblanks / refresh rate (0x1D9D10), 1 a fixed 1/30 s (0x487D74), 2 a fixed 1/60 s
+# (0x487D70), 3 the measured time. Setting up a race (0x22C640) sets 1; it sets 2 now, so the
+# race steps 1/60 s a frame whichever way the game is timed.
+[forza.xbe]
+0x00554F24: 02 -> 01
+0x0022C684: C7 05 FC 88 51 00 01 00 00 00 -> C7 05 FC 88 51 00 02 00 00 00
