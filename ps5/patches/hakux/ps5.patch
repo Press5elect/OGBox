@@ -700,6 +700,7 @@ native core's work tree (oldest first; author: subject):
              magnification get xBRZ's image, which point stages (colour or alpha) sample; they
              sample no other filter's, and xBRZ's is never upgraded
   5eac3b916e Claude: Sega Chihiro: upstream xbased 1.3.8's native/arcade and its core hooks
+  41f788bfde Claude: Chihiro: GD-ROM CHDs read, 128 MiB in the GPU, light gun kind, review fixes
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -29555,10 +29556,10 @@ index 0000000000000000000000000000000000000000..5cbf76e73d6d29acd5051f609cf41882
 +#endif
 diff --git a/native/arcade/gdfolder.c b/native/arcade/gdfolder.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..a1231e21fae86519ac8f782453aef1d5ec2f6e74
+index 0000000000000000000000000000000000000000..153b2a043170735426ae628002737843ee455152
 --- /dev/null
 +++ b/native/arcade/gdfolder.c
-@@ -0,0 +1,218 @@
+@@ -0,0 +1,232 @@
 +/*
 + * hakuX native core — a Chihiro game's disc read as an Xbox disc (gdfolder.h, OGBox).
 + *
@@ -29588,9 +29589,11 @@ index 0000000000000000000000000000000000000000..a1231e21fae86519ac8f782453aef1d5
 +/* The volumes registered: a library's read of one while a game runs from another keeps both. The
 + * folder handed to the folder reader is the volume's number, its paths "<n>/<names>". */
 +static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t g_idle = PTHREAD_COND_INITIALIZER;
 +static struct {
 +    NcFatx *vol;
 +    int fd;
++    unsigned busy;      /* reads under way outside g_lock: the volume is closed only after them */
 +} g_vols[VOL_MAX];
 +static struct {
 +    bool used;
@@ -29701,18 +29704,27 @@ index 0000000000000000000000000000000000000000..a1231e21fae86519ac8f782453aef1d5
 +    return count >= 0;
 +}
 +
-+/* (the volume stays while a file of it is open: nc_arc_image_unregister comes after the disc's close) */
++/* (the read holds its volume busy: nc_arc_image_unregister waits for it before closing the volume) */
 +static bool vol_read(int fd, void *buf, size_t len, uint64_t off)
 +{
 +    pthread_mutex_lock(&g_lock);
 +    const bool ok = fd >= 0 && fd < OPEN_MAX && g_open[fd].used && g_vols[g_open[fd].vol].vol;
++    const int vi = ok ? g_open[fd].vol : 0;
 +    const uint32_t cluster = ok ? g_open[fd].cluster : 0, size = ok ? g_open[fd].size : 0;
-+    NcFatx *v = ok ? g_vols[g_open[fd].vol].vol : NULL;
-+    pthread_mutex_unlock(&g_lock);
++    NcFatx *v = ok ? g_vols[vi].vol : NULL;
 +    if (!ok || off > size || len > size - off) {
++        pthread_mutex_unlock(&g_lock);
 +        return false;
 +    }
-+    return !len || nc_fatx_read(v, cluster, off, buf, len);
++    g_vols[vi].busy++;
++    pthread_mutex_unlock(&g_lock);
++    const bool r = !len || nc_fatx_read(v, cluster, off, buf, len);
++    pthread_mutex_lock(&g_lock);
++    if (--g_vols[vi].busy == 0) {
++        pthread_cond_broadcast(&g_idle);
++    }
++    pthread_mutex_unlock(&g_lock);
++    return r;
 +}
 +
 +static const NcFolderIo k_vol_io = {vol_open, vol_close, vol_list, vol_read};
@@ -29734,7 +29746,7 @@ index 0000000000000000000000000000000000000000..a1231e21fae86519ac8f782453aef1d5
 +    pthread_mutex_lock(&g_lock);
 +    int n = -1;
 +    for (int i = 0; i < VOL_MAX && n < 0; i++) {
-+        if (!g_vols[i].vol) {
++        if (!g_vols[i].vol && !g_vols[i].busy) {
 +            n = i;
 +        }
 +    }
@@ -29765,12 +29777,15 @@ index 0000000000000000000000000000000000000000..a1231e21fae86519ac8f782453aef1d5
 +    for (int i = 0; i < VOL_MAX && !old; i++) {
 +        if (g_vols[i].vol && g_vols[i].fd == fd) {
 +            old = g_vols[i].vol;
-+            g_vols[i].vol = NULL;
++            g_vols[i].vol = NULL;   /* (no new read starts on it) */
 +            g_vols[i].fd = -1;
 +            for (int k = 0; k < OPEN_MAX; k++) {
 +                if (g_open[k].used && g_open[k].vol == i) {
 +                    g_open[k].used = false;
 +                }
++            }
++            while (g_vols[i].busy) {
++                pthread_cond_wait(&g_idle, &g_lock);
 +            }
 +        }
 +    }
@@ -30305,10 +30320,10 @@ index 0000000000000000000000000000000000000000..180e16eba83fa46f6ef23c6b9a50dbb6
 +#endif
 diff --git a/native/arcade/jvs.c b/native/arcade/jvs.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..13555a994e5033ebdeb7ae921e921a0d3053de20
+index 0000000000000000000000000000000000000000..5fffddddfb454f10e258f4a2a00a92047cb6564e
 --- /dev/null
 +++ b/native/arcade/jvs.c
-@@ -0,0 +1,588 @@
+@@ -0,0 +1,596 @@
 +/*
 + * xbased native core — the Chihiro's JVS I/O board, Sega's 837-13551, as
 + * MAME's jvs13551 and jvsdev devices answer its commands
@@ -30409,6 +30424,14 @@ index 0000000000000000000000000000000000000000..13555a994e5033ebdeb7ae921e921a0d
 +{
 +    pthread_mutex_lock(&g_lock);
 +    const uint16_t r = g_io.wheel ? g_io.wheel : 0x8000;
++    pthread_mutex_unlock(&g_lock);
++    return r;
++}
++
++uint8_t nc_jvs_kind(void)
++{
++    pthread_mutex_lock(&g_lock);
++    const uint8_t r = g_io.kind;
 +    pthread_mutex_unlock(&g_lock);
 +    return r;
 +}
@@ -30899,10 +30922,10 @@ index 0000000000000000000000000000000000000000..13555a994e5033ebdeb7ae921e921a0d
 +}
 diff --git a/native/arcade/jvs.h b/native/arcade/jvs.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..f46945c73b64ddf1d85eae07212cf799099104f1
+index 0000000000000000000000000000000000000000..b773f0af1fad7ee3eb80fabcc9ef9c1f25cf5417
 --- /dev/null
 +++ b/native/arcade/jvs.h
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,49 @@
 +/*
 + * xbased native core — a Chihiro's JVS I/O board (jvs.c): Sega's 837-13551,
 + * two players' 13 switches each, two coin slots, eight analog channels and
@@ -30944,6 +30967,8 @@ index 0000000000000000000000000000000000000000..f46945c73b64ddf1d85eae07212cf799
 +uint8_t nc_jvs_outputs(void);
 +/* The wheel's analog channel (0) as the game read it last, 0x8000 centre */
 +uint16_t nc_jvs_wheel(void);
++/* OGBox: the cabinet's controls (profiles.h's NC_ARC_*): the front end aims a light gun's sight with a stick */
++uint8_t nc_jvs_kind(void);
 +
 +#ifdef __cplusplus
 +}
@@ -30952,10 +30977,10 @@ index 0000000000000000000000000000000000000000..f46945c73b64ddf1d85eae07212cf799
 +#endif
 diff --git a/native/arcade/pic.c b/native/arcade/pic.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..d63596b43b331b4291e7241f96ef773f620429fc
+index 0000000000000000000000000000000000000000..c0dfd5c77b6793b9e17efa02fb81005b80419b25
 --- /dev/null
 +++ b/native/arcade/pic.c
-@@ -0,0 +1,279 @@
+@@ -0,0 +1,285 @@
 +/*
 + * xbased native core — a Chihiro game's key (pic.h).
 + *
@@ -31176,7 +31201,9 @@ index 0000000000000000000000000000000000000000..d63596b43b331b4291e7241f96ef773f
 +static void name_add(void *ctx, const char *name, bool is_dir, uint64_t size)
 +{
 +    Names *l = ctx;
-+    if (is_dir || strlen(name) >= sizeof(l->name[0]) || l->n >= 512) {
++    /* only the files a key can be in (a romset folder holds thousands of others) */
++    if (is_dir || strlen(name) >= sizeof(l->name[0]) || l->n >= 65536 ||
++        !(ends_with(name, ".zip") || ends_with(name, ".pic") || ends_with(name, ".data"))) {
 +        return;
 +    }
 +    if (l->n == l->cap) {
@@ -31225,6 +31252,10 @@ index 0000000000000000000000000000000000000000..d63596b43b331b4291e7241f96ef773f
 +    for (int up = 0; up < 2; up++) {
 +        char *s1 = strrchr(dir, '/'), *s2 = strrchr(dir, '\\'), *sl = s1 > s2 ? s1 : s2;
 +        if (!sl) {
++            /* a bare name: the current folder (its parent is not searched) */
++            if (up == 0 && try_dir("", g, out, &seen)) {
++                return NC_ARC_KEY_OK;
++            }
 +            break;
 +        }
 +        sl[1] = 0;
@@ -35042,10 +35073,10 @@ index 1b8956f16c2e490b25f9fad8365480f9fbc1169c..9bdce05333541b0d75a0ba39e3650552
          nc_log("hakuX-app", "render scale %sx", v);
 diff --git a/native/core/pack.c b/native/core/pack.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..bbf82b620ea37c5e225be3ac3a9f2cca185ab36d
+index 0000000000000000000000000000000000000000..4eddd65518836b209f11538f6320ec22f7773b33
 --- /dev/null
 +++ b/native/core/pack.c
-@@ -0,0 +1,682 @@
+@@ -0,0 +1,693 @@
 +/*
 + * hakuX native core — packed and split disc images (pack.h).
 + *
@@ -35190,6 +35221,17 @@ index 0000000000000000000000000000000000000000..bbf82b620ea37c5e225be3ac3a9f2cca
 +}
 +
 +/* The folder registered for fd (copies the caller frees), or false. */
++bool nc_pack_has_folder(int fd)
++{
++    bool found = false;
++    pthread_mutex_lock(&g_reg_lock);
++    for (unsigned i = 0; i < sizeof(g_folders) / sizeof(g_folders[0]) && !found; i++) {
++        found = g_folders[i].folder && g_folders[i].fd == fd;
++    }
++    pthread_mutex_unlock(&g_reg_lock);
++    return found;
++}
++
 +static bool take_folder(int fd, char **folder, char **xbe, const NcFolderIo **io)
 +{
 +    bool found = false;
@@ -35730,10 +35772,10 @@ index 0000000000000000000000000000000000000000..bbf82b620ea37c5e225be3ac3a9f2cca
 +}
 diff --git a/native/core/pack.h b/native/core/pack.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..b976c1ade3dfc634d3454d6acd8f3073146db270
+index 0000000000000000000000000000000000000000..10b1785ab38d6a6c72313e7408b94923b2ff67a0
 --- /dev/null
 +++ b/native/core/pack.h
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,68 @@
 +/*
 + * hakuX native core — packed and split disc images (OGBox 0.0.3).
 + *
@@ -35795,6 +35837,8 @@ index 0000000000000000000000000000000000000000..b976c1ade3dfc634d3454d6acd8f3073
 +void nc_pack_register_folder(int fd, const char *folder, const char *xbe);
 +/* ... with its own file access (NULL: nc_pack_folder_io's) */
 +void nc_pack_register_folder_io(int fd, const char *folder, const char *xbe, const NcFolderIo *io);
++/* OGBox: a folder is registered for fd (a Chihiro GD-ROM's volume over its .chd: read as that, not as the CHD) */
++bool nc_pack_has_folder(int fd);
 +
 +/* The LZ4 block format decoded: the bytes written, or -1. */
 +int nc_lz4_decode(const uint8_t *src, int src_len, uint8_t *dst, int dst_cap);
@@ -38433,7 +38477,7 @@ index e155b2c023f1671c55410d31735b54c16a332e62..544ee5f43219fb657eb9a681c8f01eb3
      size_t n = 0, nm = 0;
      unsigned nmissing = 0;
 diff --git a/native/core/xdvdfs.c b/native/core/xdvdfs.c
-index 4645e59f809a0019f3005499905c0e977873b5f6..e3d00162e226ab375ff0f8e88d429559dace6af4 100644
+index 4645e59f809a0019f3005499905c0e977873b5f6..b824ed24c4802aeeb41d7b0f7744cb449aa7e48e 100644
 --- a/native/core/xdvdfs.c
 +++ b/native/core/xdvdfs.c
 @@ -9,12 +9,17 @@
@@ -38518,8 +38562,8 @@ index 4645e59f809a0019f3005499905c0e977873b5f6..e3d00162e226ab375ff0f8e88d429559
      memset(d, 0, sizeof(*d));
 -    d->fd = fd;
 +    d->fd = -1;
-+    bool is_chd;
-+    NcChd *chd = nc_chd_open(fd, &is_chd);
++    bool is_chd = false;
++    NcChd *chd = nc_pack_has_folder(fd) ? NULL : nc_chd_open(fd, &is_chd);
 +    if (is_chd && !chd) {
 +        return false;
 +    }
@@ -52238,10 +52282,17 @@ index 2c037046da911ad326b08dec6cbc21f5f673af79..6aff761724d2772fc32017220f18e4b4
  }
  #endif
 diff --git a/native/dev/nv2a.c b/native/dev/nv2a.c
-index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb98b969118 100644
+index a1c3a46edc58f44edd3f232bb86ce5b403498322..180967e849a9430afd2c1069d96b2f54bcb31e18 100644
 --- a/native/dev/nv2a.c
 +++ b/native/dev/nv2a.c
-@@ -31,12 +31,15 @@
+@@ -25,18 +25,22 @@
+  * Vblank comes from the host clock at 60 Hz. The interrupt goes out on bus
+  * level 3. Written from the register map, without the LLE device.
+  */
++#include "native/arcade/chihiro.h"
+ #include "native/dev/dev.h"
+ #include "hw/xbox/hle/host.h"
+ #include "hw/xbox/hle/pb/pbdraw.h"
  #include "hw/xbox/hle/pb/pbmode.h"
  #include "native/core/irq.h"
  #include "native/core/mmio.h"
@@ -52257,7 +52308,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
  #include "hw/xbox/hle/prop.h"
  #include <time.h>
  
-@@ -50,6 +53,8 @@
+@@ -50,6 +54,8 @@
  #define NV_PFIFO_RUNOUT_STATUS 0x002400u
  #define NV_PFIFO_CACHE1_STATUS 0x003214u
  #define NV_PFIFO_CACHE1_DMA_PUSH 0x003220u
@@ -52266,7 +52317,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
  #define NV_PFIFO_CACHE1_DMA_PUT  0x003240u
  #define NV_PFIFO_CACHE1_DMA_GET  0x003244u
  #define NV_PFIFO_CACHE1_REF      0x003248u
-@@ -90,6 +95,17 @@
+@@ -90,6 +96,17 @@
  static uint8_t *g_regs;
  static uint64_t g_vblanks;
  static uint64_t g_frame_ns = FRAME_NS;
@@ -52284,7 +52335,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
  static uint64_t g_last_vblank_ns;     /* when the last vblank came (the raster counts from it) */
  
  /* The panel's vsync (the app's Choreographer, nc_dev_nv2a_display_vsync):
-@@ -277,9 +293,20 @@ static uint32_t pmc_intr(void)
+@@ -277,9 +294,20 @@ static uint32_t pmc_intr(void)
      return v;
  }
  
@@ -52305,7 +52356,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
  }
  
  /* ---- PTIMER's alarm ---- */
-@@ -304,7 +331,7 @@ static struct {
+@@ -304,7 +332,7 @@ static struct {
      pthread_once_t once;
      bool rearm;                     /* ALARM_0 written (or a savestate's): due again */
      uint64_t due;                   /* guest ns; 0: none */
@@ -52314,7 +52365,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
  
  /* When the time's low word, at now, next reaches alarm */
  static uint64_t alarm_due(uint32_t alarm, uint64_t now)
-@@ -395,6 +422,11 @@ static uint64_t nv2a_read_reg(uint32_t off, unsigned size)
+@@ -395,6 +423,11 @@ static uint64_t nv2a_read_reg(uint32_t off, unsigned size)
          case NV_PFIFO_CACHE1_DMA_PUSH:
              v = fifo_empty() ? ld(word) & ~PFIFO_DMA_BUSY : ld(word) | PFIFO_DMA_BUSY;
              break;
@@ -52326,7 +52377,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
          case NV_USER_DMA_PUT:
          case NV_USER_DMA_GET:
          case NV_USER_REF:
-@@ -421,7 +453,8 @@ plain:
+@@ -421,7 +454,8 @@ plain:
          return (uint32_t)(nc_ke_now_ns() >> 32) & 0x1FFFFFFFu;
      case NV_PCRTC_RASTER: { /* the line since the last vblank */
          const uint64_t since = now_ns() - __atomic_load_n(&g_last_vblank_ns, __ATOMIC_ACQUIRE);
@@ -52336,7 +52387,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
      }
      default:
          break;
-@@ -608,8 +641,23 @@ static void nv2a_write(void *opaque, uint32_t off, uint64_t value, unsigned size
+@@ -608,8 +642,23 @@ static void nv2a_write(void *opaque, uint32_t off, uint64_t value, unsigned size
      memcpy(g_regs + off, &value, size);
  }
  
@@ -52360,7 +52411,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
      const uint64_t last = __atomic_load_n(&g_disp_vsync_ns, __ATOMIC_ACQUIRE);
      if (last && ns > last) {
          const uint64_t d = ns - last;
-@@ -619,6 +667,26 @@ void nc_dev_nv2a_display_vsync(uint64_t ns)
+@@ -619,6 +668,26 @@ void nc_dev_nv2a_display_vsync(uint64_t ns)
          const uint64_t one = n ? d / n : d;
          if (n >= 1 && n <= 4 && one > 5000000ull && one < 50000000ull) {
              p = p ? p + ((int64_t)one - (int64_t)p) / 16 : one;
@@ -52387,7 +52438,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
              __atomic_store_n(&g_disp_period_ns, p, __ATOMIC_RELAXED);
          }
      }
-@@ -672,11 +740,16 @@ void nc_dev_nv2a_display_pickup(uint64_t ns)
+@@ -672,11 +741,16 @@ void nc_dev_nv2a_display_pickup(uint64_t ns)
  /* The next vblank after one at prev: a frame later, or locked to the panel
   * (its period times the vsyncs per frame, the phase nudged at most 0.5 ms a
   * vblank so the guest's clock never jumps). */
@@ -52405,7 +52456,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
      if (!vs || !pd || now_ns() - vs > VSYNC_STALE) {
          return prev + frame;                /* no panel (the app in the background) */
      }
-@@ -684,6 +757,7 @@ static uint64_t next_vblank(uint64_t prev)
+@@ -684,6 +758,7 @@ static uint64_t next_vblank(uint64_t prev)
      if (k < 1 || k > 4 || llabs((int64_t)(k * pd) - (int64_t)frame) > (int64_t)(frame / 20)) {
          return prev + frame;                /* 90 Hz and the like: free running */
      }
@@ -52413,7 +52464,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
      const uint64_t next = prev + k * pd;
      const int64_t pick = __atomic_load_n(&g_pick_off_ns, __ATOMIC_RELAXED);
      const int64_t at = pick < 0 ? -VSYNC_LEAD : pick + (int64_t)pd / 2;  /* after a vsync */
-@@ -711,6 +785,24 @@ static bool uncapped(void)
+@@ -711,6 +786,24 @@ static bool uncapped(void)
      return on;
  }
  
@@ -52438,7 +52489,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
  #define EARLY_GAP_NS 1000000ull     /* uncapped: early vblanks at most this often */
  #define EARLY_POLL_NS 250000ull
  
-@@ -741,6 +833,30 @@ static uint64_t wait_vblank(uint64_t next, uint64_t last)
+@@ -741,6 +834,30 @@ static uint64_t wait_vblank(uint64_t next, uint64_t last)
      return next;
  }
  
@@ -52469,7 +52520,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
  static void *vblank_thread(void *arg)
  {
      nc_pause_register("vblank");
-@@ -752,8 +868,14 @@ static void *vblank_thread(void *arg)
+@@ -752,8 +869,14 @@ static void *vblank_thread(void *arg)
              nc_pause_wait();
              next = now_ns();
          }
@@ -52486,7 +52537,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
          __atomic_store_n(&g_last_vblank_ns, next, __ATOMIC_RELEASE);
          __atomic_fetch_or(reg(NV_PCRTC_INTR_0), PCRTC_VBLANK, __ATOMIC_ACQ_REL);
          __atomic_fetch_add(&g_vblanks, 1, __ATOMIC_RELAXED);
-@@ -766,15 +888,32 @@ static void *vblank_thread(void *arg)
+@@ -766,15 +889,33 @@ static void *vblank_thread(void *arg)
              g_census.t_log = next;
              census_log();
          }
@@ -52501,7 +52552,8 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
 +    /* the RAM installed: 128 MiB with NC_RAM_MB=128 (core.c), as a console with the RAM upgrade
 +     * reports it (the 128 MB patches' D3D asks) */
 +    const char *mb = getenv("NC_RAM_MB");
-+    nc_wr32(g_regs + NV_PFB_CSTATUS, mb && atoi(mb) == 128 ? 128u << 20 : 64u << 20);
++    /* (a Chihiro has 128 MiB: core.c gives it that, as upstream xbased's nc_dev_nv2a_set_ram) */
++    nc_wr32(g_regs + NV_PFB_CSTATUS, (mb && atoi(mb) == 128) || nc_chihiro_on() ? 128u << 20 : 64u << 20);
 +    /* NV_PRAMDAC_NVPLL_COEFF: the core clock's PLL as the console leaves it
 +     * (233 MHz: M 1, N 28, P 1; xemu's reset value). nxdk's pbkit derives
 +     * its timings from it and gives up on M = 0. */
@@ -52521,7 +52573,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
      char v[PROP_VALUE_MAX] = "";
      hle_prop_get("debug.hakux.nvcensus", v);
      const char *e = getenv("NC_NV2A_CENSUS");
-@@ -803,6 +942,17 @@ void nc_dev_nv2a_refresh(unsigned hz)
+@@ -803,6 +944,17 @@ void nc_dev_nv2a_refresh(unsigned hz)
      }
  }
  
@@ -52539,7 +52591,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
  void nc_dev_nv2a_display_mode(uint32_t pitch, uint32_t xfmt, unsigned hz, uint32_t fb)
  {
      hle_pb_display_mode(pitch, xfmt, hz);
-@@ -824,7 +974,12 @@ uint64_t hle_host_vblank_count(void)
+@@ -824,7 +976,12 @@ uint64_t hle_host_vblank_count(void)
  
  int64_t hle_host_vblank_period_ns(void)
  {
@@ -52553,7 +52605,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..606e9397d483579bc21d8b59d0a70fb9
  }
  
  uint32_t hle_host_gpu_reg(uint32_t off)
-@@ -886,6 +1041,45 @@ static void misc_write(void *opaque, uint32_t off, uint64_t value, unsigned size
+@@ -886,6 +1043,45 @@ static void misc_write(void *opaque, uint32_t off, uint64_t value, unsigned size
      memcpy(g_misc + off, &value, size);
  }
  

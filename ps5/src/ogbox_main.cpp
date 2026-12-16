@@ -1438,6 +1438,8 @@ public:
 	VkPipeline pipelineLogo{ VK_NULL_HANDLE };                                   // 0.0.7: the start's logo, faded and shining
 	std::string aspectMode{ "auto" };
 	bool fxaaOn{ false }, sgsrOn{ false }, showFps{ true }, rainOn{ true };
+	/* where the game's frame was last drawn (the overscan crop's larger box): a light gun's sight goes over it */
+	float gameVpX{ 0.0f }, gameVpY{ 0.0f }, gameVpW{ 0.0f }, gameVpH{ 0.0f };
 	std::string fpsCorner{ "1" };   // 0.0.6: Settings' FPS counter: "tl", "1" (top right), "bl", "br"
 	bool sharpOn{ false };          // 0.0.6: Bilinear (Sharp)
 	/* 0.1.58: the settings' anti-aliasing beside FXAA: SMAA 1x (three passes at the picture's size
@@ -4638,6 +4640,10 @@ public:
 			}
 			scissor = VkRect2D{ { static_cast<int32_t>(x), static_cast<int32_t>(y) }, { static_cast<uint32_t>(w), static_cast<uint32_t>(h) } };
 			if (havePicture && !showingLogo) {
+				gameVpX = viewport.x;
+				gameVpY = viewport.y;
+				gameVpW = viewport.width;
+				gameVpH = viewport.height;
 				const bool smaller = static_cast<float>(picture.width) < viewport.width - 0.5f || static_cast<float>(picture.height) < viewport.height - 0.5f;
 				const bool larger = static_cast<float>(picture.width) > viewport.width + 0.5f || static_cast<float>(picture.height) > viewport.height + 0.5f;
 				if (smaaNow && smaaValid) {
@@ -6298,10 +6304,41 @@ public:
 					"Quick menu: save, load, quit" } };
 			}
 		}
-		if (!v.showFps && !v.showLed && !v.showStatus) {
+		/* a Sega Chihiro light-gun game: each player's sight (the right stick's), over the game's frame */
+		struct Sight {
+			float x, y;
+			bool off;
+		} sights[2];
+		bool sightOn[2] = { false, false };
+		const bool sightsShown = havePicture && !trouble && gameVpW > 0.0f && gameVpH > 0.0f;
+		for (unsigned p = 0; p < 2 && sightsShown; p++) {
+			sightOn[p] = pshx_core_gun_sight(p, &sights[p].x, &sights[p].y, &sights[p].off);
+		}
+		if (!v.showFps && !v.showLed && !v.showStatus && !sightOn[0] && !sightOn[1]) {
 			return;
 		}
 		ImDrawList *dl = beginUiScreen("##hud", Ground::None);
+		for (unsigned p = 0; p < 2; p++) {
+			if (!sightOn[p]) {
+				continue;
+			}
+			const float cx = gameVpX + (sights[p].x + 1.0f) * 0.5f * gameVpW;
+			const float cy = gameVpY + (sights[p].y + 1.0f) * 0.5f * gameVpH;
+			const float r = std::max(8.0f, static_cast<float>(height) * 0.022f);
+			const int a = sights[p].off ? 90 : 235;   // fainter while pointed off the screen
+			const ImU32 col = p == 0 ? IM_COL32(255, 64, 64, a) : IM_COL32(64, 150, 255, a);
+			const ImU32 edge = IM_COL32(0, 0, 0, a * 2 / 3);
+			const ImVec2 c(cx, cy);
+			dl->AddCircle(c, r, edge, 32, 5.0f);
+			dl->AddCircle(c, r, col, 32, 2.5f);
+			for (int k = 0; k < 4; k++) {
+				const float dx = k == 0 ? 1.0f : k == 1 ? -1.0f : 0.0f, dy = k == 2 ? 1.0f : k == 3 ? -1.0f : 0.0f;
+				const ImVec2 a0(cx + dx * r * 0.45f, cy + dy * r * 0.45f), a1(cx + dx * r * 1.35f, cy + dy * r * 1.35f);
+				dl->AddLine(a0, a1, edge, 5.0f);
+				dl->AddLine(a0, a1, col, 2.5f);
+			}
+			dl->AddCircleFilled(c, 2.5f, col);
+		}
 		ui::drawHud(dl, ImVec2(static_cast<float>(width), static_cast<float>(height)), v);
 		endUiScreen();
 	}

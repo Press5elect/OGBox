@@ -85,6 +85,9 @@ typedef struct PshxPad {
     int16_t lx, ly, rx, ry;
 } PshxPad;
 void pshx_core_set_pad(unsigned player, const PshxPad *pad);
+/* A Sega Chihiro light-gun game: player 0 or 1's sight (the right stick's), x and y -1..1 across and down
+ * the game's frame; off: pointed off the screen (the reload). False: no sight to show. */
+bool pshx_core_gun_sight(unsigned player, float *x, float *y, bool *off);
 /* The players with a controller plugged in (bit n: player n + 1's port). */
 void pshx_core_set_players(unsigned mask);
 /* OGBox 1.0.8: the players whose controller has an Xbox Live Communicator in slot A (bit n: player

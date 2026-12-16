@@ -31,6 +31,7 @@
 #include "native/state/save.h"
 #include "native/arcade/chihiro.h"
 #include "native/arcade/jvs.h"
+#include "native/arcade/profiles.h"
 #include "native/core/core.h"
 #include "native/core/irq.h"
 #include "native/core/options.h"
@@ -45,6 +46,7 @@
 #endif
 
 #include <errno.h>
+#include <math.h>
 #include <stdint.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -819,6 +821,77 @@ bool pshx_core_start(void)
 
 /* ---- input, frames, pause -------------------------------------------------------------------- */
 
+/* A Sega Chihiro light-gun game's two guns (xbased's controller aiming, native/app/win_main.c): the
+ * right stick moves a sight over the frame (slow near its middle, across the frame in about half a
+ * second pushed all the way), R2 the trigger, L2 a shot off the screen (the reload: the gun pointed
+ * away first, the trigger 30 ms after, 150 ms in all). Written by the pad's thread, read by the
+ * presenter's for the sight (pshx_core_gun_sight); a float torn there is one frame's sight. */
+static struct {
+    float sx, sy;               /* -1..1 across and down the frame */
+    uint64_t at;                /* its last update (ns): none 0 */
+    bool reload, off;
+    uint64_t off_from, off_until;
+} g_gun[2];
+
+static uint64_t gun_now(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+static bool gun_game(void)
+{
+    return nc_chihiro_on() && nc_jvs_kind() == NC_ARC_GUN;
+}
+
+static void gun_pad(unsigned p, const PshxPad *pad, NcPadState *s)
+{
+    const uint64_t now = gun_now();
+    const float dt = g_gun[p].at ? fminf((float)(now - g_gun[p].at) / 1e9f, 0.1f) : 0.0f;
+    g_gun[p].at = now;
+    const float vx = (float)pad->rx / 32767.0f, vy = -(float)pad->ry / 32767.0f;   /* (the Xbox's y is up) */
+    const float m = fminf(1.0f, sqrtf(vx * vx + vy * vy));
+    if (m > 0.1f) {
+        const float k = 4.0f * m;
+        g_gun[p].sx = fmaxf(-1.0f, fminf(1.0f, g_gun[p].sx + vx * k * dt));
+        g_gun[p].sy = fmaxf(-1.0f, fminf(1.0f, g_gun[p].sy + vy * k * dt));
+    }
+    const bool rl = pad->analog[PSHX_LT] >= 0x80;
+    if (rl && !g_gun[p].reload) {
+        g_gun[p].off_from = now;
+        g_gun[p].off_until = now + 150000000u;
+    }
+    g_gun[p].reload = rl;
+    const bool off = rl || now < g_gun[p].off_until;
+    g_gun[p].off = off;
+    const bool fire = pad->analog[PSHX_RT] >= 0x80 || (off && now - g_gun[p].off_from >= 30000000u);
+    /* the gun's trigger is its A (jvs.c); B, X, Y, black (RB) and white (LB) as they are */
+    s->analog[0] = fire ? 0xFF : 0;
+    s->analog[6] = s->analog[7] = 0;
+    s->rx = s->ry = 0;
+    s->lx = s->ly = 0;
+    if (!off) {
+        s->buttons |= NC_PAD_GUN_ONSCREEN;
+        s->lx = (int16_t)lrintf(g_gun[p].sx * 32767.0f);
+        s->ly = (int16_t)lrintf(-g_gun[p].sy * 32767.0f);
+        if (!s->lx && !s->ly) {
+            s->lx = 1;          /* 0,0 is also a gun's "off the screen" */
+        }
+    }
+}
+
+bool pshx_core_gun_sight(unsigned player, float *x, float *y, bool *off)
+{
+    if (player >= 2 || !gun_game() || !g_gun[player].at || gun_now() - g_gun[player].at > 500000000ull) {
+        return false;
+    }
+    *x = g_gun[player].sx;
+    *y = g_gun[player].sy;
+    *off = g_gun[player].off;
+    return true;
+}
+
 void pshx_core_set_pad(unsigned player, const PshxPad *pad)
 {
     if (player >= 4) {
@@ -832,6 +905,9 @@ void pshx_core_set_pad(unsigned player, const PshxPad *pad)
     s.ly = pad->ly;
     s.rx = pad->rx;
     s.ry = pad->ry;
+    if (player < 2 && gun_game()) {
+        gun_pad(player, pad, &s);
+    }
     nc_pad_set(player, &s);
 }
 
@@ -980,11 +1056,18 @@ bool pshx_core_arcade(void)
 }
 
 /* as xbased's in-game menu does: down for 330 ms, long enough for the game's reads of its I/O board */
+static unsigned g_cabinet_presses[2];   /* (a later press's release is its own: an earlier one's leaves it down) */
+
 static void *cabinet_release(void *arg)
 {
+    const intptr_t which = (intptr_t)arg & 1;
+    const unsigned press = (unsigned)((uintptr_t)arg >> 1);
     const struct timespec ts = { 0, 330000000L };
     nanosleep(&ts, NULL);
-    if ((intptr_t)arg) {
+    if (__atomic_load_n(&g_cabinet_presses[which], __ATOMIC_ACQUIRE) != press) {
+        return NULL;
+    }
+    if (which) {
         nc_jvs_set_service(false);
     } else {
         nc_jvs_set_test(false);
@@ -1002,11 +1085,13 @@ void pshx_core_cabinet_press(int which)
     } else {
         nc_jvs_set_test(true);
     }
+    const unsigned press = __atomic_add_fetch(&g_cabinet_presses[which ? 1 : 0], 1, __ATOMIC_ACQ_REL);
+    void *arg = (void *)(((uintptr_t)press << 1) | (which ? 1u : 0u));
     pthread_t t;
-    if (pthread_create(&t, NULL, cabinet_release, (void *)(intptr_t)which) == 0) {
+    if (pthread_create(&t, NULL, cabinet_release, arg) == 0) {
         pthread_detach(t);
     } else {
-        cabinet_release((void *)(intptr_t)which);
+        cabinet_release(arg);
     }
     pshakux_log("chihiro: the cabinet's %s button pressed (quick menu)", which ? "Service" : "Test");
 }
