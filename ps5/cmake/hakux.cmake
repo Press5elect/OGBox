@@ -109,7 +109,9 @@ set(hakux_core_sources
 	kernel/kernel.c kernel/pool.c kernel/ob.c kernel/ps.c kernel/ke.c kernel/mm.c kernel/contig_run.c kernel/paging.c
 	kernel/ex.c kernel/rtl.c kernel/seh.c kernel/fixups.c kernel/x86mmio.c kernel/mmiosite.c kernel/timer.c
 	kernel/intr.c kernel/apc.c kernel/io.c kernel/wback.c kernel/xc.c kernel/xc_crypto.c kernel/kstate.c
-	state/state.c state/vm_state.c state/save.c state/cache.c)
+	state/state.c state/vm_state.c state/save.c state/cache.c
+	arcade/arcio.c arcade/gdfolder.c arcade/gdrom.c arcade/des.c arcade/pic.c arcade/dimm.c arcade/fatx.c arcade/profiles.c
+	arcade/chihiro.c arcade/baseboard.c arcade/card.c arcade/jvs.c arcade/arcstate.c)
 list(TRANSFORM hakux_core_sources PREPEND ${HAKUX_DIR}/native/)
 list(APPEND hakux_core_sources ${HAKUX_DIR}/hw/xbox/hle/core/xbe.c)
 # The native CPU backend, when the source has it and it is asked for (hakuX-native, branch
@@ -192,7 +194,7 @@ target_compile_options(hakux_chdr PRIVATE ${PSHAKUX_OPT} -w)
 
 add_library(hakux_core OBJECT ${hakux_core_sources})
 hakux_target(hakux_core)
-target_include_directories(hakux_core PRIVATE ${NC_CHDR}/include)
+target_include_directories(hakux_core PRIVATE ${NC_CHDR}/include ${ROOT}/.deps/ports/include)   # (zlib.h: native/arcade/pic.c)
 target_compile_definitions(hakux_core PRIVATE NC_HAVE_CHD)
 target_include_directories(hakux_core PRIVATE ${PSHAKUX_DEPS}/xxhash ${CMAKE_BINARY_DIR}/slirp
 	${HAKUX_DIR}/native/compat/glib)

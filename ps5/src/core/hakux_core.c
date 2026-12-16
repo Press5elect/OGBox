@@ -29,6 +29,8 @@
 #include "platform/ps5_takeover.h"
 
 #include "native/state/save.h"
+#include "native/arcade/chihiro.h"
+#include "native/arcade/jvs.h"
 #include "native/core/core.h"
 #include "native/core/irq.h"
 #include "native/core/options.h"
@@ -43,6 +45,7 @@
 #endif
 
 #include <errno.h>
+#include <stdint.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
@@ -969,6 +972,43 @@ bool pshx_core_widescreen(void)
 void pshx_core_pause(bool on)
 {
     nc_pause_set(on);
+}
+
+bool pshx_core_arcade(void)
+{
+    return nc_chihiro_on();
+}
+
+/* as xbased's in-game menu does: down for 330 ms, long enough for the game's reads of its I/O board */
+static void *cabinet_release(void *arg)
+{
+    const struct timespec ts = { 0, 330000000L };
+    nanosleep(&ts, NULL);
+    if ((intptr_t)arg) {
+        nc_jvs_set_service(false);
+    } else {
+        nc_jvs_set_test(false);
+    }
+    return NULL;
+}
+
+void pshx_core_cabinet_press(int which)
+{
+    if (!nc_chihiro_on()) {
+        return;
+    }
+    if (which) {
+        nc_jvs_set_service(true);
+    } else {
+        nc_jvs_set_test(true);
+    }
+    pthread_t t;
+    if (pthread_create(&t, NULL, cabinet_release, (void *)(intptr_t)which) == 0) {
+        pthread_detach(t);
+    } else {
+        cabinet_release((void *)(intptr_t)which);
+    }
+    pshakux_log("chihiro: the cabinet's %s button pressed (quick menu)", which ? "Service" : "Test");
 }
 
 /* (weak: a core without the speed limit still links; native/kernel/ke.c) */

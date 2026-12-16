@@ -11,7 +11,7 @@
  *    arguments. It browses the console's internal storage (/data), USB drives (/mnt/usb0-7),
  *    extended storage (/mnt/ext0-1) and network shares (SMB or NFS, from
  *    /data/ogbox/network.cfg, Crux2's format: src/platform/vfs/ps5_vfs.h), showing folders and
- *    Xbox disc images (.iso, .xiso, .chd, .cci, .cso) and extracted games (a folder with its default.xbe). D-pad to move, CROSS to open a folder or start a game,
+ *    Xbox disc images (.iso, .xiso, .chd, .cci, .cso), Sega Chihiro GD-ROMs (.gdi, .cue, .chd) and extracted games (a folder with its default.xbe). D-pad to move, CROSS to open a folder or start a game,
  *    CIRCLE for the folder above. The folder last opened is remembered (/data/ogbox/library.txt).
  *    Starting a game relaunches the title with --boot <image> (src/platform/ps5_relaunch.h): the
  *    game boots in a fresh instance, the one way hakuX's core is known to start.
@@ -366,6 +366,11 @@ bool isDiscImage(const std::string &name)
 		 * console's; ciso.py writes game.1.cso and, past 4 GiB, game.2.cso) */
 		/* 1.0.4: whether a .2 to .9 is a later part is the folder's to say (laterPartOf: its .1 is
 		 * there): a single image named "Name.2.iso" was never listed */
+		return true;
+	}
+	/* a Sega Chihiro game's GD-ROM (its track files listed in the .cue or .gdi; a .chd above), its key
+	 * from the MAME zip beside it (core/ogbox_mods.c, native/arcade) */
+	if (!strcasecmp(ext, "cue") || !strcasecmp(ext, "gdi")) {
 		return true;
 	}
 	/* 0.0.8: an XBE: the folder it is in booted as the disc (an extracted game, homebrew) */
@@ -6893,7 +6898,7 @@ public:
 
 	/* 0.0.6: the rows shown, in order; the state slot (LEFT and RIGHT on Save State and Load State choose it)
 	 * and "Where you left off" (the game's start offers it) aren't rows any more */
-	enum QuickRow { QR_RESUME, QR_SAVE, QR_LOAD, QR_SETTINGS, QR_MODS, QR_DRAWLOG, QR_RESTART, QR_QUIT, QR_SAVELOG, QR_COUNT, QR_APPLY, QR_OPT };
+	enum QuickRow { QR_RESUME, QR_SAVE, QR_LOAD, QR_SETTINGS, QR_MODS, QR_DRAWLOG, QR_RESTART, QR_QUIT, QR_SAVELOG, QR_COUNT, QR_APPLY, QR_OPT, QR_TEST, QR_SERVICE };
 	/* 0.0.7: the quick menu's entries: its actions (by QuickRow) and settings, as Settings > Interface >
 	 * Quick menu layout ("quick_layout") orders them; "Apply changes now" first while a change waits */
 	static constexpr const char *kQuickActions[QR_COUNT] = { "resume", "save", "load", "settings", "mods", "drawlog", "restart", "quit",
@@ -6986,6 +6991,17 @@ public:
 		}
 		for (const std::string &id : quickLayout()) {
 			v.push_back(quickEntry(id));
+			if (id == "resume" && pshx_core_arcade()) {
+				/* a Sega Chihiro game: its cabinet's Test and Service buttons, after Resume (not in the layout) */
+				QuickEntry t;
+				t.id = "cab_test";
+				t.action = QR_TEST;
+				v.push_back(t);
+				QuickEntry sv;
+				sv.id = "cab_service";
+				sv.action = QR_SERVICE;
+				v.push_back(sv);
+			}
 		}
 		return v;
 	}
@@ -8217,6 +8233,11 @@ public:
 		case QR_RESUME:
 			quickClose();
 			break;
+		case QR_TEST:
+		case QR_SERVICE:
+			quickClose();   // the press comes as the game goes on, so the game sees it
+			pshx_core_cabinet_press(action == QR_SERVICE ? 1 : 0);
+			break;
 		case QR_SAVE:
 			if (runKey.empty()) {
 				showToast(kNoTitleId);
@@ -8331,6 +8352,11 @@ public:
 				r.right = "continues from here";
 				r.icon = ui::Icon::Restart;
 				r.accent = true;
+			} else if (e.action == QR_TEST || e.action == QR_SERVICE) {
+				r.title = e.action == QR_TEST ? "Press Test" : "Press Service";
+				r.sub = e.action == QR_TEST ? "the cabinet's Test button: the arcade's setup menu" : "the cabinet's Service button";
+				r.right = "resumes";
+				r.icon = ui::Icon::Gear;
 			} else if (e.opt) {
 				r.title = e.opt->label;
 				r.icon = ui::Icon::Gear;
@@ -10361,7 +10387,7 @@ public:
 			v.empty = folder.empty() ? (tab == TabInternal ? "No game played yet. Choose a place above: your games' folders are there."
 				: tab == TabUsb ? "No game from a USB drive played yet. Choose a drive above."
 				: "No game from a share played yet. Choose a share above, or add one.")
-				: "No Xbox games (.iso, .xiso, .chd, .cci, .cso, or a folder with a default.xbe) in this folder.";
+				: "No Xbox games (.iso, .xiso, .chd, .cci, .cso, or a folder with a default.xbe) or Chihiro games (.gdi, .cue, .chd) in this folder.";
 			if (folder.empty() && cards.empty()) {
 				v.empty = tab == TabUsb ? "No USB drive is plugged in (or Settings > Game list hides them)."
 					: tab == TabNetwork ? "No network share yet: add one in Settings > Network and shares."
