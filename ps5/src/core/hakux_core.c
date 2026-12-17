@@ -31,6 +31,8 @@
 #include "native/state/save.h"
 #include "native/arcade/chihiro.h"
 #include "native/arcade/jvs.h"
+#include "native/arcade/gdrom.h"
+#include "native/core/pack.h"
 #include "native/arcade/profiles.h"
 #include "native/core/core.h"
 #include "native/core/irq.h"
@@ -54,6 +56,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -442,6 +445,20 @@ bool pshx_core_configure(const PshxCoreConfig *config)
                      strerror(errno));
             set_state(PSHX_CORE_FAILED);
             return false;
+        }
+        /* a Sega Chihiro GD-ROM (.cue, .gdi) whose volume could not be opened: its key was not found (the
+         * log's disc: line says which way); said so, not "not an Xbox disc" */
+        if (nc_gdrom_name(g_image) && !nc_pack_has_folder(g_disc_fd)) {
+            const size_t n = strlen(g_image);
+            if (n < 4 || strcasecmp(g_image + n - 4, ".chd") != 0) {
+                snprintf(g_message, sizeof(g_message),
+                         "This Sega Chihiro game can't be read: its key wasn't found. Put the game's MAME zip (with "
+                         "its security chip's .pic file) in the same folder as %s, or the folder above it.", g_image);
+                ogbox_image_close(g_disc_fd);
+                g_disc_fd = -1;
+                set_state(PSHX_CORE_FAILED);
+                return false;
+            }
         }
         pshakux_log("core: disc image %s", g_image);
         /* 0.1.19: hakuX's mods and cheats for this game (its mods/ folder, ogbox_mods.h) */
