@@ -988,6 +988,7 @@ void Settings::load(const std::string &key)
 {
 	flush();   // 0.0.7: what was changed, kept before reading again
 	gameKey = key;
+	discWithoutKey = false;
 	readFile(kSettingsFile, globalValues);
 	/* 1.0.4: Insignia a game's choice: the app's Connection "insignia" (FQ's) and Online mode taken out */
 	const auto net = globalValues.find("network");
@@ -1189,7 +1190,15 @@ std::string Settings::step(const Option &o, const std::string &v, int by)
  * (the Xbox dashboard), "dash_insignia". FQ's Online mode ("online_mode") is gone: Insignia is the mode. */
 bool Settings::online() const
 {
-	return gameKey.empty() ? global("dash_insignia") == "1" : value("insignia") == "1";
+	if (gameKey.empty()) {
+		/* the dashboard's choice for the dashboard only: a game whose key can't be read is not the dashboard */
+		return !discWithoutKey && global("dash_insignia") == "1";
+	}
+	/* a Sega Chihiro game (its key's title ID 6764xxxx, profiles.h): an arcade board, no Xbox Live */
+	if (gameKey.rfind("6764", 0) == 0) {
+		return false;
+	}
+	return value("insignia") == "1";
 }
 
 /* 1.0.4: the speed limit: a percentage, 0 Unlimited; a value not among the choices: 100% */

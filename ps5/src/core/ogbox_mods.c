@@ -21,6 +21,9 @@
 #include "native/core/pack.h"
 #include "native/core/folder.h"
 #include "native/core/chd.h"
+#include "native/arcade/chihiro.h"
+#include "native/arcade/gdfolder.h"
+#include "native/arcade/profiles.h"
 #include "hw/xbox/hle/core/xbe.h"
 
 #include <ctype.h>
@@ -1209,6 +1212,11 @@ int ogbox_image_open(const char *image)
     if (fd < 0) {
         return fd;
     }
+    /* a Sega Chihiro game's GD-ROM (.cue .gdi .chd, its key from the MAME zip beside it) or its decrypted
+     * FATX image (.bin): its volume read as the disc (an Xbox .chd is not one: read as before) */
+    if (nc_arc_image_name(image) && nc_arc_image_register(fd, image)) {
+        return fd;
+    }
     /* 0.0.8: an XBE: its folder is the disc, the XBE its default.xbe */
     const size_t len = strlen(image);
     if (len > 4 && !strcasecmp(image + len - 4, ".xbe")) {
@@ -1244,6 +1252,7 @@ void ogbox_image_close(int fd)
 {
     if (fd >= 0) {
         nc_pack_unregister(fd);
+        nc_arc_image_unregister(fd);
         ps5vfs_disc_close(fd);  /* (a plain descriptor: close) */
     }
 }
@@ -1391,8 +1400,18 @@ bool ogbox_game_info(const char *image, OgboxGameInfo *info)
     memset(&disc, 0, sizeof(disc));
     NcDiscFile f;
     uint8_t h[0x1000];
-    bool ok = nc_disc_open(&disc, fd) && nc_disc_find(&disc, "\\default.xbe", &f) && f.size >= sizeof(h) &&
+    const bool opened = nc_disc_open(&disc, fd);
+    bool ok = opened && nc_disc_find(&disc, "\\default.xbe", &f) && f.size >= sizeof(h) &&
               nc_disc_read(&disc, &f, 0, h, sizeof(h));
+    /* a Sega Chihiro game's: no default.xbe; its boot.id names its program and its name */
+    NcChihiroBootId arcade;
+    bool chihiro = false;
+    if (!ok && opened) {
+        uint8_t b[NC_CHIHIRO_BOOTID_SIZE];
+        chihiro = nc_disc_find(&disc, "\\boot.id", &f) && f.size <= sizeof(b) && nc_disc_read(&disc, &f, 0, b, f.size) &&
+                  nc_chihiro_bootid(b, f.size, &arcade);
+        ok = chihiro && nc_disc_find(&disc, arcade.exe, &f) && f.size >= sizeof(h) && nc_disc_read(&disc, &f, 0, h, sizeof(h));
+    }
     if (ok) {
         const uint32_t base = le32(h + 0x104), cert_va = le32(h + 0x118);
         const uint32_t off = cert_va - base;
@@ -1417,6 +1436,22 @@ bool ogbox_game_info(const char *image, OgboxGameInfo *info)
                 info->title[n++] = c >= 0x20 && c < 0x7F ? (char)c : '?';
             }
             info->title[n] = 0;
+            if (chihiro) {
+                /* a Chihiro program's certificate has title ID 0: the game's key as upstream xbased makes it
+                 * (profiles.h: 6764 and its GDX number; each release its own version); one not known there
+                 * goes by its boot.id's game ID (6764 8000 and up, past every GDX number) */
+                const NcArcGame *game = nc_arc_game_boot(arcade.game_id);
+                uint32_t h16 = 2166136261u;
+                for (const char *c = arcade.game_id; *c; c++) {
+                    h16 = (h16 ^ (uint8_t)*c) * 16777619u;
+                }
+                info->title_id = game ? NC_ARC_TITLE_ID(game->number) : NC_ARC_TITLE_ID(0x8000u | (h16 & 0x7FFFu));
+                info->version = nc_arc_boot_version(arcade.game_id, arcade.name);
+                info->n_alt = 0;
+                if (arcade.name[0]) {
+                    snprintf(info->title, sizeof(info->title), "%s", arcade.name);   /* the cabinet's name for it */
+                }
+            }
             ok = info->title_id != 0;
             if (ok) {
                 snprintf(info->key, sizeof(info->key), "%08X.%u", info->title_id, info->version);

@@ -85,6 +85,9 @@ typedef struct PshxPad {
     int16_t lx, ly, rx, ry;
 } PshxPad;
 void pshx_core_set_pad(unsigned player, const PshxPad *pad);
+/* A Sega Chihiro light-gun game: player 0 or 1's sight (the right stick's), x and y -1..1 across and down
+ * the game's frame; off: pointed off the screen (the reload). False: no sight to show. */
+bool pshx_core_gun_sight(unsigned player, float *x, float *y, bool *off);
 /* The players with a controller plugged in (bit n: player n + 1's port). */
 void pshx_core_set_players(unsigned mask);
 /* OGBox 1.0.8: the players whose controller has an Xbox Live Communicator in slot A (bit n: player
@@ -180,6 +183,10 @@ bool pshx_core_widescreen(void);
 
 /* Paused: the guest's clock and sound stop, the frame stays (the quick menu, the home screen). */
 void pshx_core_pause(bool on);
+/* A Sega Chihiro game runs (its I/O board's Test and Service buttons exist). */
+bool pshx_core_arcade(void);
+/* The cabinet's Test (which 0) or Service (1) button, held about a third of a second: the quick menu's. */
+void pshx_core_cabinet_press(int which);
 /* OGBox 1.0.4: the speed limit while the game runs (pct: a percentage of the Xbox's, 0 Unlimited;
  * at the start it is NC_SPEED): the core's clock, vblank and sound go on at it from the guest's
  * next kernel entry. False when the core has none (a core older than its speed limit). */
