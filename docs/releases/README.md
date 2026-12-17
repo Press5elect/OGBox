@@ -6,6 +6,7 @@ fixed, what was tested on a PS5, the installation steps, and the build's version
 
 | Release | Date | Main points |
 | --- | --- | --- |
+| [`v1.1.4`](v1.1.4.md) | 2026-12-17 | Sega Chihiro games; 60 and 120 fps mods; `4D530036` drawn full screen |
 | [`v1.1.3`](v1.1.3.md) | 2026-12-12 | Texture upscaling 6x, FSRCNN and Real-ESRGAN (the default filter), Save textures, xBRZ for pixel art; Headset sound on the controller speaker; MSAA leaves rendered textures at 1x: `54540019`'s shadows right with MSAA on |
 | [`v1.1.2`](v1.1.2.md) | 2026-12-11 | What's New page; settings grouped by subject; a clearer quick menu and faster Apply; `4B4E0004`'s pause screen at 2x+, states in `4553000F` |
 | [`v1.1.1`](v1.1.1.md) | 2026-12-10 | MSAA at a fraction of the GPU time; no bright edge at 2x-4x; a new startup video; fixes from other hakuX forks and new mods |

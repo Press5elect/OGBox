@@ -7,18 +7,16 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.1.3:**
-- Texture upscaling 6x, and two trained filters, FSRCNN and Real-ESRGAN (now the default), each
-  shown with Edge-keeping first and redrawn in the background, so loading doesn't stutter.
-- Save textures: keep Real-ESRGAN's textures for the next start, or save the originals for an HD
-  pack, on the console or a USB drive. Upscale pixel art and text with xBRZ (off by default).
-- Headset sound: with Xbox Communicator on, the headset's voices can play from each player's
-  controller speaker instead of the TV.
-- Shadows drawn right with MSAA on: hard-edged dark wedges no longer spread over the scene. MSAA
-  leaves the textures a game draws into itself (shadows, reflections) at 1x.
+**What's new in 1.1.4:**
+- Sega Chihiro games: Redump GD-ROM images (`.cue`, `.gdi` or CHD) with a dump of your own
+  security chip beside them. The arcade controls are on the pad (Coin and Start on the touchpad's
+  left and right halves, a light gun's sight on the right stick), with Test and Service in the
+  quick menu.
+- 60 fps mods for three more games, and a 120 fps mod for one of them.
+- A game that renders at double height (`4D530036`) is shown full screen again.
 
-**Latest release: [v1.1.3](https://github.com/Press5elect/OGBox/releases/tag/v1.1.3).** Download
-`OGBox-v1.1.3.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.1.4](https://github.com/Press5elect/OGBox/releases/tag/v1.1.4).** Download
+`OGBox-v1.1.4.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -34,7 +32,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.1.3 is the twenty-second public release, after a long run of
+This is **experimental** software. 1.1.4 is the twenty-third public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 
@@ -67,7 +65,9 @@ Never attach or link game files, BIOS files or keys.
    `game.1.cso`, `game.2.cso`), CHDs made with `chdman createdvd`, and extracted games: a folder with
    its `default.xbe` shows as the game, and any other `.xbe` starts with its folder as the disc. So one
    copy of your games serves both an original Xbox (CCI on Cerbios, CSO on Stellar, folders on any
-   modded console) and OGBox. Put them wherever suits you:
+   modded console) and OGBox. Sega Chihiro games are read from Redump's GD-ROM images (`.cue` or
+   `.gdi`, or a CHD made from them) with the game's MAME zip, holding the dump of your own security
+   chip, in the same folder or the folder above. Put them wherever suits you:
    - on the console's storage, under `/data/`;
    - on a USB drive or extended storage;
    - on a computer or NAS on your network. In OGBox, open the **Network** tab and pick
