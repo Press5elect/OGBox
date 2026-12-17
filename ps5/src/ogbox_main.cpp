@@ -11,7 +11,7 @@
  *    arguments. It browses the console's internal storage (/data), USB drives (/mnt/usb0-7),
  *    extended storage (/mnt/ext0-1) and network shares (SMB or NFS, from
  *    /data/ogbox/network.cfg, Crux2's format: src/platform/vfs/ps5_vfs.h), showing folders and
- *    Xbox disc images (.iso, .xiso, .chd, .cci, .cso) and extracted games (a folder with its default.xbe). D-pad to move, CROSS to open a folder or start a game,
+ *    Xbox disc images (.iso, .xiso, .chd, .cci, .cso), Sega Chihiro GD-ROMs (.gdi, .cue, .chd) and extracted games (a folder with its default.xbe). D-pad to move, CROSS to open a folder or start a game,
  *    CIRCLE for the folder above. The folder last opened is remembered (/data/ogbox/library.txt).
  *    Starting a game relaunches the title with --boot <image> (src/platform/ps5_relaunch.h): the
  *    game boots in a fresh instance, the one way hakuX's core is known to start.
@@ -366,6 +366,11 @@ bool isDiscImage(const std::string &name)
 		 * console's; ciso.py writes game.1.cso and, past 4 GiB, game.2.cso) */
 		/* 1.0.4: whether a .2 to .9 is a later part is the folder's to say (laterPartOf: its .1 is
 		 * there): a single image named "Name.2.iso" was never listed */
+		return true;
+	}
+	/* a Sega Chihiro game's GD-ROM (its track files listed in the .cue or .gdi; a .chd above), its key
+	 * from the MAME zip beside it (core/ogbox_mods.c, native/arcade) */
+	if (!strcasecmp(ext, "cue") || !strcasecmp(ext, "gdi")) {
 		return true;
 	}
 	/* 0.0.8: an XBE: the folder it is in booted as the disc (an extracted game, homebrew) */
@@ -1433,6 +1438,8 @@ public:
 	VkPipeline pipelineLogo{ VK_NULL_HANDLE };                                   // 0.0.7: the start's logo, faded and shining
 	std::string aspectMode{ "auto" };
 	bool fxaaOn{ false }, sgsrOn{ false }, showFps{ true }, rainOn{ true };
+	/* where the game's frame was last drawn (the overscan crop's larger box): a light gun's sight goes over it */
+	float gameVpX{ 0.0f }, gameVpY{ 0.0f }, gameVpW{ 0.0f }, gameVpH{ 0.0f };
 	std::string fpsCorner{ "1" };   // 0.0.6: Settings' FPS counter: "tl", "1" (top right), "bl", "br"
 	bool sharpOn{ false };          // 0.0.6: Bilinear (Sharp)
 	/* 0.1.58: the settings' anti-aliasing beside FXAA: SMAA 1x (three passes at the picture's size
@@ -2581,6 +2588,9 @@ public:
 			resignSavesFor(boot.image);
 		}
 		prefs.load(key);
+		if (key.empty() && boot.image != "none") {
+			prefs.markDiscWithoutKey();   // (not the dashboard: its Xbox Live setting isn't this game's)
+		}
 		runKey = key;   // 0.1.53: the quick menu's states and settings
 		runStart.clear();   // the settings this run started with: what "Apply Changes Now" compares with
 		for (const ogbox::Option &o : ogbox::options()) {
@@ -4633,6 +4643,10 @@ public:
 			}
 			scissor = VkRect2D{ { static_cast<int32_t>(x), static_cast<int32_t>(y) }, { static_cast<uint32_t>(w), static_cast<uint32_t>(h) } };
 			if (havePicture && !showingLogo) {
+				gameVpX = viewport.x;
+				gameVpY = viewport.y;
+				gameVpW = viewport.width;
+				gameVpH = viewport.height;
 				const bool smaller = static_cast<float>(picture.width) < viewport.width - 0.5f || static_cast<float>(picture.height) < viewport.height - 0.5f;
 				const bool larger = static_cast<float>(picture.width) > viewport.width + 0.5f || static_cast<float>(picture.height) > viewport.height + 0.5f;
 				if (smaaNow && smaaValid) {
@@ -6293,10 +6307,41 @@ public:
 					"Quick menu: save, load, quit" } };
 			}
 		}
-		if (!v.showFps && !v.showLed && !v.showStatus) {
+		/* a Sega Chihiro light-gun game: each player's sight (the right stick's), over the game's frame */
+		struct Sight {
+			float x, y;
+			bool off;
+		} sights[2];
+		bool sightOn[2] = { false, false };
+		const bool sightsShown = havePicture && !trouble && gameVpW > 0.0f && gameVpH > 0.0f;
+		for (unsigned p = 0; p < 2 && sightsShown; p++) {
+			sightOn[p] = pshx_core_gun_sight(p, &sights[p].x, &sights[p].y, &sights[p].off);
+		}
+		if (!v.showFps && !v.showLed && !v.showStatus && !sightOn[0] && !sightOn[1]) {
 			return;
 		}
 		ImDrawList *dl = beginUiScreen("##hud", Ground::None);
+		for (unsigned p = 0; p < 2; p++) {
+			if (!sightOn[p]) {
+				continue;
+			}
+			const float cx = gameVpX + (sights[p].x + 1.0f) * 0.5f * gameVpW;
+			const float cy = gameVpY + (sights[p].y + 1.0f) * 0.5f * gameVpH;
+			const float r = std::max(8.0f, static_cast<float>(height) * 0.022f);
+			const int a = sights[p].off ? 90 : 235;   // fainter while pointed off the screen
+			const ImU32 col = p == 0 ? IM_COL32(255, 64, 64, a) : IM_COL32(64, 150, 255, a);
+			const ImU32 edge = IM_COL32(0, 0, 0, a * 2 / 3);
+			const ImVec2 c(cx, cy);
+			dl->AddCircle(c, r, edge, 32, 5.0f);
+			dl->AddCircle(c, r, col, 32, 2.5f);
+			for (int k = 0; k < 4; k++) {
+				const float dx = k == 0 ? 1.0f : k == 1 ? -1.0f : 0.0f, dy = k == 2 ? 1.0f : k == 3 ? -1.0f : 0.0f;
+				const ImVec2 a0(cx + dx * r * 0.45f, cy + dy * r * 0.45f), a1(cx + dx * r * 1.35f, cy + dy * r * 1.35f);
+				dl->AddLine(a0, a1, edge, 5.0f);
+				dl->AddLine(a0, a1, col, 2.5f);
+			}
+			dl->AddCircleFilled(c, 2.5f, col);
+		}
 		ui::drawHud(dl, ImVec2(static_cast<float>(width), static_cast<float>(height)), v);
 		endUiScreen();
 	}
@@ -6893,7 +6938,7 @@ public:
 
 	/* 0.0.6: the rows shown, in order; the state slot (LEFT and RIGHT on Save State and Load State choose it)
 	 * and "Where you left off" (the game's start offers it) aren't rows any more */
-	enum QuickRow { QR_RESUME, QR_SAVE, QR_LOAD, QR_SETTINGS, QR_MODS, QR_DRAWLOG, QR_RESTART, QR_QUIT, QR_SAVELOG, QR_COUNT, QR_APPLY, QR_OPT };
+	enum QuickRow { QR_RESUME, QR_SAVE, QR_LOAD, QR_SETTINGS, QR_MODS, QR_DRAWLOG, QR_RESTART, QR_QUIT, QR_SAVELOG, QR_COUNT, QR_APPLY, QR_OPT, QR_TEST, QR_SERVICE };
 	/* 0.0.7: the quick menu's entries: its actions (by QuickRow) and settings, as Settings > Interface >
 	 * Quick menu layout ("quick_layout") orders them; "Apply changes now" first while a change waits */
 	static constexpr const char *kQuickActions[QR_COUNT] = { "resume", "save", "load", "settings", "mods", "drawlog", "restart", "quit",
@@ -6986,6 +7031,17 @@ public:
 		}
 		for (const std::string &id : quickLayout()) {
 			v.push_back(quickEntry(id));
+			if (id == "resume" && pshx_core_arcade()) {
+				/* a Sega Chihiro game: its cabinet's Test and Service buttons, after Resume (not in the layout) */
+				QuickEntry t;
+				t.id = "cab_test";
+				t.action = QR_TEST;
+				v.push_back(t);
+				QuickEntry sv;
+				sv.id = "cab_service";
+				sv.action = QR_SERVICE;
+				v.push_back(sv);
+			}
 		}
 		return v;
 	}
@@ -8217,6 +8273,11 @@ public:
 		case QR_RESUME:
 			quickClose();
 			break;
+		case QR_TEST:
+		case QR_SERVICE:
+			quickClose();   // the press comes as the game goes on, so the game sees it
+			pshx_core_cabinet_press(action == QR_SERVICE ? 1 : 0);
+			break;
 		case QR_SAVE:
 			if (runKey.empty()) {
 				showToast(kNoTitleId);
@@ -8331,6 +8392,11 @@ public:
 				r.right = "continues from here";
 				r.icon = ui::Icon::Restart;
 				r.accent = true;
+			} else if (e.action == QR_TEST || e.action == QR_SERVICE) {
+				r.title = e.action == QR_TEST ? "Press Test" : "Press Service";
+				r.sub = e.action == QR_TEST ? "the cabinet's Test button: the arcade's setup menu" : "the cabinet's Service button";
+				r.right = "resumes";
+				r.icon = ui::Icon::Gear;
 			} else if (e.opt) {
 				r.title = e.opt->label;
 				r.icon = ui::Icon::Gear;
@@ -10361,7 +10427,7 @@ public:
 			v.empty = folder.empty() ? (tab == TabInternal ? "No game played yet. Choose a place above: your games' folders are there."
 				: tab == TabUsb ? "No game from a USB drive played yet. Choose a drive above."
 				: "No game from a share played yet. Choose a share above, or add one.")
-				: "No Xbox games (.iso, .xiso, .chd, .cci, .cso, or a folder with a default.xbe) in this folder.";
+				: "No Xbox games (.iso, .xiso, .chd, .cci, .cso, or a folder with a default.xbe) or Chihiro games (.gdi, .cue, .chd) in this folder.";
 			if (folder.empty() && cards.empty()) {
 				v.empty = tab == TabUsb ? "No USB drive is plugged in (or Settings > Game list hides them)."
 					: tab == TabNetwork ? "No network share yet: add one in Settings > Network and shares."

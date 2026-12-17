@@ -306,6 +306,11 @@ Among it:
     and GPU fixes (render targets' rows, parts and landings, mipmapped textures over render targets,
     small targets at guest resolution, depth and shadow buffers, signed blends, offset textures,
     fog, cube look-ups, the texture table's size, the occlusion query ring);
+  - xbased 1.3.8's Sega Chihiro support (crazyriddler, https://github.com/crazyriddler/xbased,
+    GPL-3.0-or-later): `native/arcade` (GD-ROM images and their decryption, the media board, the
+    base board's JVS I/O, the card reader) and its hooks in the core, adapted to OGBox's file
+    access (`native/arcade/arcio.c`, `gdfolder.c`: Press5elect). No keys, BIOS or firmware are
+    included: the player supplies the game's dump and its MAME zip;
   - sharkusk/hakuX in 1.1.1 (sharkusk, https://github.com/sharkusk/hakuX): the bump-env matrix's
     order, the DSP FIFO and DMA-chain guards, the front pair's speaker bins, the game's own mix
     waiting for the GP, the PTIMER alarm after a reset, patch lines up to 512 bytes,
