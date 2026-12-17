@@ -1,8 +1,6 @@
-<p align="center">
-  <img src="ps5/art/ogbox-logo.png" width="240" alt="OGBox logo">
-</p>
-
 # OGBox
+
+<img width="2560" height="800" alt="ogbox-banner" src="https://github.com/user-attachments/assets/78ce3f48-8183-441a-b84e-7047800667e1" />
 
 **The original Xbox, on your PS5.** OGBox is an unofficial port of
 [hakuX](https://github.com/rfandango/hakuX), an emulator for Microsoft's 2001 console, made into
