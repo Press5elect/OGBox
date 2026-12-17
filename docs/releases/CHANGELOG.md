@@ -4,6 +4,18 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.4
+
+Added
+- Sega Chihiro games: Redump `.cue`/`.gdi` images and GD-ROM CHDs, with your own security
+  chip's dump (the MAME zip) beside them. The I/O board's controls (Coin and Start on the touchpad's
+  halves, the wheel, the light gun's sight on the right stick), Test and Service in the quick menu,
+  and each game's own settings.
+- 60 fps mods for `4D53002A.4` and `584C8014.70`; 60 and 120 fps mods for `4D530036.1`.
+
+Fixed
+- `4D530036` drawn in half the screen.
+
 ## 1.1.3
 
 Added

@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.1.3.
+This record is current to OGBox 1.1.4.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's and `tiers16` for 1.1.3's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's, `tiers16` for 1.1.3's and `tiers17` for 1.1.4's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -102,6 +102,14 @@ The following components contain OGBox's own PS5 implementation work, written by
     wrong (`native/dev/nv2a.c`);
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
+- **Sega Chihiro games** (1.1.4), in hakuX-native `tiers17` and the patch: upstream xbased 1.3.8's
+  arcade code (`native/arcade`, below) with the core's hooks; a GD-ROM's FATX volume read as a
+  folder, GD-ROM CHDs, 128 MiB for the GPU; the front end's I/O-board controls, the light gun's sight
+  on the right stick, Test and Service in the quick menu, and each game's own settings key
+  (`ps5/src/core/hakux_core.c`, `ogbox_mods.c`, `ps5/src/ogbox_main.cpp`, `ogbox_settings.cpp`).
+- **A front buffer kept to its own memory** (1.1.4), in hakuX-native `tiers17` and the patch: a
+  colour target carries on through adjacent memory blocks only up to a target that starts there
+  (`hw/xbox/hle/pb/pbdraw.c` `carry_end`).
 - **MSAA leaves rendered textures at 1x** (1.1.3), in hakuX-native `tiers16` and the patch: a pass
   on a swizzled target (a texture the game renders, never the frame shown) is not multisampled
   (`hw/xbox/hle/vk/back.c` `ms_pass`).
