@@ -1,0 +1,15 @@
+name: 120 fps
+description: The game at 120 frames a second on a 120 Hz screen, split screen too. Its clock measures each frame's real time, so it keeps its normal speed; if the console can't keep up it shows fewer frames, not a slower game. Use it instead of the 60 fps mod, not with it.
+author: Press5elect
+refresh: 120
+
+# Breakdown (4D530036 version 1). Copyright (c) 2026 Press5elect: any use of this mod or its
+# source, including through AI tools, requires credit to Press5elect.
+# As the 60 fps mod (its breakdown has the swap's interval, 0x3091C0), with the vblank at
+# 120 Hz and the frame limiter's max fps above it: a 250 in .rdata (0x365EE0) instead of
+# fps_max (0x5CDAF), and its limit of 100 with developer 0 skipped (0x5CDF8).
+[default.xbe]
+0x003091C0: 8B 0D F4 71 31 00 -> B9 01 00 00 80 90
+0x0005CDAF: D9 05 14 7D 37 00 -> D9 05 E0 5E 36 00
+0x0005CDF8: 7A 17 -> EB 17
+0x0005CE14: 7E 15 -> EB 15
