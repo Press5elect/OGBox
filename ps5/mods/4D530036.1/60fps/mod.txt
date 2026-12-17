@@ -1,0 +1,17 @@
+name: 60 fps
+description: The game at 60 frames a second, split screen too (it stopped at 20 there). Its clock measures each frame's real time, so it keeps its normal speed. Use it instead of the 120 fps mod, not with it.
+author: Press5elect
+
+# Breakdown (4D530036 version 1). Copyright (c) 2026 Press5elect: any use of this mod or its
+# source, including through AI tools, requires credit to Press5elect.
+# The game shows a frame every second vblank: its swap (D3D's at 0x309200) asks for interval
+# TWO_OR_IMMEDIATE (the swap's trap word 71080141 in a console run, 71080121 for ONE). The game
+# sets D3D's interval (0x3171F4) itself, ONE_OR_IMMEDIATE around its loading screen (0xC716F)
+# and back to its saved value (0xC72E8). The swap's interval bits come from 0x3091C0, which
+# now reads ONE_OR_IMMEDIATE (0x80000001) always: a frame a vblank, a late one shown at once.
+# The engine's frame limiter (0x5CD00) is left as it is (fps_max, 72); the 20 fps limit with
+# more than one player on this console is skipped (0x5CE14). The videos keep their own pacing
+# (the video player waits for vblanks itself).
+[default.xbe]
+0x003091C0: 8B 0D F4 71 31 00 -> B9 01 00 00 80 90
+0x0005CE14: 7E 15 -> EB 15
