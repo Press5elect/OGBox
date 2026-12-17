@@ -2588,6 +2588,9 @@ public:
 			resignSavesFor(boot.image);
 		}
 		prefs.load(key);
+		if (key.empty() && boot.image != "none") {
+			prefs.markDiscWithoutKey();   // (not the dashboard: its Xbox Live setting isn't this game's)
+		}
 		runKey = key;   // 0.1.53: the quick menu's states and settings
 		runStart.clear();   // the settings this run started with: what "Apply Changes Now" compares with
 		for (const ogbox::Option &o : ogbox::options()) {

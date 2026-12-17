@@ -23,6 +23,7 @@
 #include "native/core/chd.h"
 #include "native/arcade/chihiro.h"
 #include "native/arcade/gdfolder.h"
+#include "native/arcade/profiles.h"
 #include "hw/xbox/hle/core/xbe.h"
 
 #include <ctype.h>
@@ -1435,8 +1436,21 @@ bool ogbox_game_info(const char *image, OgboxGameInfo *info)
                 info->title[n++] = c >= 0x20 && c < 0x7F ? (char)c : '?';
             }
             info->title[n] = 0;
-            if (chihiro && arcade.name[0]) {
-                snprintf(info->title, sizeof(info->title), "%s", arcade.name);   /* the cabinet's name for it */
+            if (chihiro) {
+                /* a Chihiro program's certificate has title ID 0: the game's key as upstream xbased makes it
+                 * (profiles.h: 6764 and its GDX number; each release its own version); one not known there
+                 * goes by its boot.id's game ID (6764 8000 and up, past every GDX number) */
+                const NcArcGame *game = nc_arc_game_boot(arcade.game_id);
+                uint32_t h16 = 2166136261u;
+                for (const char *c = arcade.game_id; *c; c++) {
+                    h16 = (h16 ^ (uint8_t)*c) * 16777619u;
+                }
+                info->title_id = game ? NC_ARC_TITLE_ID(game->number) : NC_ARC_TITLE_ID(0x8000u | (h16 & 0x7FFFu));
+                info->version = nc_arc_boot_version(arcade.game_id, arcade.name);
+                info->n_alt = 0;
+                if (arcade.name[0]) {
+                    snprintf(info->title, sizeof(info->title), "%s", arcade.name);   /* the cabinet's name for it */
+                }
             }
             ok = info->title_id != 0;
             if (ok) {

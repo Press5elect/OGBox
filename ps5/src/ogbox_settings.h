@@ -103,9 +103,12 @@ public:
 	/* 1.0.4: Xbox Live through Insignia for this run: the game's "insignia", or with no game (the Xbox
 	 * dashboard) "dash_insignia": no patch, mod, cheat or trainer, the Xbox's speed */
 	bool online() const;
+	/* this run is a game whose key can't be read (not the dashboard): the dashboard's Insignia isn't its */
+	void markDiscWithoutKey() { discWithoutKey = true; }
 
 private:
 	std::string gameKey;
+	bool discWithoutKey{ false };
 	std::map<std::string, std::string> globalValues, gameValues;
 	bool dirtyGlobal{ false }, dirtyGame{ false };
 	void saveGlobal() const;
