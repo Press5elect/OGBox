@@ -61,6 +61,8 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
 - The EP DSP's AC-3 encoder, which it can skip: low priority. With `NC_APU_DSP=1 NC_APU_MON=gp` ours plays the GP's output and still runs the EP's program whole, once every 8 GP frames, but the APU keeps up: in the owner's logs kept in the scratchpad (3181 log seconds with full DSP and no stopped turns, 37 log files) the output ran short more than 5 times in only one second, 97% of the seconds made at least 98% of the GP's 1500 frames (the other 101 not looked into), and full DSP never gave way to Fast. The EP's cost itself is not measured (`NC_APU_DSP_TIMING=1`), and a game may wait on its FIFO.
 - Its power-management block (ports 8000h-80FFh). Ours (`native/dev/ports.c`) answers the timer (8008h) and the video field (80C0h); every other port reads as ones and is logged. The same logs show no other port in that block: only writes of 01h to 80C0h (dropped, harmless so far), and a trainer's B0C0h. So its events, SCI and GPIO latches have no known user here.
 - A real difference, not fixed: 8008h counts from the host's clock (`acpi_timer()`), `KeQueryPerformanceCounter` from the title's start (less `g_boot_ns`). On the console they are one counter. A title that mixes the two, or doesn't expect the 32-bit timer to wrap (every 21 minutes) at any moment, could misbehave; none is known. Reads of 8008h are not logged. Fix: take `g_boot_ns` off in `acpi_timer()` too.
+- Its bus code gives device reads their time (a timer read about 1 us, other registers 300 ns; its author's estimates), for a title that needs at least 3 ticks (0.89 us) between back-to-back reads of 8008h. Ours needs nothing: each `IN` traps, and a trap costs about 11 us by the core's own notes (`native/kernel/kernel.c`, `native/cpu/codepatch.c`). Keep it in mind if `IN` is ever patched to run without a trap. A search of the XBEs in the scratchpad for a direct load of the port's number found 80C0h in every game, 8008h in none (a port number built another way would be missed).
+- USB: it takes up a control or bulk doorbell (HcCommandStatus) at once, ours at the next 1 ms frame, as `native/dev/ohci.c` runs them. No fault known from it.
 - Not found here: a check of each compiled block's first run against an interpreter (a debugging aid). Nothing was changed for any of this.
 
 ## Build IX: `4D530036` shown in half the screen (core `wg-chihiro` `5a64834666`, OGBox `b401d51`)
@@ -1027,6 +1029,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 
 ## Open tasks
 
+- **Todo, for the next test build:** `acpi_timer()` (core `native/dev/ports.c`) starts where `KeQueryPerformanceCounter` starts (less `g_boot_ns`; check savestates). Agreed with the owner, not written yet.
 - **#44: games start in English whatever the language chosen** (AlexHL94; two multi-language
   USA/Europe discs of one series; not replied to, the owner's
   word). No log. Two causes found in the code, either enough:
