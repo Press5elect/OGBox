@@ -65,7 +65,7 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
 - USB: it takes up a control or bulk doorbell (HcCommandStatus) at once, ours at the next 1 ms frame, as `native/dev/ohci.c` runs them. No fault known from it.
 - Not found here: a check of each compiled block's first run against an interpreter (a debugging aid). Nothing was changed for any of this.
 
-- **Wrong here, small, not fixed (candidate, the owner decides):** a Japanese title gets the Japanese region (2) but the TV standard of North America: `native/kernel/ex.c` writes `0x00400100` (NTSC-M) at EEPROM 58h for everything that isn't PAL, in `eeprom_create` and at each start; a Japanese console holds `0x00400200` (NTSC-J). `AvSendTVEncoderOption` passes it on to the title. No fault known from it. The DVD region at BCh is also 1 for Japan.
+- **Wrong here, small, on the todo list (Open tasks):** a Japanese title gets the Japanese region (2) but the TV standard of North America: `native/kernel/ex.c` writes `0x00400100` (NTSC-M) at EEPROM 58h for everything that isn't PAL, in `eeprom_create` and at each start; a Japanese console holds `0x00400200` (NTSC-J). `AvSendTVEncoderOption` passes it on to the title. No fault known from it. The DVD region at BCh is also 1 for Japan.
 - Devices it has and ours hasn't (`native/dev`: the hubs, the gamepad `xid.c`, the communicator `xblc.c`; light guns only on a Chihiro's board): a console light gun, the large mech cockpit controller, memory units, the karaoke microphone. Of these the light gun is the nearest: the right stick's aim and the sight are there from build IV; the gun's own USB identity and reports are missing.
 - Its option for small blur targets above 1x (drawn at the Xbox's size too, or shrunk when read) is the ground our "Glow at Xbox resolution" covers (builds GQ, GR, confirmed). Its PAL 60 Hz is on by default, ours off.
 - When a title asks for a dashboard page and there is no dashboard, our log gives the launch path but not the reason (launch data +400h reason, +408h parameter). One log line would tell a region or disc error apart from a plain exit.
@@ -1035,6 +1035,10 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 ## Open tasks
 
 - **Todo, for the next test build:** `acpi_timer()` (core `native/dev/ports.c`) starts where `KeQueryPerformanceCounter` starts (less `g_boot_ns`; check savestates). Agreed with the owner, not written yet.
+- **Todo, for the next test build** (agreed, not written yet):
+  - Core `native/kernel/ex.c`: EEPROM 58h `0x00400200` (NTSC-J) for a Japanese title, in `eeprom_create` and at each start, so saved EEPROMs follow. The DVD region at BCh only after checking it against a source.
+  - `ps5/src/ogbox_settings.cpp`: `pal60` on by default; a choice already saved stays.
+  - Core `HalReturnToFirmware`: with launch type 1, log the reason, context and parameters (launch data +400h to +40Ch).
 - **#44: games start in English whatever the language chosen** (AlexHL94; two multi-language
   USA/Europe discs of one series; not replied to, the owner's
   word). No log. Two causes found in the code, either enough:
