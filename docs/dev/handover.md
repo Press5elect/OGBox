@@ -65,6 +65,11 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
 - USB: it takes up a control or bulk doorbell (HcCommandStatus) at once, ours at the next 1 ms frame, as `native/dev/ohci.c` runs them. No fault known from it.
 - Not found here: a check of each compiled block's first run against an interpreter (a debugging aid). Nothing was changed for any of this.
 
+- **Wrong here, small, not fixed (candidate, the owner decides):** a Japanese title gets the Japanese region (2) but the TV standard of North America: `native/kernel/ex.c` writes `0x00400100` (NTSC-M) at EEPROM 58h for everything that isn't PAL, in `eeprom_create` and at each start; a Japanese console holds `0x00400200` (NTSC-J). `AvSendTVEncoderOption` passes it on to the title. No fault known from it. The DVD region at BCh is also 1 for Japan.
+- Devices it has and ours hasn't (`native/dev`: the hubs, the gamepad `xid.c`, the communicator `xblc.c`; light guns only on a Chihiro's board): a console light gun, the large mech cockpit controller, memory units, the karaoke microphone. Of these the light gun is the nearest: the right stick's aim and the sight are there from build IV; the gun's own USB identity and reports are missing.
+- Its option for small blur targets above 1x (drawn at the Xbox's size too, or shrunk when read) is the ground our "Glow at Xbox resolution" covers (builds GQ, GR, confirmed). Its PAL 60 Hz is on by default, ours off.
+- When a title asks for a dashboard page and there is no dashboard, our log gives the launch path but not the reason (launch data +400h reason, +408h parameter). One log line would tell a region or disc error apart from a plain exit.
+
 ## Build IX: `4D530036` shown in half the screen (core `wg-chihiro` `5a64834666`, OGBox `b401d51`)
 
 **IW's console run** (log `59b29ab8`, identity `bafca131e925bf28`): IW works for `67640004`: its settings key is `67640004.0`, the run is not Online, the quick menu opens, and Press Test relaunched into `\TestMode.xbe` and back. The same log holds a run of `4D530036` (with the owner's 60fps mod from `/data/ogbox/mods`), which the owner reported drawn in half the screen height (photos: the intro and rating screens in the top half, the title screen in the bottom half, the rest dark).
