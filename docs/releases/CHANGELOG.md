@@ -4,6 +4,38 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.5
+
+Added
+- **Quick setup** (Settings > Picture, for every game or one): Original, Performance or Beautiful sets
+  the picture in one go. Every setting can still be changed afterwards.
+- **Settings change a running game.** Most take effect as the quick menu closes: anti-aliasing,
+  sharpening, filtering, texture upscaling, shadows, frame pacing and more. **Apply Change Now** is
+  offered only for the few that need a restart, such as the internal resolution.
+- Upscale pixel art and text at 2x, 4x or 6x, with Texture upscaling on or off.
+
+Changed
+- The settings are regrouped, with a page of their own for textures and effects. Detailed ones are
+  behind Show more settings.
+- MSAA is one of Anti-aliasing's choices, alone or with SMAA. Your settings carry over; SSAA and
+  Quincunx no longer combine with it.
+- Go back looks different from the choices that do something.
+- PAL 60 Hz is on unless you turned it off.
+
+Fixed
+- Lines between the tiles that 2D games draw their pictures from: `43430010`, `43430007` with MSAA,
+  `534E0005` with upscaled pixel art.
+- `43430010` flickering at 1x.
+- File reads that failed with "Bad address": `4D5300D1` could start its installation over, and
+  `4D53004B` lost ambient sounds.
+- Differences from the console:
+  - sound: 2D voices, streams that end, loop ends, filter resonance;
+  - picture: a video's colours, fog, blending on formats without alpha, cube textures;
+  - Japanese games see a Japanese console's TV standard.
+- An IPS patch with a record at offset 454F46h was cut short there.
+- A patch that lifts the 64 MB memory limit now counts when Memory is 128 MB.
+- A hint on a game's page ran off the screen.
+
 ## 1.1.4
 
 Added

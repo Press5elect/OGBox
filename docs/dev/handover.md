@@ -1172,6 +1172,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 ## Open tasks
 
 - **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
+- **Release 1.1.5 is being prepared** (the owner's word, while JE is tested): README, changelog, `docs/releases/v1.1.5.md`, the releases table and PROVENANCE are written on the work branch. **Left, once the owner confirms JE:** (1) add JE's results to the notes' Tested part; the date in `docs/releases/README.md`; (2) push core `289ce91431` as `tiers18`; (3) the pull request to `main` and its merge; (4) the release build from the merge commit (`OGBOX_RELEASE=1`), `make-release-zip.py`, the release check; (5) `@IDENTITY@`, `@COMMIT@`, `@SHA256@` in the notes; (6) the owner makes the tag and the release. Texture upscaling's RTE pin is on RTE's branch `tiles`, not its main: keep that branch.
 - **Build JE waits on its console run** (it replaces JD, whose list counts for it too): sections "Build JE" and "Build JD".
 - **Build JD waits on its console run**: the list at the end of section "Build JD".
 - **Build IY ran on the console** with no harm reported (section "Build IZ"); its 25 items are in section "Build IY". One that shows harm later is taken out again. Which one bettered the contrast is open. Left from the list: blending on surface formats 6 and 7.

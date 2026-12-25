@@ -7,16 +7,16 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.1.4:**
-- Sega Chihiro games: Redump GD-ROM images (`.cue`, `.gdi` or CHD) with a dump of your own
-  security chip beside them. The arcade controls are on the pad (Coin and Start on the touchpad's
-  left and right halves, a light gun's sight on the right stick), with Test and Service in the
-  quick menu.
-- 60 fps mods for three more games, and a 120 fps mod for one of them.
-- A game that renders at double height (`4D530036`) is shown full screen again.
+**What's new in 1.1.5:**
+- Quick setup: Original, Performance or Beautiful sets the whole picture in one go, for every game
+  or one. The settings are regrouped, and the detailed ones are folded away.
+- Most settings change a running game as the quick menu closes. A restart is offered only for the
+  few that need one.
+- 2D games built from tiles: no more lines between the tiles, with MSAA or upscaled pixel art.
+- Picture and sound closer to the console: video colours, fog, blending, sound streams and loops.
 
-**Latest release: [v1.1.4](https://github.com/Press5elect/OGBox/releases/tag/v1.1.4).** Download
-`OGBox-v1.1.4.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.1.5](https://github.com/Press5elect/OGBox/releases/tag/v1.1.5).** Download
+`OGBox-v1.1.5.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -32,7 +32,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.1.4 is the twenty-third public release, after a long run of
+This is **experimental** software. 1.1.5 is the twenty-fourth public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 

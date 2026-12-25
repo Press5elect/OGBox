@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's, `tiers16` for 1.1.3's and `tiers17` for 1.1.4's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's, `tiers16` for 1.1.3's, `tiers17` for 1.1.4's and `tiers18` for 1.1.5's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -102,6 +102,17 @@ The following components contain OGBox's own PS5 implementation work, written by
     wrong (`native/dev/nv2a.c`);
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
+- **Settings changed while a game runs** (1.1.5), in hakuX-native `tiers18` and the patch
+  (`hw/xbox/hle/live.c`, `native/core/options.c` `nc_option_live`), and which ones need a start
+  (`ps5/src/ogbox_settings.cpp` `restartNeeded`); Quick setup's presets.
+- **Lines at the edges of tiles** (1.1.5), in hakuX-native `tiers18` and the patch: point-sampled
+  coordinates kept inside their triangle with MSAA and in mirrored tiles, the screen's first column
+  with MSAA, xBRZ at a size of its own (`hw/xbox/hle/vk/draw.c`, `gamma.c`); xBRZ on a sheet of tiles made
+  tile by tile (RTE's branch `tiles`).
+- **Differences from the console** (1.1.5), in hakuX-native `tiers18` and the patch: sound voices,
+  streams and registers, the video overlay's gamma ramp and second buffer, fog, blending, cube
+  textures, the clock at port 8008h, the Japanese TV standard; file reads into memory that shares a
+  page with a render target.
 - **Sega Chihiro games** (1.1.4), in hakuX-native `tiers17` and the patch: upstream xbased 1.3.8's
   arcade code (`native/arcade`, below) with the core's hooks; a GD-ROM's FATX volume read as a
   folder, GD-ROM CHDs, 128 MiB for the GPU; the front end's I/O-board controls, the light gun's sight
