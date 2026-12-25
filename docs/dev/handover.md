@@ -120,7 +120,8 @@ ZIP sha256 `bd0cd7eb37867081e776c60ffc9bf27957e5445e5034530ae052ee2124e5dceb`, i
 **Cause:** `43430007` draws its fighters point-sampled from 16 x 16 tiles in 128 x 128 textures (from its program: filter state 62h is set to point around the fighters' pass), and takes 0.0001, 0.0128 of a texel, off a tile's coordinates when it is mirrored on the screen. So the box of the triangle's coordinates begins in the tile beside, and JA's 2/256 of a texel inside it is still there. Without MSAA no pixel's centre lies that near the edge.
 **Fix:** a coordinate past the edge goes half a pixel inside, by the screen derivatives (2/256 of a texel at least, the box's middle at most). When it counts as past the edge is unchanged. Only shaders with `HLE_EDGEIN_GLSL` have a new text and compile once more; without MSAA nothing changes.
 **Checked on the PC:** `tests/msaaedge` with such tiles added: at 4 samples 7655 wrong pixels with JA's rule, none now; plain tiles none; 1:1 pictures as without MSAA. Host tests 36 of 38 (the usual two don't compile here); the edge shaders they make compile. 2 samples not tested (the PC's driver has none).
-**To check on the console:** `43430007` at MSAA 2x and 4x, both facings: no lines; `43430010` still right with MSAA. "Upscale pixel art and text" was on in `43430007`'s runs: it blends across tiles of its own accord, so if faint marks are left, compare with it off. What is left of sections "Build IZ" and "Build JA".
+**JB's console run: confirmed.** The other titles tried are right now, those of IZ's and JA's lists included as far as the owner reports (no log). New: `534E0005`, see "Open tasks". MSAA 2x not named apart.
+**Was to check:** `43430007` at MSAA 2x and 4x, both facings: no lines; `43430010` still right with MSAA. "Upscale pixel art and text" was on in `43430007`'s runs: it blends across tiles of its own accord, so if faint marks are left, compare with it off. What is left of sections "Build IZ" and "Build JA".
 
 ## Build JA: lines at tile edges with MSAA (core `wg-iy` `987b4bc9c7`, pushed; OGBox `b159c59`)
 
@@ -221,7 +222,7 @@ The owner asked for Chihiro support as upstream xbased does it. Upstream: crazyr
 
 | Tag | What | Question |
 | --- | --- | --- |
-| JB (version 1.1.5; ZIP sha256 starts `bd0cd7eb37867081`, identity `5c1309eb5b767b29`; branch `claude/quirky-clarke-cb739s`; replaces JA) | JA + the edges of mirrored tiles with MSAA (section "Build JB"). OGBox `cc60f4d`, core `wg-iy` `16e3fa2657`. Console build clean. Not run on a console | Section "Build JB", "To check on the console" |
+| JB (version 1.1.5; ZIP sha256 starts `bd0cd7eb37867081`, identity `5c1309eb5b767b29`; branch `claude/quirky-clarke-cb739s`; replaces JA) | JA + the edges of mirrored tiles with MSAA (section "Build JB"). OGBox `cc60f4d`, core `wg-iy` `16e3fa2657`. Console build clean. **Confirmed by the owner** | Nothing left for it; `534E0005` is under "Open tasks" |
 | JA (version 1.1.5; ZIP sha256 starts `b3c3afaacaaa61a9`, identity `263a8badde4da237`; branch `claude/quirky-clarke-cb739s`; replaces IZ) | IZ + point-sampled quads kept to their own texels at their edges with MSAA (section "Build JA"). OGBox `b159c59`, core `wg-iy` `987b4bc9c7`. Console build clean. **Run by the owner**: with MSAA only `43430007`'s lines remain | Fixed after it, section "Build JB" |
 | IZ (version 1.1.5; ZIP sha256 starts `c584de3da62da287`, identity `ad520551883dd394`; branch `claude/quirky-clarke-cb739s`; replaces IY) | IY + `43430010`'s flicker and lines, and the failed file reads (section "Build IZ"). OGBox `6094ffe`, core `wg-iy` `1c9ecf5f8d`. Console build clean. **`43430010` confirmed with MSAA off**; with MSAA lines remain | Fixed after it, section "Build JA"; the rest of section "Build IZ", "To check on the console" |
 | IY (version 1.1.5; ZIP sha256 starts `f7f679e957c0faae`, identity `0402e1a628ac665d`; branch `claude/quirky-clarke-cb739s`) | 1.1.4 + the 25 console differences (section "Build IY"). OGBox `8dd8c48`, core `wg-iy` `073d718938`. Console build clean. **Run by the owner**: contrast better, no harm reported; three older faults found in its log | Fixed after it, section "Build IZ"; the rest of section "Build IY", "To check on the console" |
@@ -1125,8 +1126,8 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 
 ## Open tasks
 
-- **Build IZ**: `43430010` confirmed with MSAA off; the rest of section "Build IZ", "To check on the console" waits on the owner.
-- **Build JB waits on the owner**: section "Build JB", "To check on the console".
+- **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
+- **`534E0005`: lines around every 16 x 16 tile**, at any resolution, MSAA off too (the owner's two photos on JB, "Upscale pixel art and text" off and on). Measured on them: about half a texel on each side of a border shows another tile's colours; with xBRZ the seam is thinner. The xBRZ image is used, so the stage has point magnification. Cause not known: no program file, and no log of the title. Asked for: the default.xbe and a log with the quick menu's "Log What the GPU Draws" in that scene. To find out first: the tiles' coordinates (half a texel past the tile, or rounding at the title's 304 x 224 picture stretched), and whether the console shows it too.
 - **Build IY ran on the console** with no harm reported (section "Build IZ"); its 25 items are in section "Build IY". One that shows harm later is taken out again. Which one bettered the contrast is open. Left from the list: blending on surface formats 6 and 7.
 - **Future proofing counts:** a proven difference from the console may go on the todo list with no title known to need it, if the fix is small and leaves the titles that work unchanged.
 - **#44: games start in English whatever the language chosen** (AlexHL94; two multi-language
