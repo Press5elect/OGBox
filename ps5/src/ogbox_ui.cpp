@@ -1152,6 +1152,12 @@ void busy(ImDrawList *dl, ImVec2 S, const std::string &s)
 
 namespace {
 
+/* the room above the way back's row, its line in the middle */
+float backGap()
+{
+	return px(20.0f);
+}
+
 float listRowH(const ListRow &r)
 {
 	switch (r.kind) {
@@ -1164,6 +1170,9 @@ float listRowH(const ListRow &r)
 	}
 	if (r.thumb || r.thumbSlot) {
 		return px(80.0f);
+	}
+	if (r.back) {
+		return px(54.0f) + backGap();
 	}
 	return r.sub.empty() ? px(60.0f) : px(72.0f);
 }
@@ -1180,6 +1189,12 @@ void listRow(ImDrawList *dl, const ListRow &r, ImVec2 p0, float w, float h, floa
 			alpha(p.textFaint, a), r.title, w - px(44.0f));
 		return;
 	}
+	if (r.back) {
+		dl->AddRectFilled(ImVec2(p0.x + px(22.0f), p0.y + px(8.0f)), ImVec2(p0.x + w - px(22.0f), p0.y + px(8.0f) + std::max(1.0f, px(1.5f))),
+			alpha(p.border, a));
+		p0.y += backGap();
+		h -= backGap();
+	}
 	const ImVec2 p1(p0.x + w, p0.y + h);
 	if (hl > 0.01f) {
 		if (focused) {
@@ -1193,7 +1208,7 @@ void listRow(ImDrawList *dl, const ListRow &r, ImVec2 p0, float w, float h, floa
 	if (r.indent) {
 		dl->AddLine(ImVec2(x - px(18.0f), p0.y + px(6.0f)), ImVec2(x - px(18.0f), p1.y - px(6.0f)), alpha(p.border, a), px(2.0f));
 	}
-	const ImU32 nameCol = alpha(r.danger ? p.fail : r.dim ? p.textFaint : r.accent ? p.accentText : p.text, a);
+	const ImU32 nameCol = alpha(r.danger ? p.fail : r.dim || (r.back && hl < 0.5f) ? p.textFaint : r.accent ? p.accentText : p.text, a);
 	if (r.thumb) {
 		const float th = h - px(16.0f), tw = th * std::min(1.6f, std::max(0.6f, r.thumb.w / r.thumb.h));
 		imageFill(dl, r.thumb, ImVec2(x, p0.y + px(8.0f)), ImVec2(x + tw, p0.y + px(8.0f) + th), px(6.0f),
@@ -1207,7 +1222,7 @@ void listRow(ImDrawList *dl, const ListRow &r, ImVec2 p0, float w, float h, floa
 		icon(dl, Icon::Disc, ImVec2((t0.x + t1.x) * 0.5f, (t0.y + t1.y) * 0.5f), tw * 0.5f, alpha(IM_COL32(255, 255, 255, 70), a));
 		x += tw + px(18.0f);
 	} else if (r.icon != Icon::None) {
-		icon(dl, r.icon, ImVec2(x + px(15.0f), cy), px(28.0f), alpha(r.danger ? p.fail : r.accent ? p.accent : r.dim ? p.textFaint : p.textDim, a));
+		icon(dl, r.icon, ImVec2(x + px(15.0f), cy), px(28.0f), alpha(r.danger ? p.fail : r.accent ? p.accent : r.dim || (r.back && hl < 0.5f) ? p.textFaint : p.textDim, a));
 		x += px(48.0f);
 	}
 	// the right: a switch, words, a check

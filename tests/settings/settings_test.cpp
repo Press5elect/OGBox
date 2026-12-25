@@ -94,6 +94,54 @@ int main()
 			failed++;
 		}
 	}
+	/* Quick setup: the same keys in each preset, every value one of its option's; Original how OGBox comes */
+	const std::vector<ogbox::Preset> &ps = ogbox::presets();
+	for (size_t i = 0; i < ps.size(); i++) {
+		bool same = ps[i].values.size() == ps[0].values.size();
+		for (size_t k = 0; same && k < ps[i].values.size(); k++) {
+			const auto &v = ps[i].values[k];
+			same = std::string(v.first) == ps[0].values[k].first;
+			const ogbox::Option *o = ogbox::option(v.first);
+			bool ok = o && o->perGame && (i || std::string(v.second) == o->def);
+			bool choice = false;
+			for (size_t c = 0; o && c < o->choices.size(); c++) {
+				choice = choice || std::string(o->choices[c].value) == v.second;
+			}
+			if (!ok || !choice) {
+				std::printf("FAIL: preset %s: %s=%s\n", ps[i].name, v.first, v.second);
+				failed++;
+			}
+		}
+		if (!same) {
+			std::printf("FAIL: preset %s has other keys than %s\n", ps[i].name, ps[0].name);
+			failed++;
+		}
+		ogbox::Settings st;
+		for (const auto &v : ps[i].values) {
+			st.setGlobal(v.first, v.second);
+		}
+		if (ogbox::presetOf([&](const char *k) { return st.global(k); }) != static_cast<int>(i)) {
+			std::printf("FAIL: preset %s isn't recognised\n", ps[i].name);
+			failed++;
+		}
+		st.setGlobal("render_scale", "3");
+		if (ogbox::presetOf([&](const char *k) { return st.global(k); }) != -1) {
+			std::printf("FAIL: preset %s changed isn't Custom\n", ps[i].name);
+			failed++;
+		}
+	}
+	/* how many rows a new player sees on the pages with folded settings, and how many are folded */
+	for (const ogbox::Page pg : { ogbox::Page::Picture, ogbox::Page::Effects, ogbox::Page::Performance }) {
+		int shown = 0, folded = 0;
+		for (const ogbox::Group &g : ogbox::layout()) {
+			for (const char *k : g.keys) {
+				if (g.page == pg && ogbox::applies(k, [](const char *q) { return std::string(ogbox::option(q)->def); })) {
+					(ogbox::detail(k) ? folded : shown)++;
+				}
+			}
+		}
+		std::printf("settings: page %d as OGBox comes: %d shown, %d folded\n", static_cast<int>(pg), shown, folded);
+	}
 	std::printf("settings: %zu options, %zu on the screen in %zu groups, %d failed\n", keys.size(), placed.size(),
 		ogbox::layout().size(), failed);
 	return failed ? 1 : 0;

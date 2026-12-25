@@ -782,9 +782,9 @@ std::vector<Option> makeOptions()
 		still.now = true;
 		o.push_back(still);
 		/* 1.0.4: the Advanced page hidden till asked for (it shows anyway where one of its settings is changed) */
-		Option adv{ "show_advanced", Section::Interface, "Show advanced settings",
-			"The Advanced page: the emulator's own switches, for a game that needs one or a problem report. A page with "
-			"one of them changed shows it anyway.",
+		Option adv{ "show_advanced", Section::Interface, "Show all settings",
+			"Every page with its detailed settings too, and the Advanced page: the emulator's own switches, for a game "
+			"that needs one or a problem report. One that is changed shows anyway.",
 			kOnOff, "0", false };
 		adv.now = true;
 		o.push_back(adv);
@@ -922,19 +922,20 @@ const Option *option(const std::string &key)
 const std::vector<Group> &layout()
 {
 	static const std::vector<Group> l = {
-		// ---- Picture: what is seen first, then the screen, then the game's textures and lights
+		// ---- Picture: what is seen first, then the screen
 		{ Page::Picture, "", { "render_scale", "aspect", "crop_overscan" } },
-		{ Page::Picture, "Anti-aliasing", { "fxaa", "ssaa_filter", "msaa" } },
-		{ Page::Picture, "Scaling and sharpening", { "upscale", "fsr_sharpness", "sharpen", "crt" } },
-		{ Page::Picture, "Display", { "output_refresh", "vrr" } },
-		{ Page::Picture, "Frame generation", { "framegen", "framegen_rate", "framegen_quality" } },
-		{ Page::Picture, "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour", "dither", "deband" } },
+		{ Page::Picture, "Edges and sharpness", { "fxaa", "ssaa_filter", "msaa", "upscale", "fsr_sharpness", "sharpen", "crt" } },
+		{ Page::Picture, "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour", "deband", "dither" } },
 		{ Page::Picture, "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
-		{ Page::Picture, "Texture filtering", { "aniso", "lod_bias", "tex_role" } },
-		{ Page::Picture, "Textures", { "tex_replace", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
-			"tex_upscale_fp16", "tex_upscale_spread", "tex_pixelart", "tex_save", "tex_save_place", "tex_upscale_bc", "tex_upscale_work", "alpha_aa" } },
-		{ Page::Picture, "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "glow_rule", "ao",
-			"ao_strength", "ao_radius", "ao_near", "ao_far", "ao_fov" } },
+		{ Page::Picture, "Refresh rate and frame generation", { "output_refresh", "vrr", "framegen", "framegen_rate",
+			"framegen_quality" } },
+		// ---- Textures and effects (1.1.5: a page of its own): the game's textures and lights
+		{ Page::Effects, "Textures", { "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp", "tex_upscale_fp16",
+			"tex_upscale_spread", "tex_pixelart", "tex_upscale_bc", "tex_upscale_work", "aniso", "lod_bias", "tex_role",
+			"alpha_aa" } },
+		{ Page::Effects, "HD texture packs", { "tex_replace", "tex_save", "tex_save_place" } },
+		{ Page::Effects, "Lighting and Effects", { "shadow_pcf", "ff_pixel_light", "ao", "ao_strength", "ao_radius", "ao_near",
+			"ao_far", "ao_fov", "smallrt_filter", "glow_rule" } },
 		// ---- Performance and sound: what a player tunes most
 		{ Page::Performance, "", { "speed_limit", "fast_drive" } },
 		{ Page::Performance, "Frame rate", { "show_fps", "frame_pacing", "uncapped" } },
@@ -979,6 +980,119 @@ const std::vector<Group> &layout()
 bool unlisted(const std::string &key)
 {
 	return key == "quick_layout";   // (edited in the quick menu: TRIANGLE there)
+}
+
+bool applies(const std::string &key, const std::function<std::string(const char *)> &value)
+{
+	const auto is = [&](const char *k, const char *v) { return value(k) == v; };
+	const auto off = [&](const char *k) { return value(k).empty() || is(k, "0") || is(k, "off"); };
+	if (key == "fsr_sharpness") {
+		return is("upscale", "fsr");
+	}
+	if (key == "ssaa_filter") {
+		return is("fxaa", "ssaa") || is("fxaa", "ssaa_smaa");
+	}
+	if (key == "framegen_quality") {
+		return is("framegen", "flow");
+	}
+	if (key == "framegen_rate") {
+		return !off("framegen");
+	}
+	if (key == "vrr") {
+		return is("output_refresh", "120");
+	}
+	if (key == "hdr_white" || key == "hdr_highlights") {
+		return is("hdr", "1");
+	}
+	/* colour textures only: with Texture sharpness or Anisotropic filtering above their default */
+	if (key == "tex_role") {
+		return !is("lod_bias", "0") || !is("aniso", "0");
+	}
+	if (key.compare(0, 3, "ao_") == 0) {
+		return is("ao", "1");
+	}
+	if (key == "tex_upscale_filter") {
+		return !off("tex_upscale");
+	}
+	if (key == "tex_upscale_sharp") {
+		return !off("tex_upscale") && is("tex_upscale_filter", "easu-rcas");
+	}
+	if (key == "tex_upscale_fp16" || key == "tex_upscale_spread") {
+		return !off("tex_upscale") && is("tex_upscale_filter", "fsrcnn");
+	}
+	/* pixel art is RTE's work: with texture upscaling off (then alone) or by any filter but Built-in */
+	if (key == "tex_pixelart") {
+		return off("tex_upscale") || !is("tex_upscale_filter", "builtin");
+	}
+	if (key == "tex_upscale_bc" || key == "tex_upscale_work") {
+		return !off("tex_upscale") || !(off("tex_pixelart") || is("tex_pixelart", "1"));
+	}
+	if (key == "tex_save_place") {
+		return !off("tex_save");
+	}
+	if (key == "comm_out") {
+		return is("comm", "1");
+	}
+	if (key == "kai_engine") {
+		return is("network", "kai");
+	}
+	if (key == "lan_peers") {
+		return is("network", "lan");
+	}
+	if (key == "save_sync_place") {
+		return is("save_sync", "1");
+	}
+	return true;
+}
+
+bool detail(const std::string &key)
+{
+	static const char *const keys[] = { "dither", "tex_upscale_fp16", "tex_upscale_spread", "tex_upscale_bc", "tex_upscale_work",
+		"tex_role", "alpha_aa", "tex_save", "smallrt_filter", "glow_rule", "frame_pacing", "uncapped", "prebuild_shaders",
+		"audio_hrtf", "insignia_dns", "kai_engine" };
+	for (const char *k : keys) {
+		if (key == k) {
+			return true;
+		}
+	}
+	return false;
+}
+
+const std::vector<Preset> &presets()
+{
+	/* Beautiful: the values the owner's console runs (build JC's log), but the 16-bit dithering: Force 32-bit
+	 * looks wrong in a few games, Scaled dithering in none known */
+	static const std::vector<Preset> p = {
+		{ "Original", "The picture as the Xbox made it, with nothing added: how OGBox comes.",
+			{ { "render_scale", "1" }, { "fxaa", "0" }, { "msaa", "0" }, { "upscale", "bilinear" }, { "sharpen", "0" },
+				{ "dither", "xbox" }, { "aniso", "0" }, { "tex_upscale", "0" }, { "tex_pixelart", "0" }, { "shadow_pcf", "0" },
+				{ "ff_pixel_light", "0" }, { "ao", "0" }, { "async_shaders", "0" } } },
+		{ "Performance", "For heavy games: the lightest picture, scaled up by FSR1, and shaders made in the background "
+			"(fewer hitches; something may be missing on the screen for a moment).",
+			{ { "render_scale", "1" }, { "fxaa", "0" }, { "msaa", "0" }, { "upscale", "fsr" }, { "sharpen", "0" },
+				{ "dither", "xbox" }, { "aniso", "0" }, { "tex_upscale", "0" }, { "tex_pixelart", "0" }, { "shadow_pcf", "0" },
+				{ "ff_pixel_light", "0" }, { "ao", "0" }, { "async_shaders", "1" } } },
+		{ "Beautiful", "Sharp on a 4K screen: 4x resolution, smooth edges, larger and clearer textures, softer shadows. A "
+			"heavy game may run slower.",
+			{ { "render_scale", "4" }, { "fxaa", "0" }, { "msaa", "4" }, { "upscale", "sharp" }, { "sharpen", "60" },
+				{ "dither", "fine" }, { "aniso", "16" }, { "tex_upscale", "4" }, { "tex_pixelart", "4" }, { "shadow_pcf", "5" },
+				{ "ff_pixel_light", "1" }, { "ao", "0" }, { "async_shaders", "1" } } },
+	};
+	return p;
+}
+
+int presetOf(const std::function<std::string(const char *)> &value)
+{
+	for (size_t i = 0; i < presets().size(); i++) {
+		bool all = true;
+		for (const auto &v : presets()[i].values) {
+			all = all && value(v.first) == v.second;
+		}
+		if (all) {
+			return static_cast<int>(i);
+		}
+	}
+	return -1;
 }
 
 std::string gameSettingsPath(const std::string &key)

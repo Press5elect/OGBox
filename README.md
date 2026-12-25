@@ -145,18 +145,35 @@ Go back to <version>** puts that version back the same careful way and closes OG
 
 Everything hakuX can change, and OGBox's own options, sorted into pages, and on each page into
 groups of settings that belong together. The box under the list explains whatever you've
-highlighted, and shows its default. CROSS picks the next choice, SQUARE the one before.
+highlighted. LEFT and RIGHT change a setting, TRIANGLE puts it back to its default, SQUARE puts back
+the whole page.
 
 **The defaults are the Xbox's own picture and sound.** Anything that changes the look (higher
 resolution, anti-aliasing, sharpening and so on) is off until you turn it on.
 
-- **Picture:** internal resolution (up to 6x), aspect ratio and cropping the overscan;
-  *Anti-aliasing* (FXAA, SMAA, SSAA, Quincunx, and MSAA); *Scaling and sharpening* (the upscaling
-  filter, FSR1's sharpening, sharpening, the CRT look); *Display* (60 or 120 Hz, VRR); *Frame
-  generation*; *Brightness and Colour* (brightness, contrast, colour, 16-bit dithering, debanding);
-  *HDR*; *Texture filtering* (anisotropic filtering, texture sharpness); *Textures* (HD texture
-  packs, texture dumps, texture upscaling with its filter, foliage coverage); and *Lighting and
-  Effects* (per-pixel lighting, softer shadows, smoother small glow effects, ambient occlusion).
+**Quick setup** (the first row of Picture, for every game or one game) sets the picture in one go:
+
+| | Original | Performance | Beautiful |
+| --- | --- | --- | --- |
+| For | the Xbox's picture, how OGBox comes | heavy games | a 4K screen |
+| Internal resolution | 1x | 1x, scaled up by FSR1 | 4x |
+| Edges and sharpness | as the Xbox | as the Xbox | MSAA 4x, sharpening |
+| Textures | as the Xbox | as the Xbox | upscaled 4x, anisotropic filtering 16x |
+| Lights and shadows | as the Xbox | as the Xbox | per-pixel lights, softer shadows |
+| Shaders in the background | off | on | on |
+
+Every setting can still be changed afterwards. Aspect ratio, HDR, refresh rate, frame generation,
+brightness and sound are left alone.
+
+**Show more settings**, at the end of a page, brings out the detailed ones most games never need. One
+that isn't at its default always shows.
+
+- **Picture:** Quick setup, internal resolution (up to 6x), aspect ratio and cropping the overscan;
+  *Edges and sharpness* (FXAA, SMAA, SSAA, Quincunx and MSAA; the upscaling filter, sharpening, the
+  CRT look); *Brightness and Colour*; *HDR*; *Refresh rate and frame generation* (60 or 120 Hz, VRR).
+- **Textures and effects:** *Textures* (texture upscaling with its filter, upscaled pixel art and
+  text, anisotropic filtering, texture sharpness, foliage coverage); *HD texture packs* (and saving a
+  game's textures); *Lighting and Effects* (softer shadows, per-pixel lighting, ambient occlusion).
 - **Performance and sound:** the speed limit (100% to 300%, or Unlimited) and Fast disc drive;
   *Frame rate* (the FPS counter, frame pacing, an uncapped frame rate); *Shaders* (compiling in the
   background, building cached shaders at start); *Sound* (sound mixing: as on the Xbox, or Fast;
@@ -165,7 +182,7 @@ resolution, anti-aliasing, sharpening and so on) is off until you turn it on.
   the rumble's strength, and the Xbox Communicator.
 - **XBOX:** language; *Video* (the video cable, screen format, 480p, 720p, 1080i, PAL 60); *Clock*;
   *Xbox hard disk* (its size, and its saves and caches).
-- **Advanced** (shown with Interface > Show advanced settings): *Graphics* (internal resolutions
+- **Advanced** (shown with Interface > Show all settings): *Graphics* (internal resolutions
   above 6x, exact depth, the GPU on its own cores); *Sound* (the resampler: Normal, Sinc or Linear);
   *Xbox* (memory: 64 MB, or the 128 MB upgrade some patches need, Auto picks it when such a patch is
   on; switching programs without restarting); *Storage and log*; *Diagnostics*.
@@ -226,7 +243,7 @@ whether it was applied. OGBox's updates, game-fix downloads and rollbacks never 
 folder (moving the data folder in Settings > Data folder moves it with the rest).
 
 **HD texture packs.** OGBox can replace a game's textures with your own. Set **Save textures** to
-**Originals** (Settings > Picture > Textures, for one game) and play: each texture the game uses is
+**Originals** (Settings > Textures and effects, for one game) and play: each texture the game uses is
 saved once into the data folder's `textures/<title ID>/dump` (or a USB drive's `OGBox/textures/<title
 ID>/dump`, if **Textures saved on** names one), compressed ones as DDS and the rest as PNG,
 named `tex_<16-digit code>_<width>x<height>_<format>`. Edit or upscale a file to 1 to 8 times its
@@ -360,7 +377,7 @@ The source history of OGBox's own PS5 work, and the attribution it requires, are
   foundation, RADV on the console and the platform layer.
 - **Crux2's frame generation** (Press5elect; GPL-3.0-or-later), with **AMD FidelityFX** (FSR 3 optical
   flow; MIT), **MihawkGen** (Mihawk; GPL-3.0-or-later) and NVIDIA Image Scaling (MIT, carried in the
-  compute passes but not used by OGBox): Settings > Picture > Frame generation.
+  compute passes but not used by OGBox): Settings > Picture > Refresh rate and frame generation.
 - **hakuX-lr** (PortareOS and its contributors; GPL-3.0-or-later): graphics, audio, disc and kernel
   improvements taken into the core.
 - **xbased** (crazyriddler's hakuX fork, by way of Prodigy488's xbased-modern-gui; GPL-3.0-or-later):

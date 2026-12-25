@@ -13,10 +13,12 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "imgui.h"
+#include "ogbox_settings.h"
 #include "ogbox_ui.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -205,6 +207,13 @@ struct Frame {
 
 } // namespace
 
+/* what ogbox_settings.cpp calls of the console and the core */
+extern "C" {
+void pshakux_log(const char *, ...) {}
+int sceSystemServiceParamGetInt(int, int *) { return -1; }
+int ogbox_patches_need_128(const char *) { return 0; }
+}
+
 int main(int argc, char **argv)
 {
 	const std::string root = argc > 1 ? argv[1] : ".";
@@ -284,36 +293,97 @@ int main(int argc, char **argv)
 		{ "O", "Back" } };
 	home.version = "OGBox 0.0.3";
 
-	ui::SettingsView set;
-	set.logo = logo;
-	set.title = "Settings";
-	set.nav = { { "Picture", "2x \xC2\xB7 Auto" }, { "Performance and sound", "100% \xC2\xB7 As on the Xbox" },
-		{ "XBOX", "English \xC2\xB7 HDTV" }, { "Network and shares", "LAN \xC2\xB7 2 shares", ui::P().ok, false, true },
-		{ "Game list", "with covers" }, { "Interface", "Dark" }, { "Updates", "0.0.6 \xC2\xB7 the newest" }, { "About", "0.0.6" } };
-	set.navSel = 0;
-	set.focusNav = false;
-	set.pageTitle = "Picture";
-	set.pageAction = "";
-	{
-		ui::SetRow r;
-		r.key = "render_scale"; r.name = "Internal resolution"; r.choices = { "1x (Xbox default)", "2x", "3x", "4x" }; r.choice = 2;
-		r.desc = "1x: the Xbox's default. 2x for a 1080p screen, 3x for a 1440p screen, 4x for a 4K screen.";
-		set.rows.push_back(r);
-		r = {}; r.key = "aspect"; r.name = "Shape"; r.choices = { "As the game", "4:3", "16:9", "Stretch" }; r.choice = 0;
-		set.rows.push_back(r);
-		r = {}; r.key = "upscale"; r.name = "Upscaling filter"; r.choices = { "Bilinear", "Bilinear (Sharp)", "FSR1" }; r.choice = 2; r.changed = true;
-		set.rows.push_back(r);
-		r = {}; r.kind = ui::SetRow::Kind::Toggle; r.key = "fxaa"; r.name = "Smooth edges (FXAA)"; r.on = true;
-		set.rows.push_back(r);
-		r = {}; r.kind = ui::SetRow::Kind::Toggle; r.key = "crop"; r.name = "Crop the overscan"; r.on = false;
-		set.rows.push_back(r);
-		r = {}; r.key = "dsp"; r.name = "Sound processing"; r.choices = { "Full", "Fast" }; r.choice = 0;
-		set.rows.push_back(r);
-		r = {}; r.kind = ui::SetRow::Kind::Toggle; r.key = "fps"; r.name = "Show the frame rate"; r.on = false;
-		set.rows.push_back(r);
+	/* the real pages: the rows ogbox_settings.cpp's layout() gives with these values, detailed ones folded
+	 * as ogbox_main.cpp settingsModel does */
+	const auto realPage = [&](ogbox::Page page, const char *title, int nav, const std::map<std::string, std::string> &own) {
+		ui::SettingsView v;
+		v.logo = logo;
+		v.title = "Settings";
+		const auto value = [&](const char *k) {
+			const auto it = own.find(k);
+			return it != own.end() ? it->second : std::string(ogbox::option(k)->def);
+		};
+		const int at = ogbox::presetOf(value);
+		const std::string preset = at < 0 ? "Custom" : ogbox::presets()[static_cast<size_t>(at)].name;
+		v.nav = { { "Picture", preset }, { "Textures and effects", value("tex_upscale") == "0" ? std::string()
+				: "textures " + ogbox::Settings::label(*ogbox::option("tex_upscale"), value("tex_upscale")) },
+			{ "Performance and sound", "100% \xC2\xB7 As on the Xbox" }, { "Controller", "" }, { "XBOX", "Auto \xC2\xB7 HDTV" },
+			{ "Network and shares", "LAN \xC2\xB7 2 shares", ui::P().ok, false, true }, { "Game list", "with covers" },
+			{ "Interface", "Dark" }, { "Updates", "the newest" }, { "About", "1.1.5" } };
+		v.navSel = nav;
+		v.focusNav = false;
+		v.pageTitle = title;
+		int folded = 0;
+		if (page == ogbox::Page::Picture) {
+			ui::SetRow r;
+			r.kind = ui::SetRow::Kind::Action; r.key = "preset"; r.name = "Quick setup"; r.value = preset; r.icon = ui::Icon::Gear;
+			r.desc = "Sets the picture in one go: Original, Performance or Beautiful. Every setting can still be changed after it (it "
+				"says Custom then).";
+			v.rows.push_back(r);
+		}
+		for (const ogbox::Group &g : ogbox::layout()) {
+			bool any = g.name[0] == 0;
+			for (const char *k : g.keys) {
+				if (g.page != page || !ogbox::applies(k, value)) {
+					continue;
+				}
+				const ogbox::Option &o = *ogbox::option(k);
+				if (ogbox::detail(k) && value(k) == o.def) {
+					folded++;
+					continue;
+				}
+				if (!any) {
+					ui::SetRow h;
+					h.kind = ui::SetRow::Kind::Group; h.key = std::string("g.") + g.name; h.name = g.name;
+					v.rows.push_back(h);
+					any = true;
+				}
+				ui::SetRow r;
+				r.key = k; r.name = o.label; r.desc = o.description; r.changed = value(k) != o.def;
+				if (o.choices.empty()) {
+					r.kind = ui::SetRow::Kind::Number; r.value = ogbox::Settings::label(o, value(k));
+				} else if (o.choices.size() == 2 && std::string(o.choices[1].value) == "1") {
+					r.kind = ui::SetRow::Kind::Toggle; r.on = value(k) == "1";
+				} else {
+					for (size_t c = 0; c < o.choices.size() && (std::string(k) != "render_scale" || c < 6); c++) {
+						r.choices.push_back(o.choices[c].label);
+						r.choice = value(k) == o.choices[c].value ? static_cast<int>(c) : r.choice;
+					}
+				}
+				v.rows.push_back(r);
+			}
+		}
+		if (folded) {
+			ui::SetRow r;
+			r.kind = ui::SetRow::Kind::Group; r.key = "gm"; r.name = "More"; v.rows.push_back(r);
+			r = {}; r.kind = ui::SetRow::Kind::Action; r.key = "more"; r.icon = ui::Icon::Gear;
+			r.name = "Show " + std::to_string(folded) + (folded == 1 ? " more setting" : " more settings");
+			r.desc = "The detailed settings of every page, and the Advanced page. Most games never need them.";
+			v.rows.push_back(r);
+		}
+		v.rowSel = 0;
+		v.footer = { { "UD", "Choose" }, { "LR", "Change" }, { "T", "Default" }, { "S", "Reset section" }, { "O", "Sections" } };
+		return v;
+	};
+	std::map<std::string, std::string> beautiful;
+	for (const auto &x : ogbox::presets().back().values) {
+		beautiful[x.first] = x.second;
 	}
-	set.rowSel = 0;
-	set.footer = { { "UD", "Choose" }, { "LR", "Change" }, { "T", "Default" }, { "O", "Back" } };
+	ui::SettingsView set = realPage(ogbox::Page::Picture, "Picture", 0, {});
+	ui::SettingsView fx = realPage(ogbox::Page::Effects, "Textures and effects", 1, {});
+	fx.rowSel = static_cast<int>(fx.rows.size()) - 1;
+	ui::SettingsView fxB = realPage(ogbox::Page::Effects, "Textures and effects", 1, beautiful);
+	fxB.rowSel = 3;
+	ui::PopupView quickSetup;   // (ogbox_main.cpp presetRow)
+	quickSetup.title = "Quick setup";
+	quickSetup.text = "Replaces the settings for resolution, edges, sharpness, textures and shadows of this game. Now: Original.";
+	for (const ogbox::Preset &x : ogbox::presets()) {
+		quickSetup.text += "\n\n" + std::string(x.name) + ": " + x.text;
+		quickSetup.items.push_back(x.name);
+	}
+	quickSetup.text += "\n\nDefault: as Settings has them for every game.";
+	quickSetup.items.push_back("Default");
+	quickSetup.items.push_back("Go back");
 
 	ui::SettingsView net = set;
 	net.navSel = 3;
@@ -385,7 +455,7 @@ int main(int argc, char **argv)
 	ui::PopupView pop;
 	pop.title = "Where you left off";
 	pop.text = "This game has a save state from when you last left it, 2 hours ago.";
-	pop.items = { "Continue", "Start from the beginning", "Cancel" };
+	pop.items = { "Go on from there", "Start from the beginning", "Go back" };
 	pop.sel = 0;
 
 	const ui::Head setHead{ logo, "Game Patches", "Starfall Tactics \xC2\xB7 4D530064.01", {} };
@@ -726,6 +796,19 @@ int main(int argc, char **argv)
 			ui::backdrop(dl, S, { 0, {}, "settings", { 0.2f, 0.3f }, 0.6f });
 			ui::drawSettings(dl, S, set);
 		} },
+		{ "settings-effects", [&](ImDrawList *dl, ImVec2 S) {
+			ui::backdrop(dl, S, { 0, {}, "settings", { 0.2f, 0.3f }, 0.6f });
+			ui::drawSettings(dl, S, fx);
+		} },
+		{ "settings-effects-beautiful", [&](ImDrawList *dl, ImVec2 S) {
+			ui::backdrop(dl, S, { 0, {}, "settings", { 0.2f, 0.3f }, 0.6f });
+			ui::drawSettings(dl, S, fxB);
+		} },
+		{ "quick-setup", [&](ImDrawList *dl, ImVec2 S) {
+			ui::backdrop(dl, S, { 0, {}, "settings", { 0.2f, 0.3f }, 0.6f });
+			ui::drawSettings(dl, S, set);
+			ui::drawPopup(dl, S, quickSetup, 1.0f);
+		} },
 		{ "settings-lighting", [&](ImDrawList *dl, ImVec2 S) {
 			ui::backdrop(dl, S, { 0, {}, "settings", { 0.2f, 0.3f }, 0.6f });
 			ui::drawSettings(dl, S, light);
@@ -791,6 +874,31 @@ int main(int argc, char **argv)
 		{ "storage", [&](ImDrawList *dl, ImVec2 S) {
 			ui::backdrop(dl, S, { 0, {}, "storage", { 0.2f, 0.3f }, 0.6f });
 			ui::drawListScreen(dl, S, storage);
+		} },
+		{ "popup-back", [&](ImDrawList *dl, ImVec2 S) {   // a question that can't be undone opens on "Go back"
+			ui::PopupView v;
+			v.title = "Delete the save?";
+			v.text = "Slot 1 (Starfall Tactics)";
+			v.items = { "Delete", "Go back" };
+			v.sel = 1;
+			ui::backdrop(dl, S, { 0, {}, "storage", { 0.2f, 0.3f }, 0.6f });
+			ui::drawListScreen(dl, S, storage);
+			ui::drawPopup(dl, S, v, 1.0f);
+		} },
+		{ "storage-confirm", [&](ImDrawList *dl, ImVec2 S) {
+			ui::ListScreenView v = storage;
+			v.intro = "OGBox has 1.2 GB of data in /data/ogbox. The new folder: /mnt/usb0/OGBox (120 GB free).";
+			v.rows.clear();
+			ui::ListRow r;
+			r.key = "move"; r.title = "Move my data there"; r.right = "1.2 GB"; r.icon = ui::Icon::Check; r.accent = true;
+			v.rows.push_back(r);
+			r = {}; r.key = "empty"; r.title = "Start there empty"; r.sub = "the data stays in /data/ogbox"; r.icon = ui::Icon::Plus;
+			v.rows.push_back(r);
+			r = {}; r.key = "cancel"; r.title = "Go back"; r.icon = ui::Icon::Back; r.back = true;
+			v.rows.push_back(r);
+			v.sel = 0;
+			ui::backdrop(dl, S, { 0, {}, "storage", { 0.2f, 0.3f }, 0.6f });
+			ui::drawListScreen(dl, S, v);
 		} },
 		{ "storage-moving", [&](ImDrawList *dl, ImVec2 S) {
 			ui::ListScreenView v = storage;
@@ -931,7 +1039,8 @@ int main(int argc, char **argv)
 		big.contrast = true;
 		big.still = true;
 		const std::vector<std::string> again = { "home", "home-list", "home-shelves", "home-grid", "home-flow", "home-bookcase",
-			"home-table", "home-showcase", "home-wheel", "home-wall", "home-discs", "game", "game-states", "settings", "network", "controller",
+			"home-table", "home-showcase", "home-wheel", "home-wall", "home-discs", "game", "game-states", "settings", "settings-effects", "quick-setup", "network",
+			"controller",
 			"keyboard", "mods", "storage", "storage-moving", "hdd", "quick", "quick-edit", "notice", "hud", "popup", "loading",
 			"loading-long", "loading-failed", "loading-code", "interface", "news" };
 		const size_t n = frames.size();
