@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.1.5.
+This record is current to OGBox 1.1.6.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's, `tiers16` for 1.1.3's, `tiers17` for 1.1.4's and `tiers18` for 1.1.5's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's, `tiers16` for 1.1.3's, `tiers17` for 1.1.4's, `tiers18` for 1.1.5's and `tiers19` for 1.1.6's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -99,7 +99,8 @@ The following components contain OGBox's own PS5 implementation work, written by
     of the console's memory;
   - a swizzled target's surface clip is the scissor of the draws into it, as for a linear one;
   - the panel's period taken again from the median of the vsync gaps when its first estimate was
-    wrong (`native/dev/nv2a.c`);
+    wrong (`native/dev/nv2a.c`); 1.1.6 (`tiers19`): also when that estimate is a whole fraction of the
+    period, with a limit on how long a frame is held, and the PC test `tests/refresh`;
   - diagnostics: the vertex-program log and the per-frame draw census (`HAKUX_HLE_VSHLOG`,
     `HAKUX_HLE_CENSUS`).
 - **Settings changed while a game runs** (1.1.5), in hakuX-native `tiers18` and the patch

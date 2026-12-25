@@ -7,7 +7,10 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.1.5:**
+**What's new in 1.1.6:**
+- Games no longer stay at "Starting the game" with the display at 60 Hz, the default setting.
+
+**From 1.1.5:**
 - Quick setup: Original, Performance or Beautiful sets the whole picture in one go, for every game
   or one. The settings are regrouped, and the detailed ones are folded away.
 - Most settings change a running game as the quick menu closes. A restart is offered only for the
@@ -16,8 +19,8 @@ and it was called PSHakuX up to version 0.1.5.
 - Picture and sound closer to the console: video colours, fog, blending, sound streams and loops.
 - `4D53006D`'s focus mode, `55530041`'s menu fade and `43430010`'s flicker fixed.
 
-**Latest release: [v1.1.5](https://github.com/Press5elect/OGBox/releases/tag/v1.1.5).** Download
-`OGBox-v1.1.5.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.1.6](https://github.com/Press5elect/OGBox/releases/tag/v1.1.6).** Download
+`OGBox-v1.1.6.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -33,7 +36,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.1.5 is the twenty-fourth public release, after a long run of
+This is **experimental** software. 1.1.6 is the twenty-fifth public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 
