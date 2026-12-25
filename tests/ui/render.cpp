@@ -150,6 +150,35 @@ void render(Canvas &cv, ImDrawData *dd)
 	}
 }
 
+/* 1.1.5: words cut off by the screen's edge (a hint under a button at the right ran off it): a glyph of the
+ * fonts' texture that reaches the last few pixels, right or bottom, and isn't cut by a list's own edge.
+ * How many. */
+int offScreen(const ImDrawData *dd, ImTextureID fonts, float w, float h)
+{
+	const float mx = w * 0.004f, my = h * 0.004f;
+	int found = 0;
+	for (int n = 0; n < dd->CmdListsCount; n++) {
+		const ImDrawList *l = dd->CmdLists[n];
+		const ImDrawIdx *idx = l->IdxBuffer.Data;
+		for (const ImDrawCmd &cmd : l->CmdBuffer) {
+			for (unsigned i = 0; !cmd.UserCallback && cmd.TextureId == fonts && i + 2 < cmd.ElemCount; i += 3) {
+				const ImDrawVert &a = l->VtxBuffer[idx[i]], &b = l->VtxBuffer[idx[i + 1]], &c = l->VtxBuffer[idx[i + 2]];
+				if ((a.uv.x == b.uv.x && a.uv.y == b.uv.y) || (a.col >> 24) < 24 ||
+					(a.uv.x == b.uv.x && b.uv.x == c.uv.x) || (a.uv.y == b.uv.y && b.uv.y == c.uv.y)) {
+					continue;   // (a plain shape, or as good as unseen)
+				}
+				const float x1 = std::min(cmd.ClipRect.z, std::max({ a.pos.x, b.pos.x, c.pos.x }));
+				const float y1 = std::min(cmd.ClipRect.w, std::max({ a.pos.y, b.pos.y, c.pos.y }));
+				const float x0 = std::max(cmd.ClipRect.x, std::min({ a.pos.x, b.pos.x, c.pos.x }));
+				const float y0 = std::max(cmd.ClipRect.y, std::min({ a.pos.y, b.pos.y, c.pos.y }));
+				found += x0 < x1 && y0 < y1 && x0 < w && y0 < h && (x1 > w - mx || y1 > h - my);
+			}
+			idx += cmd.ElemCount;
+		}
+	}
+	return found;
+}
+
 void save(const Canvas &cv, const std::string &path)
 {
 	FILE *f = std::fopen(path.c_str(), "wb");
@@ -448,7 +477,8 @@ int main(int argc, char **argv)
 	gp.actions = { { "Continue", "Where you left off, 2 hours ago", ui::Icon::Play }, { "From the start", "", ui::Icon::Restart },
 		{ "Load State", "4 saved", ui::Icon::Load }, { "Settings", "3 of its own", ui::Icon::Gear },
 		{ "Language: Auto (Deutsch)", "X for the next: Auto, English, Fran\xC3\xA7" "ais, Deutsch, Espa\xC3\xB1ol, Italiano", ui::Icon::Info },
-		{ "Game Patches", "12 for it, 2 on", ui::Icon::Puzzle }, { "Xbox Live: Off", "Insignia off", ui::Icon::Network },
+		{ "Game Patches", "12 for it, 2 on", ui::Icon::Puzzle }, { "Xbox Live: Off",
+			"Insignia off. X turns it on: the game plays online, with no patches, mods or cheats", ui::Icon::Network },
 		{ "Import Saves", "", ui::Icon::Save } };
 	gp.footer = { { "LR", "Choose" }, { "X", "Open" }, { "O", "Back" } };
 
@@ -855,6 +885,14 @@ int main(int argc, char **argv)
 			}
 			kb.draw(dl, S, true);
 		} },
+		{ "game-live", [&](ImDrawList *dl, ImVec2 S) {   // (the longest hint, under a button at the right)
+			ui::GameView v = gp;
+			v.actions.erase(v.actions.begin() + 1);
+			v.actions.pop_back();
+			v.actionSel = static_cast<int>(v.actions.size()) - 1;
+			ui::backdrop(dl, S, { games[2].tint, blurs[2], games[2].id });
+			ui::drawGamePage(dl, S, v, 1.0f);
+		} },
 		{ "game-states", [&](ImDrawList *dl, ImVec2 S) {
 			ui::GameView v = gp;
 			v.stateSel = 1;
@@ -1039,7 +1077,7 @@ int main(int argc, char **argv)
 		big.contrast = true;
 		big.still = true;
 		const std::vector<std::string> again = { "home", "home-list", "home-shelves", "home-grid", "home-flow", "home-bookcase",
-			"home-table", "home-showcase", "home-wheel", "home-wall", "home-discs", "game", "game-states", "settings", "settings-effects", "quick-setup", "network",
+			"home-table", "home-showcase", "home-wheel", "home-wall", "home-discs", "game", "game-live", "game-states", "settings", "settings-effects", "quick-setup", "network",
 			"controller",
 			"keyboard", "mods", "storage", "storage-moving", "hdd", "quick", "quick-edit", "notice", "hud", "popup", "loading",
 			"loading-long", "loading-failed", "loading-code", "interface", "news" };
@@ -1058,6 +1096,7 @@ int main(int argc, char **argv)
 		}
 	}
 
+	int off = 0;
 	for (const Frame &f : frames) {
 		ui::setAccess(f.access);
 		ui::setTheme(f.theme);
@@ -1082,9 +1121,14 @@ int main(int argc, char **argv)
 				render(cv, ImGui::GetDrawData());
 				save(cv, out + "/" + f.name + ".ppm");
 				std::printf("%s\n", f.name.c_str());
+				if (const int n = offScreen(ImGui::GetDrawData(), io.Fonts->TexID, io.DisplaySize.x, io.DisplaySize.y)) {
+					std::printf("FAIL: %s: words run off the screen (%d pieces)\n", f.name.c_str(), n);
+					off++;
+				}
 			}
 		}
 	}
 	ImGui::DestroyContext();
-	return 0;
+	std::printf("ui: %zu screens, words off the screen on %d\n", frames.size(), off);
+	return off ? 1 : 0;
 }

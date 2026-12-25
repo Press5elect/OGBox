@@ -84,6 +84,13 @@ bool coreLive(const std::string &key);
 bool restartNeeded(const Option &o, const ValueOf &was, const ValueOf &now, bool live, bool saving);
 /* The words (coreArgs) the running core takes that differ: as they are now, "NAME=" for one that is gone. */
 std::vector<std::string> coreWordChanges(const std::vector<std::string> &was, const std::vector<std::string> &now);
+/* 1.1.5: Anti-aliasing's value ("fxaa": "msaa4_smaa") taken apart: the core's MSAA samples (0, 2, 4) and the
+ * filter OGBox draws with ("0", "1" FXAA, "smaa", "ssaa", "ssaa_smaa", "quincunx"). */
+int aaSamples(const std::string &aa);
+std::string aaFilter(const std::string &aa);
+/* Settings from before, with "msaa" apart, into the one value; filter, samples: what the file followed where it
+ * has none of its own. True when something changed. */
+bool aaMerge(std::map<std::string, std::string> &values, const std::string &filter, const std::string &samples);
 /* Save textures: Improved, with what it needs (the Real-ESRGAN filter at a size) */
 bool savesImproved(const ValueOf &now);
 

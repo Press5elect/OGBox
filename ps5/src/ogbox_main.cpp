@@ -2693,7 +2693,7 @@ public:
 		}
 		pshakux_log("ogbox: settings%s%s:%s; the picture: aspect %s%s, anti-aliasing %s, upscaling %s, FPS counter %s",
 			key.empty() ? "" : " for ", key.c_str(), said.c_str(), aspectMode.c_str(), cropOn ? " (overscan cropped)" : "",
-			fxaaOn ? "FXAA" : smaaOn ? "SMAA" : ssaaSmaa ? "SSAA + SMAA" : ssaaOn ? "SSAA" : quincunxOn ? "Quincunx" : "off",
+			ogbox::Settings::label(*ogbox::option("fxaa"), prefs.value("fxaa")).c_str(),
 			sgsrOn ? (rcasSharp > 0.0f ? ("FSR1, sharpening " + prefs.value("fsr_sharpness")).c_str() : "FSR1, no sharpening") :
 			sharpOn ? "sharp bilinear" : "bilinear", showFps ? "on" : "off");
 		pshakux_log("ogbox: debanding %s; SSAA down-sampling %s; CRT look %s; brightness %s, contrast %s, colour %s",
@@ -10641,15 +10641,16 @@ public:
 	{
 		aspectMode = prefs.value("aspect");
 		cropOn = prefs.on("crop_overscan");   // 0.1.59
-		/* 0.1.58: "fxaa" is the anti-aliasing: 0 off, 1 FXAA (as before), smaa, ssaa */
-		fxaaOn = prefs.on("fxaa");
-		smaaOn = prefs.value("fxaa") == "smaa";
-		ssaaOn = prefs.value("fxaa") == "ssaa" || prefs.value("fxaa") == "ssaa_smaa";
-		ssaaSmaa = prefs.value("fxaa") == "ssaa_smaa";   // 0.0.9
+		/* 0.1.58: "fxaa" is the anti-aliasing: 0 off, 1 FXAA (as before), smaa, ssaa; its MSAA is the core's */
+		const std::string aa = ogbox::aaFilter(prefs.value("fxaa"));
+		fxaaOn = aa == "1";
+		smaaOn = aa == "smaa";
+		ssaaOn = aa == "ssaa" || aa == "ssaa_smaa";
+		ssaaSmaa = aa == "ssaa_smaa";   // 0.0.9
 		ssaaSharp = prefs.value("ssaa_filter") == "sharp";
 		crtMode = prefs.value("crt") == "strong" ? 2 : prefs.value("crt") == "light" ? 1 : 0;
 		downValid = false;
-		quincunxOn = prefs.value("fxaa") == "quincunx";   // 0.0.9
+		quincunxOn = aa == "quincunx";   // 0.0.9
 		debandOn = prefs.value("deband") == "low" || prefs.value("deband") == "high";
 		debandStep = (prefs.value("deband") == "high" ? 5.0f : 2.0f) / 255.0f;
 		/* 0.0.9: Brightness, Contrast and Colour (adjust.frag's vec4) */

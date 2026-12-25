@@ -171,8 +171,8 @@ brightness and sound are left alone.
 that isn't at its default always shows.
 
 - **Picture:** Quick setup, internal resolution (up to 6x), aspect ratio and cropping the overscan;
-  *Edges and sharpness* (FXAA, SMAA, SSAA, Quincunx and MSAA; the upscaling filter, sharpening, the
-  CRT look); *Brightness and Colour*; *HDR*; *Refresh rate and frame generation* (60 or 120 Hz, VRR).
+  *Edges and sharpness* (anti-aliasing: FXAA, SMAA, MSAA, SSAA or Quincunx; the upscaling filter,
+  sharpening, the CRT look); *Brightness and Colour*; *HDR*; *Refresh rate and frame generation* (60 or 120 Hz, VRR).
 - **Textures and effects:** *Textures* (texture upscaling with its filter, upscaled pixel art and
   text, anisotropic filtering, texture sharpness, foliage coverage); *HD texture packs* (and saving a
   game's textures); *Lighting and Effects* (softer shadows, per-pixel lighting, ambient occlusion).

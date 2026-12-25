@@ -127,7 +127,8 @@ static int liveTest()
 						std::printf("FAIL: %s from %s to %s (set %zu): a restart offered for nothing\n", o.key, a.c_str(), b.c_str(), n);
 						failed++;
 					}
-					if (need && !live.empty() && !saving && !ogbox::savesImproved(nowOf) && key != "dither") {
+					if (need && !live.empty() && !saving && !ogbox::savesImproved(nowOf) &&
+						key != "dither" && key != "fxaa") {   // (MSAA at once, SSAA's resolution at the start)
 						std::printf("FAIL: %s from %s to %s (set %zu): a restart offered, though the core takes %s\n", o.key,
 							a.c_str(), b.c_str(), n, live.begin()->c_str());
 						failed++;
@@ -166,9 +167,114 @@ static int liveTest()
 	return failed;
 }
 
-int main()
+/* The files of a version with MSAA apart ("msaa"): every pair of the app's two settings with every pair of a
+ * game's ("" none of its own) means the same as one value, read twice (the first reading writes the files). */
+static int aaTest(const std::string &data)
 {
-	int failed = 0;
+	int failed = 0, cases = 0;
+	const char *const filters[] = { "", "0", "1", "smaa", "ssaa", "ssaa_smaa", "quincunx" };
+	const char *const samples[] = { "", "0", "2", "4" };
+	const auto put = [](const std::string &path, const std::string &filter, const std::string &ms, const char *more) {
+		FILE *f = std::fopen(path.c_str(), "w");
+		if (!f) {
+			return false;
+		}
+		std::fprintf(f, "# of before\n%s%s%s%s%s%s%s", filter.empty() ? "" : "fxaa=", filter.c_str(), filter.empty() ? "" : "\n",
+			ms.empty() ? "" : "msaa=", ms.c_str(), ms.empty() ? "" : "\n", more);
+		std::fclose(f);
+		return true;
+	};
+	/* what the two were: the one value of today */
+	const auto want = [](std::string f, std::string n) {
+		f = f.empty() ? "0" : f;
+		if (n.empty() || n == "0" || f == "ssaa" || f == "ssaa_smaa" || f == "quincunx") {
+			return f;
+		}
+		return "msaa" + n + (f == "0" ? "" : "_smaa");
+	};
+	const std::string app = data + "/settings.txt", gameA = data + "/games/A.1.txt", gameB = data + "/games/B.1.txt";
+	for (const std::string af : filters) {
+		for (const std::string as : samples) {
+			for (const std::string gf : filters) {
+				for (const std::string gs : samples) {
+					const std::string appWant = want(af, as), gameWant = want(gf.empty() ? af : gf, gs.empty() ? as : gs);
+					if (!put(app, af, as, "render_scale=3\n") || !put(gameA, gf, gs, "aniso=8\n") || !put(gameB, gf, gs, "")) {
+						std::printf("FAIL: the test's files can't be written in %s\n", data.c_str());
+						return failed + 1;
+					}
+					cases++;
+					for (int run = 0; run < 2; run++) {
+						/* A is played first; B's file is read later, and the app's MSAA is known no more */
+						ogbox::Settings a, b;
+						a.load("A.1");
+						a.flush();
+						b.load("B.1");
+						b.flush();
+						if (a.global("fxaa") != appWant || a.value("fxaa") != gameWant || b.value("fxaa") != gameWant ||
+							a.value("render_scale") != "3" || a.value("aniso") != "8" ||
+							a.override_("fxaa").empty() != (gf.empty() && gs.empty())) {
+							std::printf("FAIL: app %s msaa %s, game %s msaa %s, run %d: app %s (not %s), game %s and %s (not %s)\n",
+								af.c_str(), as.c_str(), gf.c_str(), gs.c_str(), run, a.global("fxaa").c_str(), appWant.c_str(),
+								a.value("fxaa").c_str(), b.value("fxaa").c_str(), gameWant.c_str());
+							failed++;
+						}
+						const ogbox::Option *o = ogbox::option("fxaa");
+						if (ogbox::Settings::label(*o, a.value("fxaa")) == a.value("fxaa")) {
+							std::printf("FAIL: Anti-aliasing has no choice %s\n", a.value("fxaa").c_str());
+							failed++;
+						}
+					}
+				}
+			}
+		}
+	}
+	/* the quick menu's row, and Dump textures from before */
+	put(app, "", "4", "tex_dump=1\nquick_layout=resume,opt:msaa,quit\n");
+	std::remove(gameA.c_str());
+	std::remove(gameB.c_str());
+	ogbox::Settings s;
+	s.load();
+	s.flush();
+	s.load();
+	if (s.global("quick_layout") != "resume,opt:fxaa,quit" || s.global("tex_save") != "orig" || s.global("fxaa") != "msaa4") {
+		std::printf("FAIL: quick_layout %s, tex_save %s, fxaa %s\n", s.global("quick_layout").c_str(), s.global("tex_save").c_str(),
+			s.global("fxaa").c_str());
+		failed++;
+	}
+	/* each choice: OGBox's filter and the core's word */
+	const struct { const char *aa, *filter, *word; } parts[] = { { "0", "0", "" }, { "1", "1", "" }, { "smaa", "smaa", "" },
+		{ "msaa2", "0", "NC_HLE_MSAA=2" }, { "msaa4", "0", "NC_HLE_MSAA=4" }, { "msaa2_smaa", "smaa", "NC_HLE_MSAA=2" },
+		{ "msaa4_smaa", "smaa", "NC_HLE_MSAA=4" }, { "ssaa", "ssaa", "" }, { "ssaa_smaa", "ssaa_smaa", "" },
+		{ "quincunx", "quincunx", "" } };
+	size_t n = 0;
+	for (const auto &p : parts) {
+		ogbox::Settings t;
+		t.setGlobal("fxaa", p.aa);
+		std::string word;
+		for (const std::string &w : t.coreArgs()) {
+			word = w.rfind("NC_HLE_MSAA", 0) == 0 ? w : word;
+		}
+		if (ogbox::aaFilter(p.aa) != p.filter || word != p.word) {
+			std::printf("FAIL: %s: filter %s, word \"%s\"\n", p.aa, ogbox::aaFilter(p.aa).c_str(), word.c_str());
+			failed++;
+		}
+		n++;
+	}
+	if (n != ogbox::option("fxaa")->choices.size()) {
+		std::printf("FAIL: Anti-aliasing has %zu choices, %zu tested\n", ogbox::option("fxaa")->choices.size(), n);
+		failed++;
+	}
+	std::printf("anti-aliasing: %d settings of before read, %d failed\n", cases, failed);
+	return failed;
+}
+
+int main(int argc, char **argv)
+{
+	if (argc < 2) {
+		std::printf("settings_test <empty folder for the settings' files>\n");
+		return 2;
+	}
+	int failed = aaTest(argv[1]);
 	std::map<std::string, int> placed;
 	std::set<std::pair<int, std::string>> groups;
 	for (const ogbox::Group &g : ogbox::layout()) {

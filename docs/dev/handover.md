@@ -112,6 +112,18 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
   - Its sound tests add nothing to the nine findings above; three of them are confirmed by its console measurements (24-bit samples top-aligned, the DLS2 curve, a straight scratch node ignoring its base word).
 - Same as ours: Insignia's DNS address, a disc's first region (North America, Japan, Europe), the refurbishment record, disc and disk reads answered late.
 
+## For build JE (OGBox only; the core and RTE as in JD)
+
+Two remarks of the owner's on JD's menus. In `ps5/src`, no core change, not run on a console yet.
+
+**1. Anti-aliasing is one row**; MSAA was a row of its own under it. Off, FXAA, SMAA, MSAA 2x, MSAA 4x, each of these two + SMAA, SSAA, SSAA + SMAA, Quincunx (key `fxaa`, values `msaa2`, `msaa4`, `msaa2_smaa`, `msaa4_smaa` new; the key `msaa` is gone). `aaSamples()` is the core's part (`NC_HLE_MSAA`, taken by a running game), `aaFilter()` OGBox's.
+   - **Settings of before carry over** (`Settings::load`, `aaMerge`): the app's and each game's own; with the app's MSAA on, every file in `games/` is rewritten once, while what it followed is known. FXAA over MSAA becomes SMAA over MSAA; SSAA or Quincunx with MSAA stay without it (they average the whole picture). `opt:msaa` in the quick menu's layout becomes `opt:fxaa`. A build before this one reads the new values as Off.
+   - Found on the way: `tex_dump` (Dump textures) was to become Save textures' Originals since IQ, but the file's reader dropped the key first. Fixed.
+   - `tests/settings` now reads real files (its own folder): 784 pairs of the app's and a game's two settings, each read twice.
+**2. A hint ran off the screen** on a game's page: the words under a button at the right (Xbox Live) had the whole row's width from the button's left on. They now move left until they end within the page (`ogbox_ui_home.cpp`). `tests/ui/render.cpp` has that page with the real words and fails when words of any screen reach the right or bottom edge (it fails on JD's code, and passes on 120 screens now).
+**To check on the console:** the row Anti-aliasing shows MSAA 4x where MSAA was 4x, in Settings and in a game with settings of its own; each choice in a running game; the hint under Xbox Live.
+**Steps for JE** (on the owner's word): `ps5/tools/build.sh` by `test-build.sh JE /home/user/hakux-native wg-iy dist/test-JE`; the ZIP against JD's; PC tests; this handover.
+
 ## Build JD: most settings change a running game; settings regrouped, with presets (core `wg-iy` `289ce91431`, pushed; OGBox `48df4c2`)
 
 ZIP sha256 `a8c0ffea903b296d7063d6db1718bd28d62c837e5a9408cd74d0ca5387829868`, identity `d61ca72f9eaa9e6e`, version 1.1.5, in `dist/test-JD/`. RTE as in JC (`d2eada5023`). Against JC's ZIP only `eboot.bin`, the README, the imports list (addresses; the same 441 names) and the two licence files with the component revisions differ; the startup video is in. Console build clean (0 errors), PC tests pass. **Not run on a console yet.**
@@ -1156,6 +1168,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 ## Open tasks
 
 - **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
+- **Build JE** (Anti-aliasing in one row, a hint off the screen) waits on the owner's word: section "For build JE".
 - **Build JD waits on its console run**: the list at the end of section "Build JD".
 - **Build IY ran on the console** with no harm reported (section "Build IZ"); its 25 items are in section "Build IY". One that shows harm later is taken out again. Which one bettered the contrast is open. Left from the list: blending on surface formats 6 and 7.
 - **Future proofing counts:** a proven difference from the console may go on the todo list with no title known to need it, if the fix is small and leaves the titles that work unchanged.

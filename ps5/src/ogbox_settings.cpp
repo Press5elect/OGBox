@@ -18,6 +18,7 @@
 #include <cstring>
 #include <ctime>
 #include <deque>
+#include <dirent.h>
 #include <string>
 
 #include <sys/stat.h>
@@ -118,26 +119,24 @@ std::vector<Option> makeOptions()
 	o.push_back({ "crop_overscan", Section::Graphics, "Crop overscan",
 		"Hides the picture's edges (3.75% a side) as a TV of the time did, where some games leave garbage or black "
 		"borders.", kOnOff, "0", true });
-	/* 0.1.58: the anti-aliasing (the key stays "fxaa": its "1" is FXAA, as before) */
+	/* 0.1.58: the anti-aliasing (the key stays "fxaa": its "1" is FXAA, as before). 1.1.5: MSAA is one of its
+	 * choices (an option of its own, "msaa", before: aaMerge), alone or with SMAA for what it leaves (cut-out
+	 * textures): aaFilter and aaSamples say what a value is made of. MSAA is the core's (hakuX-native's
+	 * vk/back.c, NC_HLE_MSAA 2 or 4), the others are OGBox's */
 	o.push_back({ "fxaa", Section::Graphics, "Anti-aliasing",
-		"Smooths jagged edges. FXAA: the lightest and softest. SMAA: sharper. SSAA: the best picture quality, but it "
-		"may tank performance. SSAA + SMAA: SSAA, then SMAA over the result for the edges it leaves. Quincunx: the "
-		"original Xbox's default, very smooth and soft (it raises the internal resolution to the screen's at least; "
-		"Sharpening brings back detail).",
-		{ { "0", "Off" }, { "1", "FXAA" }, { "smaa", "SMAA" }, { "ssaa", "SSAA" }, { "ssaa_smaa", "SSAA + SMAA" },
-			{ "quincunx", "Quincunx" } }, "0", true });
+		"Smooths jagged edges. FXAA: the lightest and softest. SMAA: sharper. MSAA: smooth edges on 3D shapes with "
+		"sharp textures; 4x is smoother and costs more, the more at higher internal resolutions. + SMAA: also "
+		"smooths the edges the first one leaves. SSAA: the best picture quality, but it may tank performance. "
+		"Quincunx: the original Xbox's default, very smooth and soft (it raises the internal resolution to the "
+		"screen's at least; Sharpening brings back detail).",
+		{ { "0", "Off" }, { "1", "FXAA" }, { "smaa", "SMAA" }, { "msaa2", "MSAA 2x" }, { "msaa4", "MSAA 4x" },
+			{ "msaa2_smaa", "MSAA 2x + SMAA" }, { "msaa4_smaa", "MSAA 4x + SMAA" }, { "ssaa", "SSAA" },
+			{ "ssaa_smaa", "SSAA + SMAA" }, { "quincunx", "Quincunx" } }, "0", true });
 	/* 0.0.9: SSAA's down-sampling filter (ssaa.frag: the box average, or Lanczos-2) */
 	o.push_back({ "ssaa_filter", Section::Graphics, "SSAA down-sampling",
 		"For SSAA: Soft: default. Sharp: a Lanczos filter, crisper edges and less shimmer on fine patterns, with a "
 		"faint halo along hard edges.",
 		{ { "soft", "Soft" }, { "sharp", "Sharp (Lanczos)" } }, "soft", true });
-	/* MSAA: the game's 3D drawn with the GPU's multisampling at the internal resolution (hakuX-native's
-	 * vk/back.c, NC_HLE_MSAA 2 or 4); with Anti-aliasing's filters or without */
-	o.push_back({ "msaa", Section::Graphics, "MSAA",
-		"Multisample anti-aliasing: the edges of 3D shapes drawn smooth by the GPU, at any internal resolution, "
-		"without blurring textures. 4x is smoother than 2x and costs more. Uses more video memory, the more at "
-		"higher internal resolutions.",
-		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" } }, "0", true });
 	/* 0.0.6: Bilinear (Sharp) and FSR1 (AMD's EASU) in place of Snapdragon GSR ("sgsr" reads as FSR1) */
 	o.push_back({ "upscale", Section::Graphics, "Upscaling filter",
 		"Bilinear: the default. FSR1 scales the picture up to 4K; it does nothing at an internal resolution above 4x.",
@@ -856,7 +855,7 @@ void readFile(const std::string &path, std::map<std::string, std::string> &out)
 		}
 		const std::string key = trim(s.substr(0, eq));
 		const std::string v = trim(s.substr(eq + 1));
-		if (option(key)) {
+		if (option(key) || key == "msaa" || key == "tex_dump") {   // (the last two: load() makes today's of them)
 			out[key] = v;
 		} else if (key == "force32" && v == "1" && !out.count("dither")) {
 			out["dither"] = "force32";     // 0.0.6: Force 32-bit colour is one of the dithering's choices
@@ -926,7 +925,7 @@ const std::vector<Group> &layout()
 	static const std::vector<Group> l = {
 		// ---- Picture: what is seen first, then the screen
 		{ Page::Picture, "", { "render_scale", "aspect", "crop_overscan" } },
-		{ Page::Picture, "Edges and sharpness", { "fxaa", "ssaa_filter", "msaa", "upscale", "fsr_sharpness", "sharpen", "crt" } },
+		{ Page::Picture, "Edges and sharpness", { "fxaa", "ssaa_filter", "upscale", "fsr_sharpness", "sharpen", "crt" } },
 		{ Page::Picture, "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour", "deband", "dither" } },
 		{ Page::Picture, "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
 		{ Page::Picture, "Refresh rate and frame generation", { "output_refresh", "vrr", "framegen", "framegen_rate",
@@ -1052,6 +1051,40 @@ static bool among(const std::string &key, std::initializer_list<const char *> ke
 	return std::any_of(keys.begin(), keys.end(), [&](const char *k) { return key == k; });
 }
 
+int aaSamples(const std::string &aa)
+{
+	return aa.rfind("msaa", 0) != 0 ? 0 : aa[4] == '2' ? 2 : aa[4] == '4' ? 4 : 0;
+}
+
+std::string aaFilter(const std::string &aa)
+{
+	if (!aaSamples(aa)) {
+		return aa;
+	}
+	return aa.size() > 5 ? aa.substr(6) : "0";
+}
+
+bool aaMerge(std::map<std::string, std::string> &values, const std::string &filter, const std::string &samples)
+{
+	const auto own = values.find("fxaa"), ms = values.find("msaa");
+	if (own == values.end() && ms == values.end()) {
+		return false;   // (nothing of its own: it follows the app's)
+	}
+	const std::string f = own == values.end() ? filter : own->second, n = ms == values.end() ? samples : ms->second;
+	const bool had = ms != values.end();
+	values.erase("msaa");
+	std::string aa = f;
+	if (!aaSamples(f) && (n == "2" || n == "4")) {
+		/* FXAA and SMAA over MSAA: SMAA; SSAA and Quincunx average the whole picture already: alone */
+		aa = f.empty() || f == "0" ? "msaa" + n : f == "1" || f == "smaa" ? "msaa" + n + "_smaa" : f;
+	}
+	const bool changed = had || aa != f;
+	if (changed) {
+		values["fxaa"] = aa.empty() ? "0" : aa;
+	}
+	return changed;
+}
+
 bool pictureLive(const std::string &key)
 {
 	return among(key, { "aspect", "crop_overscan", "fxaa", "upscale", "fsr_sharpness", "show_fps", "framegen",
@@ -1067,7 +1100,7 @@ static bool upscaling(const std::string &key)
 
 bool coreLive(const std::string &key)
 {
-	return upscaling(key) || among(key, { "msaa", "sharpen", "dither", "aniso", "lod_bias", "tex_role", "alpha_aa", "shadow_pcf",
+	return upscaling(key) || among(key, { "sharpen", "dither", "aniso", "lod_bias", "tex_role", "alpha_aa", "shadow_pcf",
 		"smallrt_filter", "exact_depth", "ao", "ao_strength", "ao_radius", "ao_near", "ao_far", "ao_fov", "async_shaders",
 		"frame_pacing", "uncapped", "fast_drive", "audio_hrtf", "audio_resampler" });
 }
@@ -1085,7 +1118,11 @@ bool restartNeeded(const Option &o, const ValueOf &was, const ValueOf &now, bool
 		return false;
 	}
 	if (k == "fxaa") {
-		/* taken at once, but SSAA and Quincunx also raise the internal resolution at the start */
+		/* taken at once (MSAA by the core, the others by OGBox), but SSAA and Quincunx also raise the internal
+		 * resolution at the start */
+		if (!live && aaSamples(a) != aaSamples(b)) {
+			return true;
+		}
 		const auto kind = [](const std::string &v) { return v == "ssaa" || v == "ssaa_smaa" ? 1 : v == "quincunx" ? 2 : 0; };
 		return kind(a) != kind(b);
 	}
@@ -1165,17 +1202,17 @@ const std::vector<Preset> &presets()
 	 * looks wrong in a few games, Scaled dithering in none known */
 	static const std::vector<Preset> p = {
 		{ "Original", "The picture as the Xbox made it, with nothing added: how OGBox comes.",
-			{ { "render_scale", "1" }, { "fxaa", "0" }, { "msaa", "0" }, { "upscale", "bilinear" }, { "sharpen", "0" },
+			{ { "render_scale", "1" }, { "fxaa", "0" }, { "upscale", "bilinear" }, { "sharpen", "0" },
 				{ "dither", "xbox" }, { "aniso", "0" }, { "tex_upscale", "0" }, { "tex_pixelart", "0" }, { "shadow_pcf", "0" },
 				{ "ff_pixel_light", "0" }, { "ao", "0" }, { "async_shaders", "0" } } },
 		{ "Performance", "For heavy games: the lightest picture, scaled up by FSR1, and shaders made in the background "
 			"(fewer hitches; something may be missing on the screen for a moment).",
-			{ { "render_scale", "1" }, { "fxaa", "0" }, { "msaa", "0" }, { "upscale", "fsr" }, { "sharpen", "0" },
+			{ { "render_scale", "1" }, { "fxaa", "0" }, { "upscale", "fsr" }, { "sharpen", "0" },
 				{ "dither", "xbox" }, { "aniso", "0" }, { "tex_upscale", "0" }, { "tex_pixelart", "0" }, { "shadow_pcf", "0" },
 				{ "ff_pixel_light", "0" }, { "ao", "0" }, { "async_shaders", "1" } } },
 		{ "Beautiful", "Sharp on a 4K screen: 4x resolution, smooth edges, larger and clearer textures, softer shadows. A "
 			"heavy game may run slower.",
-			{ { "render_scale", "4" }, { "fxaa", "0" }, { "msaa", "4" }, { "upscale", "sharp" }, { "sharpen", "60" },
+			{ { "render_scale", "4" }, { "fxaa", "msaa4" }, { "upscale", "sharp" }, { "sharpen", "60" },
 				{ "dither", "fine" }, { "aniso", "16" }, { "tex_upscale", "4" }, { "tex_pixelart", "4" }, { "shadow_pcf", "5" },
 				{ "ff_pixel_light", "1" }, { "ao", "0" }, { "async_shaders", "1" } } },
 	};
@@ -1199,6 +1236,11 @@ int presetOf(const std::function<std::string(const char *)> &value)
 std::string gameSettingsPath(const std::string &key)
 {
 	return std::string(kGamesDir) + "/" + key + ".txt";
+}
+
+static std::string gameHead(const std::string &key)
+{
+	return "the settings of " + key + " (the others: the app's)";
 }
 
 void Settings::load(const std::string &key)
@@ -1241,11 +1283,51 @@ void Settings::load(const std::string &key)
 		pshakux_log("settings: Dump textures and Keep improved textures are Save textures now: %s",
 			global("tex_save").c_str());
 	}
+	/* 1.1.5: MSAA is one of Anti-aliasing's choices. A game's file may hold only one of the two: with the app's
+	 * MSAA on, every game's is put right here, while what it followed is known */
+	if (globalValues.count("msaa")) {
+		const std::string filter = global("fxaa"), samples = globalValues["msaa"];
+		if (DIR *d = opendir(kGamesDir)) {
+			std::vector<std::string> names;
+			while (const dirent *e = readdir(d)) {
+				const std::string n = e->d_name;
+				if (n.size() > 4 && n.compare(n.size() - 4, 4, ".txt") == 0) {
+					names.push_back(n.substr(0, n.size() - 4));
+				}
+			}
+			closedir(d);
+			for (const std::string &n : names) {
+				std::map<std::string, std::string> m;
+				readFile(gameSettingsPath(n), m);
+				if (aaMerge(m, filter, samples)) {
+					saveMerged(m);
+					writeFile(gameSettingsPath(n), m, gameHead(n).c_str());
+				}
+			}
+		}
+		aaMerge(globalValues, "0", "0");
+		if (globalValues["fxaa"] == "0") {
+			globalValues.erase("fxaa");
+		}
+		saveGlobal();
+		dirtyGlobal = false;
+		pshakux_log("settings: MSAA is one of Anti-aliasing's choices now: %s", global("fxaa").c_str());
+	}
+	/* its row in the quick menu too (one there twice is shown once) */
+	const auto quick = globalValues.find("quick_layout");
+	const size_t row = quick == globalValues.end() ? std::string::npos : quick->second.find("opt:msaa");
+	if (row != std::string::npos) {
+		quick->second.replace(row, 8, "opt:fxaa");
+		dirtyGlobal = true;
+	}
 	gameValues.clear();
 	if (!gameKey.empty()) {
 		readFile(gameSettingsPath(gameKey), gameValues);
 		if (saveMerged(gameValues)) {
 			dirtyGame = true;
+		}
+		if (gameValues.count("msaa") && aaMerge(gameValues, aaFilter(global("fxaa")), "0")) {
+			dirtyGame = true;   // (the game's own MSAA, the app's off)
 		}
 		for (auto it = gameValues.begin(); it != gameValues.end();) {
 			const Option *o = option(it->first);
@@ -1359,7 +1441,7 @@ void Settings::saveGame() const
 		std::remove(path.c_str());
 		return;
 	}
-	writeFile(path, gameValues, ("the settings of " + gameKey + " (the others: the app's)").c_str());
+	writeFile(path, gameValues, gameHead(gameKey).c_str());
 }
 
 std::string Settings::label(const Option &o, const std::string &v)
@@ -1635,8 +1717,8 @@ std::vector<std::string> Settings::coreArgs() const
 			a.push_back("NC_HLE_TEXUP_SIDE=1");
 		}
 	}
-	if (value("msaa") == "2" || value("msaa") == "4") {
-		a.push_back("NC_HLE_MSAA=" + value("msaa"));
+	if (const int samples = aaSamples(value("fxaa"))) {
+		a.push_back("NC_HLE_MSAA=" + std::to_string(samples));
 	}
 	if (value("alpha_aa") == "1" || value("alpha_aa") == "2") {
 		a.push_back("NC_HLE_ALPHA_AA=" + value("alpha_aa"));
