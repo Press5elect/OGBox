@@ -152,6 +152,38 @@ uint32_t ogbox_crc32(const uint8_t *p, size_t n)
 
 /* ---- IPS ---- */
 
+/* Whether the records from at on read to a proper end: "EOF" as the last three bytes, or with the
+ * truncation extension's three after it. */
+static bool ips_reads_on(const uint8_t *p, size_t n, size_t at)
+{
+    while (at + 3 <= n) {
+        if (!memcmp(p + at, "EOF", 3) && (n - at == 3 || n - at == 6)) {
+            return true;
+        }
+        if (at + 5 > n) {
+            return false;
+        }
+        const size_t len = (size_t)p[at + 3] << 8 | p[at + 4];
+        at += 5 + (len ? len : 3);
+    }
+    return false;
+}
+
+/* "EOF" at a record's place ends the file, unless it is a record's offset (0x454F46): then more
+ * than the extension's three bytes follow, and they read on as records to an end of their own
+ * (OGBox 1.1.5; the rest of such a patch was left out without a word). */
+static bool ips_ends(const uint8_t *p, size_t n, size_t at)
+{
+    if (memcmp(p + at, "EOF", 3)) {
+        return false;
+    }
+    if (n - at == 3 || n - at == 6 || at + 5 > n) {
+        return true;
+    }
+    const size_t len = (size_t)p[at + 3] << 8 | p[at + 4];
+    return !ips_reads_on(p, n, at + 5 + (len ? len : 3));
+}
+
 bool ogbox_apply_ips(OgboxBuf *buf, const uint8_t *p, size_t n, char *why, size_t why_len)
 {
     if (n < 8 || memcmp(p, "PATCH", 5) != 0) {
@@ -169,7 +201,7 @@ bool ogbox_apply_ips(OgboxBuf *buf, const uint8_t *p, size_t n, char *why, size_
             say(why, why_len, "%s at %llu", "the IPS file ends early", (unsigned long long)at);
             return false;
         }
-        if (!memcmp(p + at, "EOF", 3)) {
+        if (ips_ends(p, n, at)) {
             at += 3;
             break;
         }

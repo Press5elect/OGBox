@@ -129,6 +129,38 @@ static void test_ips(void)
     free(b.data);
 }
 
+/* A record at 0x454F46 ("EOF") is a record; an end with other bytes after it is still the end. */
+static void test_ips_eof_offset(void)
+{
+    const size_t size = 0x454F46 + 4;
+    char why[160] = "";
+    for (int rle = 0; rle < 2; rle++) {
+        Bytes p = {0};
+        put(&p, "PATCH", 5);
+        if (rle) {
+            put(&p, "EOF\x00\x00\x00\x02Q", 8);
+        } else {
+            put(&p, "EOF\x00\x02QQ", 7);
+        }
+        put(&p, "\x00\x00\x01\x00\x01X", 6);
+        put(&p, "EOF", 3);
+        OgboxBuf b = { calloc(1, size), size, size };
+        assert(b.data && ogbox_apply_ips(&b, p.d, p.n, why, sizeof(why)));
+        assert(b.size == size && b.data[1] == 'X');
+        assert(b.data[0x454F45] == 0 && !memcmp(b.data + 0x454F46, "QQ\0", 3));
+        free(b.data);
+    }
+    Bytes p = {0};
+    put(&p, "PATCH", 5);
+    put(&p, "\x00\x00\x01\x00\x01X", 6);
+    put(&p, "EOF", 3);
+    put(&p, "a note after it", 15);
+    OgboxBuf b = buf_of("abcdef");
+    assert(ogbox_apply_ips(&b, p.d, p.n, why, sizeof(why)));
+    assert(!memcmp(b.data, "aXcdef", 6));
+    free(b.data);
+}
+
 static void test_bps_good(void)
 {
     /* "hello world" -> "hello hello world!": SourceRead 6, SourceCopy 0 (len 6), SourceCopy 6
@@ -911,6 +943,7 @@ static void test_update(void)
 int main(int argc, char **argv)
 {
     test_ips();
+    test_ips_eof_offset();
     test_bps_good();
     test_bps_hostile();
     test_records();

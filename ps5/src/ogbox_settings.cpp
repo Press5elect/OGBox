@@ -524,7 +524,7 @@ std::vector<Option> makeOptions()
 	o.push_back({ "1080i", Section::Video, "1080i",
 		"1920x1080 in the few games that offer it. Much heavier: use resolution scale 1x.", kOnOff, "0", true });
 	o.push_back({ "pal60", Section::Video, "PAL 60 Hz",
-		"European games run at 60 Hz instead of 50 Hz where they offer it.", kOnOff, "0", true });
+		"European games run at 60 Hz instead of 50 Hz where they offer it.", kOnOff, "1", true });   // 1.1.5: on
 	{
 		Option days{ "clock_days", Section::Console, "Clock offset: days",
 			"Moves the Xbox's clock from the PS5's time. Games date their saves by it, and some hold events on given "
