@@ -716,6 +716,7 @@ native core's work tree (oldest first; author: subject):
   289ce91431 Claude: Settings changed while a title runs
   3f67116cab Claude: pb/vk: a draw that samples its own target at other places reads it as it was
              before the draw
+  712907a43c Claude: mem: a string copy out of a frame's closed memory is a read
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -35789,7 +35790,7 @@ index e1ef4105b0f4ee7bc4262d96c889f68405138bec..96c8394d2eb16b55b64fc3c0964c61ea
  
  #define SCAN_MAX 300
 diff --git a/native/core/mmio.c b/native/core/mmio.c
-index c2cdfb9d2eaf62cbcd5d0eef354aa5167fb29157..8f45065ab939ccaefee7afca7cc8b2694e1b052e 100644
+index c2cdfb9d2eaf62cbcd5d0eef354aa5167fb29157..fb1058b57947bb6d9eacc2fd588ead3d249638c9 100644
 --- a/native/core/mmio.c
 +++ b/native/core/mmio.c
 @@ -42,7 +42,7 @@ static const NcMmioDev *dev_at(uint32_t addr)
@@ -35809,7 +35810,7 @@ index c2cdfb9d2eaf62cbcd5d0eef354aa5167fb29157..8f45065ab939ccaefee7afca7cc8b269
  /* The transfer a load/store instruction makes: one or two elements (LDP/STP)
   * of `bytes` each (16 for a Q register), and the base register writeback of
   * the pre- and post-indexed forms. */
-@@ -442,6 +443,357 @@ bool nc_ram_emulate(NcVm *vm, const siginfo_t *info, void *ucontext,
+@@ -442,6 +443,360 @@ bool nc_ram_emulate(NcVm *vm, const siginfo_t *info, void *ucontext,
      return true;
  }
  
@@ -36108,10 +36109,13 @@ index c2cdfb9d2eaf62cbcd5d0eef354aa5167fb29157..8f45065ab939ccaefee7afca7cc8b269
 +    NcFrame f;
 +    ncn_frame_from_uc(&f, ucontext, false);
 +    NcX86Access a;
++    const uint64_t fa = (uint64_t)(uintptr_t)info->si_addr;
 +    if (!nc_x86_access(&f, (const uint8_t *)(uintptr_t)f.rip, ncn_seg_base(), &a)) {
++        if (nc_x86_string_read(&f, (const uint8_t *)(uintptr_t)f.rip, ncn_seg_base(), (uint32_t)fa)) {
++            *store = false;
++        }
 +        return false;
 +    }
-+    const uint64_t fa = (uint64_t)(uintptr_t)info->si_addr;
 +    if (fa < a.ea || fa - a.ea >= a.bytes) {
 +        return false;
 +    }
@@ -36167,7 +36171,7 @@ index c2cdfb9d2eaf62cbcd5d0eef354aa5167fb29157..8f45065ab939ccaefee7afca7cc8b269
  /* nc_mmio_access's store may run again (nc_mmio_retry); one was asked for */
  static __thread bool t_retry_ok, t_retry;
  
-@@ -480,6 +832,11 @@ bool nc_mmio_access(uint32_t addr, unsigned bytes, bool store, uint64_t *v)
+@@ -480,6 +835,11 @@ bool nc_mmio_access(uint32_t addr, unsigned bytes, bool store, uint64_t *v)
      return true;
  }
  
@@ -36180,7 +36184,7 @@ index c2cdfb9d2eaf62cbcd5d0eef354aa5167fb29157..8f45065ab939ccaefee7afca7cc8b269
  {
      return g_total;
 diff --git a/native/core/mmio.h b/native/core/mmio.h
-index 799b076eaaa99ff690840018e43db13a1e595dea..28813ebbcc94634ad04ad61572e6fb2609a96d4a 100644
+index 799b076eaaa99ff690840018e43db13a1e595dea..79a349329c6f9f6fb57aee2ef7e73c92c99e7bb7 100644
 --- a/native/core/mmio.h
 +++ b/native/core/mmio.h
 @@ -25,6 +25,9 @@ typedef struct NcMmioDev {
@@ -36193,7 +36197,18 @@ index 799b076eaaa99ff690840018e43db13a1e595dea..28813ebbcc94634ad04ad61572e6fb26
  } NcMmioDev;
  
  void nc_mmio_register(const NcMmioDev *dev);
-@@ -44,6 +47,9 @@ bool nc_ram_access_span(const NcVm *vm, const siginfo_t *info, void *ucontext, u
+@@ -35,7 +38,9 @@ bool nc_mmio_fault(const NcVm *vm, const siginfo_t *info, void *ucontext);
+ 
+ /* From a SIGSEGV handler on guest RAM: the guest physical bytes [*lo, *hi)
+  * the faulting load or store reaches, and whether it stores. False if the
+- * decoder doesn't know the instruction or its bytes aren't on one page. */
++ * decoder doesn't know the instruction or its bytes aren't on one page:
++ * *store is then left as it was, but for a string copy's read (REP MOVS),
++ * whose direction alone is known (false). */
+ bool nc_ram_access_span(const NcVm *vm, const siginfo_t *info, void *ucontext, uint32_t *lo,
+                         uint32_t *hi, bool *store);
+ /* ... that access done through the host's view of RAM (the guest's page
+@@ -44,6 +49,9 @@ bool nc_ram_access_span(const NcVm *vm, const siginfo_t *info, void *ucontext, u
   * lets the access run on its own). */
  bool nc_ram_emulate(NcVm *vm, const siginfo_t *info, void *ucontext,
                      void (*stored)(uint32_t pa, uint32_t n));
@@ -36203,7 +36218,7 @@ index 799b076eaaa99ff690840018e43db13a1e595dea..28813ebbcc94634ad04ad61572e6fb26
  
  /* Writes the busiest MMIO sites to fd. */
  void nc_mmio_dump_stats(int fd);
-@@ -59,16 +65,37 @@ bool nc_mmio_retry(void);
+@@ -59,16 +67,37 @@ bool nc_mmio_retry(void);
  bool nc_mmio_take_retry(void);
  /* Accesses emulated so far. */
  uint64_t nc_mmio_total(void);
@@ -46170,10 +46185,10 @@ index 0000000000000000000000000000000000000000..70987a6c1a5b19bac00abef971646f01
 +#endif
 diff --git a/native/cpu/x86emu.c b/native/cpu/x86emu.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..2d6e8e22983b1be551319b10d3d0071620c45c31
+index 0000000000000000000000000000000000000000..a75a561a7ddf55ee586c5ded6e8b08eb9bf3d27b
 --- /dev/null
 +++ b/native/cpu/x86emu.c
-@@ -0,0 +1,961 @@
+@@ -0,0 +1,976 @@
 +/*
 + * hakuX native core — native CPU backend: one guest instruction's memory
 + * access, emulated (x86emu.h).
@@ -47056,6 +47071,21 @@ index 0000000000000000000000000000000000000000..2d6e8e22983b1be551319b10d3d00716
 +    return false;
 +}
 +
++bool nc_x86_string_read(const NcFrame *f, const uint8_t *ip, uint32_t seg_base, uint32_t fa)
++{
++    Dec d;
++    if (!decode(f, ip, seg_base, &d) || (d.op != 0xA4 && d.op != 0xA5 && d.op != 0xAC && d.op != 0xAD)) {
++        return false;
++    }
++    /* the registers are the faulting element's (a REP stops between elements) */
++    const uint32_t size = (d.op & 1) ? (d.p66 ? 2 : 4) : 1;
++    const uint32_t src = gpr(f, 6) + (d.seg ? seg_base : 0), dst = gpr(f, 7);
++    if (d.op <= 0xA5 && fa - dst < size) {
++        return false;
++    }
++    return fa - src < size;
++}
++
 +bool nc_x86_access(const NcFrame *f, const uint8_t *ip, uint32_t seg_base, NcX86Access *a)
 +{
 +    Dec d;
@@ -47137,10 +47167,10 @@ index 0000000000000000000000000000000000000000..2d6e8e22983b1be551319b10d3d00716
 +}
 diff --git a/native/cpu/x86emu.h b/native/cpu/x86emu.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..47abf4854f7dea1f974d96a7e3b279af2f76047b
+index 0000000000000000000000000000000000000000..71deb213c0167b950c6f3be7f30ced8fecc320ad
 --- /dev/null
 +++ b/native/cpu/x86emu.h
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,72 @@
 +/*
 + * hakuX native core — native CPU backend: emulation of one guest
 + * instruction's memory access (device registers, RAM through the host's
@@ -47192,6 +47222,9 @@ index 0000000000000000000000000000000000000000..47abf4854f7dea1f974d96a7e3b279af
 +/* The access the instruction at ip (f's EIP) makes; seg_base is the base
 + * of fs:/gs: (the KPCR). False for a form this doesn't know. */
 +bool nc_x86_access(const NcFrame *f, const uint8_t *ip, uint32_t seg_base, NcX86Access *a);
++/* Whether the instruction at ip is a string copy or load (MOVS, LODS: two operands or none in
++ * ModRM, which nc_x86_access doesn't know) whose fault at address fa is its read. */
++bool nc_x86_string_read(const NcFrame *f, const uint8_t *ip, uint32_t seg_base, uint32_t fa);
 +
 +/* OGBox 0.0.3: an area of host memory the host executes (64 bytes or more) where x87 and SSE
 + * arithmetic with a memory operand run on the host's FPU (x86emu.c host_op); none: not emulated. */
@@ -55946,7 +55979,7 @@ index 991cf6cbbad83ba7880b9e294504f5ddd7263e32..0d77cf100f75456d40d79c78c4789e73
          *right = g_rumble[player][1];
          pthread_mutex_unlock(&g_lock);
 diff --git a/native/hle/dirty.c b/native/hle/dirty.c
-index 7418aad1ff7021de9749a965a1d23313f46df161..d50dd1f3d8a267817d481cf855e2f1b4de2bf58e 100644
+index 7418aad1ff7021de9749a965a1d23313f46df161..3578c9058bd06f24139fe6707df27816e6cf0078 100644
 --- a/native/hle/dirty.c
 +++ b/native/hle/dirty.c
 @@ -16,6 +16,7 @@
@@ -56117,10 +56150,22 @@ index 7418aad1ff7021de9749a965a1d23313f46df161..d50dd1f3d8a267817d481cf855e2f1b4
          } else if (g_vm->wp[pa / NC_PAGE] == NC_WP_WRITTEN) {
              make_dirty(pa);             /* written already: its other views opened for the host */
          }
-@@ -469,18 +555,76 @@ bool nc_hle_dirty_fault(const siginfo_t *info, void *ucontext)
+@@ -462,25 +548,87 @@ bool nc_hle_dirty_fault(const siginfo_t *info, void *ucontext)
+          * the host's view instead: the page stays closed and nothing waits
+          * for the GPU. */
+         uint32_t lo, hi;
++        /* an instruction the decoder doesn't know counts as a store, but for a string copy's read:
++         * 55530041 copies its back buffer with REP MOVS as its menu fades out; taken for a store, the
++         * picture drawn there was not put into its memory first, and the fade showed what the memory
++         * held before (a loading picture's raw bytes: four small upside-down copies across the top) */
+         bool store = true;
+         const bool known = nc_ram_access_span(g_vm, info, ucontext, &lo, &hi, &store);
+         const int nb = known ? hle_mem_stale_neighbour(lo, hi) : 0;
+         if (nb == 2 || (nb == 1 && nc_ram_emulate(g_vm, info, ucontext, guest_stored))) {
              return true;                    /* (2: the page given back, the access runs again) */
          }
-         hle_mem_stale_access_rw(pa, !known || store);
+-        hle_mem_stale_access_rw(pa, !known || store);
++        hle_mem_stale_access_rw(pa, store);
 +        /* OGBox 1.0.2: the page still closed because another target's guard holds these bytes too (a
 +         * title's targets of two sizes at one address, targets that overlap): that one's image in
 +         * first as well, as each fault would have it on a host with 4 KiB pages. The 0.0.3 lines
@@ -56134,7 +56179,7 @@ index 7418aad1ff7021de9749a965a1d23313f46df161..d50dd1f3d8a267817d481cf855e2f1b4
 +                nc_log("hakuX-native", "dirty: guest %08x (pa %08x): another target's guard holds it too; its "
 +                       "image lands first", (uint32_t)guest, pa);
 +            }
-+            hle_mem_stale_access_rw(pa, !known || store);
++            hle_mem_stale_access_rw(pa, store);
 +        }
 +        /* OGBox 0.0.3: a host page larger than the guest's (the PS5's 16 KiB) is closed while any of
 +         * its 4 KiB pages is: this page's access handled (its wait done, its own closing undone), a
@@ -76496,10 +76541,10 @@ index 0000000000000000000000000000000000000000..813c5f30688d49bb12548256ebd8a433
 +#endif
 diff --git a/tests/coh16k/coh16k.c b/tests/coh16k/coh16k.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..5c26f605b98f46a51ee02b49d746c3cf5e251c25
+index 0000000000000000000000000000000000000000..ac3e51ef546701ceaef3ac16ede5ec33765e7b73
 --- /dev/null
 +++ b/tests/coh16k/coh16k.c
-@@ -0,0 +1,760 @@
+@@ -0,0 +1,808 @@
 +/*
 + * coh16k: render-target guards and write tracking with 16 KiB host pages, on Linux x86-64.
 + *
@@ -77138,6 +77183,48 @@ index 0000000000000000000000000000000000000000..5c26f605b98f46a51ee02b49d746c3cf
 +    return ok;
 +}
 +
++/* F1..F3: a frame no longer on screen (its image newer than its memory, no guest access): the guest's
++ * REP MOVSD out of it is a read and has the image put in first; one into it is a store and gives the
++ * access back alone; between two such frames, both (55530041 copies its back buffer so in a fade). */
++static unsigned g_frame_fills;
++static uint32_t g_frame_pa;
++static void frame_fill(uint32_t pa, uint32_t len)
++{
++    g_frame_fills++;
++    g_frame_pa = pa;
++    memset(g_vm.phys + pa, 0x5a, len);
++}
++
++static bool frame_copy(const char *id, bool from, bool to)
++{
++    const uint32_t a = 0x02700000u, b = 0x02740000u, plain = 0x02780000u, len = 0x20000u;
++    hle_barrier_set_stale(0, 0, NULL);
++    memset(g_vm.phys + a, 0x11, 0x100000);
++    hle_barrier_set_stale(a, len, frame_fill);
++    hle_barrier_set_stale(b, len, frame_fill);
++    hle_barrier_set_stale(0x027c0000u, len, frame_fill);        /* the one on screen */
++    g_frame_fills = 0;
++    g_faults = 0;
++    const uint32_t src = from ? a : plain, dst = to ? b : plain + 0x20000u;
++    NcCpuContext c;
++    nc_context_init(g_cpu, &c, WIN(CODE_PA) + 0xc0, WIN(STACK_PA) + 0x8000);
++    nc_context_set_gpr(&c, NC_ESI, WIN(src));
++    nc_context_set_gpr(&c, NC_EDI, WIN(dst));
++    nc_context_set_gpr(&c, NC_ECX, len / 4);
++    nc_cpu_run(g_cpu, &c);
++    const uint8_t want = from ? 0x5a : 0x11;
++    bool same = true;
++    for (uint32_t i = 0; i < len; i++) {
++        same &= g_vm.phys[dst + i] == want;
++    }
++    const bool ok = same && g_frame_fills == from && (!from || g_frame_pa == a);
++    printf("%s: rep movsd %s a frame no longer on screen%s: images put in %u, the copy %s: %s\n", id,
++           from ? "out of" : "into", from && to ? " into another" : "", g_frame_fills,
++           same ? "right" : "WRONG", ok ? "ok" : "FAIL");
++    hle_barrier_set_stale(0, 0, NULL);
++    return ok;
++}
++
 +int main(int argc, char **argv)
 +{
 +    g_quiet_log = !(argc > 1 && !strcmp(argv[1], "-v"));
@@ -77173,6 +77260,8 @@ index 0000000000000000000000000000000000000000..5c26f605b98f46a51ee02b49d746c3cf
 +    memcpy(code + 0x40, particle, sizeof(particle));
 +    static const uint8_t bt[] = {0x0F, 0xBA, 0x23, 0x05, 0xF4};    /* bt dword [ebx], 5 ; hlt */
 +    memcpy(code + 0x80, bt, sizeof(bt));
++    static const uint8_t movs[] = {0xF3, 0xA5, 0xF4};              /* rep movsd ; hlt */
++    memcpy(code + 0xc0, movs, sizeof(movs));
 +    code[0x100] = 0xF4;
 +    NcCpuConfig cfg = {.membase = NULL, .sysop = sysop, .idt_base = WIN(KPCR_PA) + 0x800, .idt_limit = 0x7FF};
 +    g_cpu = nc_cpu_create(&cfg, WIN(KPCR_PA));
@@ -77255,6 +77344,10 @@ index 0000000000000000000000000000000000000000..5c26f605b98f46a51ee02b49d746c3cf
 +    printf("\nW1: a host write's counts\n");
 +    loops &= host_write_short();
 +    loops &= host_read_closed();
++    printf("\nF1..F3: string copies out of and into a frame no longer on screen\n");
++    loops &= frame_copy("F1", true, false);
++    loops &= frame_copy("F2", false, true);
++    loops &= frame_copy("F3", true, true);
 +    printf("\ncoh16k: %u stores; HOLE %u, HASH-ONLY %u, STALE-GUARD %u, stores that moved no count %u (host pages %u "
 +           "KiB)\n", g_rows, g_holes, g_hashonly, g_staleg, g_uncounted, nc_vm_host_page() >> 10);
 +    printf("coh16k: stores in a loop beside a target: %s\n", loops ? "ok" : "FAIL");
@@ -77262,7 +77355,7 @@ index 0000000000000000000000000000000000000000..5c26f605b98f46a51ee02b49d746c3cf
 +}
 diff --git a/tests/coh16k/run.sh b/tests/coh16k/run.sh
 new file mode 100755
-index 0000000000000000000000000000000000000000..3ccafaa4de71aeb85d33ac8b1337624166f1004b
+index 0000000000000000000000000000000000000000..63b21a268d64274af7a916a0d86b25564bdeefe9
 --- /dev/null
 +++ b/tests/coh16k/run.sh
 @@ -0,0 +1,33 @@
@@ -77270,7 +77363,7 @@ index 0000000000000000000000000000000000000000..3ccafaa4de71aeb85d33ac8b13376241
 +# Builds tests/coh16k/coh16k.c with the real vm.c, dirty.c, barrier.c, mmio.c and the native CPU
 +# (Linux x86-64, gcc), then runs it with 16 KiB host pages and, for comparison, 4 KiB.
 +#   tests/coh16k/run.sh [build dir] [-v]   (default: a temporary directory; -v: the HLE's log too);
-+#                                          exit 1 if one of L1..L10 fails
++#                                          exit 1 if one of L1..L10, R, W or F fails
 +#   SRC=<a hakux-native tree> tests/coh16k/run.sh ...   the core sources from another tree (a
 +#                                                        worktree of a commit, a fix branch)
 +set -e
@@ -80080,7 +80173,7 @@ index 0000000000000000000000000000000000000000..e7b07b66fad2e9f19d8ad57a91ba448a
 +}
 diff --git a/tests/cohalias/run.sh b/tests/cohalias/run.sh
 new file mode 100755
-index 0000000000000000000000000000000000000000..5507a4bb6eefd1883bb41ba2dd07043624a7f66e
+index 0000000000000000000000000000000000000000..34ca01fba08f7e11ae0a18bda0964b78be0390d9
 --- /dev/null
 +++ b/tests/cohalias/run.sh
 @@ -0,0 +1,96 @@
@@ -80122,7 +80215,7 @@ index 0000000000000000000000000000000000000000..5507a4bb6eefd1883bb41ba2dd070436
 +  native/cpu/cpu_native.c native/cpu/cpu_native_asm.S native/cpu/x86dec.c native/cpu/x86emu.c \
 +  native/cpu/codepatch.c native/cpu/vmhost.c native/cpu/rsqrt.c \
 +  hw/xbox/hle/pb/pbdraw.c hw/xbox/hle/pb/kelvin.c hw/xbox/hle/pb/objslot.c hw/xbox/hle/pb/wclip.c \
-+  hw/xbox/hle/tex/xdk_res.c hw/xbox/hle/tex/xg_swizzle.c \
++  hw/xbox/hle/live.c hw/xbox/hle/tex/xdk_res.c hw/xbox/hle/tex/xg_swizzle.c \
 +  hw/xbox/hle/shader/ffhw.c hw/xbox/hle/shader/ff_gen.c hw/xbox/hle/shader/vsh.c \
 +  "$VSH"/nv2a_vsh_cpu.c "$VSH"/nv2a_vsh_disassembler.c "$VSH"/nv2a_vsh_emulator.c \
 +  "$VSH"/nv2a_vsh_emulator_execution_state.c \

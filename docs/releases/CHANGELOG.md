@@ -27,6 +27,7 @@ Fixed
   `534E0005` with upscaled pixel art.
 - `43430010` flickering at 1x.
 - `4D53006D`'s focus mode: the background was one corner of the picture, enlarged.
+- `55530041`'s menu fading out before its movie: small upside-down pictures across the top.
 - File reads that failed with "Bad address": `4D5300D1` could start its installation over, and
   `4D53004B` lost ambient sounds.
 - Differences from the console:
