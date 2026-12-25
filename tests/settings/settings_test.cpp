@@ -6,6 +6,7 @@
  */
 #include "ogbox_settings.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -15,6 +16,154 @@ extern "C" {
 void pshakux_log(const char *, ...) {}
 int sceSystemServiceParamGetInt(int, int *) { return -1; }
 int ogbox_patches_need_128(const char *) { return 0; }
+}
+
+/* A change in a running game: restartNeeded against what the core is told. Every option, from each of its
+ * choices to each other one, among a few sets of the others: with no restart, only words the running core
+ * takes may differ; with one, another word does, or the option is read by OGBox at the start. */
+static int liveTest()
+{
+	int failed = 0;
+	using Values = std::vector<std::pair<const char *, const char *>>;
+	const std::vector<Values> sets = { {}, { { "tex_upscale", "4" }, { "tex_upscale_filter", "esr" }, { "ao", "1" }, { "aniso", "8" } },
+		{ { "tex_upscale", "2" }, { "tex_upscale_filter", "fsrcnn" }, { "tex_pixelart", "4" }, { "output_refresh", "120" } },
+		{ { "tex_upscale", "6" }, { "tex_upscale_filter", "easu-rcas" }, { "network", "lan" }, { "tex_save", "orig" } },
+		{ { "tex_upscale", "0" }, { "tex_pixelart", "6" }, { "network", "kai" }, { "kai_engine", "192.168.1.9" }, { "render_scale", "7" }, { "high_res", "1" } },
+		{ { "tex_upscale", "4" }, { "tex_upscale_filter", "esr" }, { "tex_save", "improved" },
+			{ "kai_engine", "192.168.1.9" } } };
+	/* read by OGBox, the driver or the display as a game or OGBox starts: no word of the core's */
+	const std::set<std::string> atStart = { "output_refresh", "vrr", "tex_replace", "tex_save", "tex_save_place", "gpu_cores",
+		"fast_writes", "log_mode", "stream_zero", "fxaa",
+		/* a game's own (none here); Auto is 64 MB without a patch that needs more, and English here; XLink Kai with
+		 * no engine's address; above 6x without high_res (no menu offers it) */
+		"insignia", "console_ram", "language", "network", "render_scale" };
+	const auto name = [](const std::string &w) { return w.substr(0, w.find('=')); };
+	const auto differ = [&](const std::vector<std::string> &a, const std::vector<std::string> &b) {
+		std::set<std::string> d;
+		for (const std::string &w : a) {
+			if (std::find(b.begin(), b.end(), w) == b.end()) {
+				d.insert(name(w));
+			}
+		}
+		for (const std::string &w : b) {
+			if (std::find(a.begin(), a.end(), w) == a.end()) {
+				d.insert(name(w));
+			}
+		}
+		return d;
+	};
+	const ogbox::Option *scale = ogbox::option("render_scale");
+	if (!ogbox::restartNeeded(*scale, [](const char *) { return "1"; }, [](const char *) { return "4"; }, true, false)) {
+		std::printf("FAIL: the internal resolution needs a restart\n");
+		failed++;
+	}
+	std::set<std::string> took, waited;
+	for (const ogbox::Option &o : ogbox::options()) {
+		const std::string key = o.key;
+		if (o.section > ogbox::Section::Network) {
+			/* the menus' and the controller's: at once, always */
+			if (ogbox::restartNeeded(o, [](const char *) { return "0"; }, [](const char *) { return "1"; }, true, true)) {
+				std::printf("FAIL: %s needs a restart\n", o.key);
+				failed++;
+			}
+			continue;
+		}
+		std::vector<std::string> choices;
+		for (const ogbox::Choice &c : o.choices) {
+			choices.push_back(c.value);
+		}
+		if (o.text) {
+			choices = { "", "192.168.1.20" };
+		} else if (choices.empty()) {
+			choices = { std::to_string(o.minimum), std::to_string(o.maximum) };
+		}
+		for (size_t n = 0; n < sets.size(); n++) {
+			std::vector<ogbox::Settings> as(choices.size());
+			std::vector<std::vector<std::string>> words;
+			for (size_t i = 0; i < choices.size(); i++) {
+				for (const auto &v : sets[n]) {
+					as[i].setGlobal(v.first, v.second);
+				}
+				as[i].setGlobal(key, choices[i]);
+				words.push_back(as[i].coreArgs());
+			}
+			for (size_t i = 0; i < choices.size(); i++) {
+				for (size_t j = 0; j < choices.size(); j++) {
+					const std::string &a = choices[i], &b = choices[j];
+					const ogbox::Settings &was = as[i], &now = as[j];
+					const auto wasOf = [&](const char *k) { return was.value(k); };
+					const auto nowOf = [&](const char *k) { return now.value(k); };
+					const bool saving = ogbox::savesImproved(wasOf);
+					const bool need = ogbox::restartNeeded(o, wasOf, nowOf, true, saving);
+					const std::vector<std::string> &wa = words[i], &wb = words[j];
+					const std::vector<std::string> sent = ogbox::coreWordChanges(wa, wb);
+					std::set<std::string> live, rest = differ(wa, wb);
+					for (const std::string &w : sent) {
+						live.insert(name(w));
+						rest.erase(name(w));
+						/* "NAME=" for a word that is gone, else the word as it is now */
+						const bool there = std::find(wb.begin(), wb.end(), w) != wb.end();
+						if (!there && (w.empty() || w.back() != '=' || std::any_of(wb.begin(), wb.end(),
+								[&](const std::string &x) { return name(x) == name(w); }))) {
+							std::printf("FAIL: %s from %s to %s: \"%s\" is not what the core should have\n", o.key, a.c_str(),
+								b.c_str(), w.c_str());
+							failed++;
+						}
+					}
+					rest.erase("NC_SPEED");     // (pshx_core_set_speed)
+					rest.erase("prebuild");     // (nothing to a game that runs)
+					rest.erase("tz");           // (the clock, between the two calls)
+					const bool wordless = atStart.count(key) || (saving || ogbox::savesImproved(nowOf));
+					/* half precision without FSRCNN: nothing uses it until the filter is chosen, and then it is said */
+					if (key == "tex_upscale_fp16" && !ogbox::applies(key, nowOf)) {
+						rest.erase("NC_HLE_RTE_FP16");
+					}
+					if (!need && !rest.empty()) {
+						std::printf("FAIL: %s from %s to %s (set %zu): no restart offered, but %s is read at the start\n", o.key,
+							a.c_str(), b.c_str(), n, rest.begin()->c_str());
+						failed++;
+					}
+					if (need && rest.empty() && !wordless) {
+						std::printf("FAIL: %s from %s to %s (set %zu): a restart offered for nothing\n", o.key, a.c_str(), b.c_str(), n);
+						failed++;
+					}
+					if (need && !live.empty() && !saving && !ogbox::savesImproved(nowOf) && key != "dither") {
+						std::printf("FAIL: %s from %s to %s (set %zu): a restart offered, though the core takes %s\n", o.key,
+							a.c_str(), b.c_str(), n, live.begin()->c_str());
+						failed++;
+					}
+					if (a == b && need) {
+						std::printf("FAIL: %s unchanged needs a restart\n", o.key);
+						failed++;
+					}
+					/* a core without live settings: whatever changes a word waits, as before */
+					if (!live.empty() && !ogbox::restartNeeded(o, wasOf, nowOf, false, saving)) {
+						/* (one that does nothing with the others aside) */
+						if (ogbox::applies(key, nowOf)) {
+							std::printf("FAIL: %s from %s to %s: an older core takes it only at the start\n", o.key, a.c_str(), b.c_str());
+							failed++;
+						}
+					}
+					if (!live.empty() && !need) {
+						took.insert(key);
+					}
+					if (need) {
+						waited.insert(key);
+					}
+				}
+			}
+		}
+		if (ogbox::coreLive(key) && !took.count(key)) {
+			std::printf("FAIL: %s is said to be live, but changes no word the core takes\n", o.key);
+			failed++;
+		}
+	}
+	std::string s;
+	for (const std::string &k : waited) {
+		s += " " + k;
+	}
+	std::printf("live: %zu options taken by the running core; a restart for:%s\n", took.size(), s.c_str());
+	return failed;
 }
 
 int main()
@@ -94,6 +243,7 @@ int main()
 			failed++;
 		}
 	}
+	failed += liveTest();
 	/* Quick setup: the same keys in each preset, every value one of its option's; Original how OGBox comes */
 	const std::vector<ogbox::Preset> &ps = ogbox::presets();
 	for (size_t i = 0; i < ps.size(); i++) {

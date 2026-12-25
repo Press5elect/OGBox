@@ -224,6 +224,9 @@ add_library(hakux_hle OBJECT
 	${NC_VSH}/nv2a_vsh_disassembler.c ${NC_VSH}/nv2a_vsh_cpu.c ${NC_VSH}/nv2a_vsh_emulator.c
 	${NC_VSH}/nv2a_vsh_emulator_execution_state.c
 	${HAKUX_DIR}/native/hle/glue.c ${HAKUX_DIR}/native/hle/host_native.c ${HAKUX_DIR}/native/hle/dirty.c)
+if(EXISTS ${NC_HLE}/live.c)                      # (settings changed while a game runs: build JD's core)
+	target_sources(hakux_hle PRIVATE ${NC_HLE}/live.c)
+endif()
 hakux_target(hakux_hle)
 # hakuX includes the interpreter as "subprojects/nv2a_vsh_cpu/src/...": its NC_DEPS/root.
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/hakux-deps-root/subprojects)

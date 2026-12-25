@@ -96,7 +96,9 @@ Never attach or link game files, BIOS files or keys.
    - A USB keyboard works too.
 5. **Play.** Press **OPTIONS** in a game for the **quick menu**. The game pauses and a panel slides
    in with Resume, Save state and Load state (10 slots, each with a picture of the moment), Where
-   you left off, the game's settings and mods, Restart and Quit. Quit offers to save where you are,
+   you left off, the game's settings and mods, Restart and Quit. Most settings change the game as it goes
+   on; the few it reads only as it starts (the internal resolution, for one) put **Apply Change Now** at the
+   top, which starts the game again right where you are. Quit offers to save where you are,
    and the game offers to carry on from there next time.
 
 ### The controller

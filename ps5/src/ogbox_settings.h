@@ -22,9 +22,9 @@
 
 namespace ogbox {
 
-/* What kind of setting an option is: the core's (Graphics to Network: a change in a running game waits
- * for the game's next start, and the first five may go into the quick menu), the game list's, the
- * menus' or the controller's. Where the settings screen shows an option is layout()'s, below. */
+/* What kind of setting an option is: the core's (Graphics to Network: restartNeeded says which of them a
+ * running game takes at once; the first five may go into the quick menu), the game list's, the menus' or
+ * the controller's. Where the settings screen shows an option is layout()'s, below. */
 enum class Section { Graphics, Performance, Audio, Console, Video, Network, Library, Interface, Controller, Count };
 
 struct Choice {
@@ -44,7 +44,7 @@ struct Option {
 	int minimum{ 0 }, maximum{ 0 }; // a number's range
 	bool text{ false };           // free text (an address), set in settings.txt
 	const char *unit{ "" };
-	bool now{ false };            // 0.1.43: takes effect at once (the menus'), not at a game's start
+	bool now{ false };            // 0.1.43: takes effect at once (OGBox's own), not at a game's start
 };
 
 const std::vector<Option> &options();
@@ -71,6 +71,21 @@ bool applies(const std::string &key, const std::function<std::string(const char 
 /* 1.1.5: an option most players never need: its page keeps it behind "Show more settings" (show_advanced)
  * while it is at its default. */
 bool detail(const std::string &key);
+
+/* 1.1.5: what a changed option does in a running game. pictureLive: OGBox draws with it, at once.
+ * coreLive: the core takes it at the next frame (its words given again: coreWordChanges).
+ * restartNeeded: this change (was: the values the game started with, now: the values it has) waits for the
+ * game's next start: the core, the driver or the display reads it only then. live: the core has live
+ * settings (pshx_core_takes_live); saving: upscaled textures are being saved in this run, in a folder of
+ * the start's filter and size. */
+using ValueOf = std::function<std::string(const char *)>;
+bool pictureLive(const std::string &key);
+bool coreLive(const std::string &key);
+bool restartNeeded(const Option &o, const ValueOf &was, const ValueOf &now, bool live, bool saving);
+/* The words (coreArgs) the running core takes that differ: as they are now, "NAME=" for one that is gone. */
+std::vector<std::string> coreWordChanges(const std::vector<std::string> &was, const std::vector<std::string> &now);
+/* Save textures: Improved, with what it needs (the Real-ESRGAN filter at a size) */
+bool savesImproved(const ValueOf &now);
 
 /* 1.1.5: the picture's presets (Quick setup): the same keys in each, so choosing one leaves nothing of
  * another. What belongs to the TV or to taste (aspect, HDR, refresh rate, frame generation, brightness)

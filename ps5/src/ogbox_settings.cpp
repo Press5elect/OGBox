@@ -655,11 +655,13 @@ std::vector<Option> makeOptions()
 		"OGBox starts, after each game, and with Sync now in the hard disk manager, where the place is chosen. A save "
 		"changed on both sides: the newer is kept, the other put in OGBox/Saves/.older (on the console: backups/older saves).",
 		kOnOff, "0", false });
+	o.back().now = true;   // (OGBox's own, between games)
 	{
 		Option place{ "save_sync_place", Section::Network, "Saves kept in sync with",
 			"A share's folder or a USB drive, as /smb/<share>; easiest chosen in the hard disk manager (Keep saves in sync with...).",
 			{}, "", false };
 		place.text = true;
+		place.now = true;
 		o.push_back(place);
 	}
 	// ---- Game list
@@ -1043,6 +1045,105 @@ bool applies(const std::string &key, const std::function<std::string(const char 
 		return is("save_sync", "1");
 	}
 	return true;
+}
+
+static bool among(const std::string &key, std::initializer_list<const char *> keys)
+{
+	return std::any_of(keys.begin(), keys.end(), [&](const char *k) { return key == k; });
+}
+
+bool pictureLive(const std::string &key)
+{
+	return among(key, { "aspect", "crop_overscan", "fxaa", "upscale", "fsr_sharpness", "show_fps", "framegen",
+		"framegen_quality", "framegen_rate", "deband", "ssaa_filter", "crt", "pic_brightness", "pic_contrast", "pic_colour" });
+}
+
+/* Texture upscaling's: the core makes its images again when one changes */
+static bool upscaling(const std::string &key)
+{
+	return among(key, { "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp", "tex_upscale_spread", "tex_upscale_bc",
+		"tex_upscale_work", "tex_pixelart" });
+}
+
+bool coreLive(const std::string &key)
+{
+	return upscaling(key) || among(key, { "msaa", "sharpen", "dither", "aniso", "lod_bias", "tex_role", "alpha_aa", "shadow_pcf",
+		"smallrt_filter", "exact_depth", "ao", "ao_strength", "ao_radius", "ao_near", "ao_far", "ao_fov", "async_shaders",
+		"frame_pacing", "uncapped", "fast_drive", "audio_hrtf", "audio_resampler" });
+}
+
+bool savesImproved(const ValueOf &now)
+{
+	const std::string up = now("tex_upscale");
+	return now("tex_save") == "improved" && now("tex_upscale_filter") == "esr" && (up == "2" || up == "4" || up == "6");
+}
+
+bool restartNeeded(const Option &o, const ValueOf &was, const ValueOf &now, bool live, bool saving)
+{
+	const std::string k = o.key, a = was(o.key), b = now(o.key);
+	if (a == b || o.now || o.section > Section::Network) {
+		return false;
+	}
+	if (k == "fxaa") {
+		/* taken at once, but SSAA and Quincunx also raise the internal resolution at the start */
+		const auto kind = [](const std::string &v) { return v == "ssaa" || v == "ssaa_smaa" ? 1 : v == "quincunx" ? 2 : 0; };
+		return kind(a) != kind(b);
+	}
+	/* the speed has its own way into the core; the cached shaders are only built before a game starts */
+	if (pictureLive(k) || k == "speed_limit" || k == "prebuild_shaders") {
+		return false;
+	}
+	if (!applies(k, now)) {
+		return false;   // it does nothing with the other values: the one that turned it off waits, if any
+	}
+	if (k == "insignia_dns") {
+		return now("insignia") == "1" || now("dash_insignia") == "1";
+	}
+	if (k == "high_res") {
+		return std::atoi(now("render_scale").c_str()) > 6;   // (it only allows them)
+	}
+	if (k == "tex_save") {
+		/* what is written: the originals, the improved images, nothing */
+		const auto kind = [](const ValueOf &v) { return v("tex_save") == "orig" ? 1 : savesImproved(v) ? 2 : 0; };
+		return kind(was) != kind(now);
+	}
+	if (!live) {
+		return true;
+	}
+	if (k == "dither") {
+		return (a == "force32") != (b == "force32");   // 32-bit colour: the game's targets are made so
+	}
+	if (upscaling(k) && (saving || savesImproved(now))) {
+		return true;    // the folder of the saved images is the start's filter and size
+	}
+	return !coreLive(k);
+}
+
+/* The core's live words: native/core/options.h nc_option_live, hw/xbox/hle/live.h */
+static const char *const kLiveWords[] = { "uncap", "pace", "asyncpipe", "devtime", "NC_APU_HRTF", "NC_APU_RESAMPLER",
+	"NC_HLE_SHARPEN", "NC_HLE_SHADOW_PCF", "NC_HLE_DITHER", "NC_HLE_EXACT_DEPTH", "NC_HLE_SMALLRT_FILTER", "NC_HLE_ALPHA_AA",
+	"NC_HLE_AO", "NC_HLE_AO_RADIUS", "NC_HLE_AO_STRENGTH", "NC_HLE_AO_NEAR", "NC_HLE_AO_FAR", "NC_HLE_AO_FOV", "NC_HLE_ANISO",
+	"NC_HLE_LODBIAS", "NC_HLE_TEXROLE", "NC_HLE_MSAA", "NC_HLE_TEXUP", "NC_HLE_TEXUP_BC", "NC_HLE_TEXUP_SIDE", "NC_HLE_RTE",
+	"NC_HLE_RTE_ALGO", "NC_HLE_RTE_SHARPNESS", "NC_HLE_RTE_SPREAD", "NC_HLE_RTE_PIXELART" };
+
+std::vector<std::string> coreWordChanges(const std::vector<std::string> &was, const std::vector<std::string> &now)
+{
+	const auto word = [](const std::vector<std::string> &words, const std::string &name) {
+		for (const std::string &w : words) {
+			if (w == name || w.compare(0, name.size() + 1, name + "=") == 0) {
+				return w;
+			}
+		}
+		return std::string();
+	};
+	std::vector<std::string> v;
+	for (const char *name : kLiveWords) {
+		const std::string a = word(was, name), b = word(now, name);
+		if (a != b) {
+			v.push_back(b.empty() ? std::string(name) + "=" : b);
+		}
+	}
+	return v;
 }
 
 bool detail(const std::string &key)
@@ -1459,7 +1560,10 @@ std::vector<std::string> Settings::coreArgs() const
 	if (value("audio_resampler") == "linear" || value("audio_resampler") == "sinc") {
 		a.push_back("NC_APU_RESAMPLER=" + value("audio_resampler"));   // (the core's own default: mcpx)
 	}
-	if (value("audio_hrtf") == "0" && !std::getenv("NC_APU_HRTF")) {
+	/* boot.txt's env NC_APU_HRTF wins: asked before the first game's own words are set there (1.1.5: these
+	 * words are asked for again while it runs) */
+	static const bool hrtfSet = std::getenv("NC_APU_HRTF") != nullptr;
+	if (value("audio_hrtf") == "0" && !hrtfSet) {
 		a.push_back("NC_APU_HRTF=0");   // (the core's own default: on)
 	}
 	if (value("exact_depth") == "0") {   // 0.0.1
@@ -1481,10 +1585,15 @@ std::vector<std::string> Settings::coreArgs() const
 	if (value("lod_bias") == "-0.5" || value("lod_bias") == "-1") {   // 0.0.9: Texture sharpness
 		a.push_back("NC_HLE_LODBIAS=" + value("lod_bias"));
 	}
-	/* 1.0.4: the core's texture, lighting and shadow options (hakuX-native; each word read once, at the
-	 * game's start); the ones on in the core by default are said only when off */
+	/* 1.0.4: the core's texture, lighting and shadow options (hakuX-native; read at the game's start, and
+	 * 1.1.5: the ones of kLiveWords when they change); the ones on in the core by default are said only when off */
 	if (value("tex_role") == "0") {
 		a.push_back("NC_HLE_TEXROLE=0");
+	}
+	/* 1.1.5: whatever the filter now: the GPU device is made with it or without it, and FSRCNN may be
+	 * chosen while the game runs */
+	if (value("tex_upscale_fp16") == "1") {
+		a.push_back("NC_HLE_RTE_FP16=1");
 	}
 	const std::string pix = value("tex_pixelart");
 	const bool pixelart = pix == "1" || pix == "2" || pix == "4" || pix == "6";
@@ -1503,9 +1612,6 @@ std::vector<std::string> Settings::coreArgs() const
 			if (filter == "lanczos3" || filter == "easu" || filter == "easu-rcas" || filter == "fsrcnn" ||
 				filter == "esr") {
 				a.push_back("NC_HLE_RTE_ALGO=" + filter);
-			}
-			if (filter == "fsrcnn" && value("tex_upscale_fp16") == "1") {
-				a.push_back("NC_HLE_RTE_FP16=1");
 			}
 			if (filter == "fsrcnn" && value("tex_upscale_spread") == "1") {
 				a.push_back("NC_HLE_RTE_SPREAD=1");

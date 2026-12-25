@@ -1328,6 +1328,8 @@ public:
 		std::string applyPath;                // the state the game restarts from to apply settings
 	} qm;
 	std::map<std::string, std::string> runStart;   // each setting's value as this run started
+	std::vector<std::string> runWords;             // 1.1.5: the core's words for them, as it has them now (sendCoreChanges)
+	bool runSaving{ false };                       // this run saves its upscaled textures (Save textures: Improved)
 	bool touchBack[PAD_PLAYERS]{};            // a touch pad click began on its left half (Back)
 	bool touchWas[PAD_PLAYERS]{};
 	ogbox::PadMap padMap;                     // Settings > Controller, the game's own on top
@@ -2626,6 +2628,8 @@ public:
 		loadPadMap();
 		static std::vector<std::string> fromSettings;
 		fromSettings = prefs.coreArgs();
+		runWords = fromSettings;
+		runSaving = false;
 		/* 1.0.4: Settings > Advanced > Diagnostics, said first: a test run's log names them */
 		pshakux_log("ogbox: one GPU device: %s, guest RAM imported: %s", prefs.on("one_gpu_device") ? "on" : "off",
 			prefs.on("guest_ram_import") ? "on" : "off");
@@ -2656,8 +2660,7 @@ public:
 			 * console's own storage in its place) */
 			const std::string save = prefs.value("tex_save"), place = prefs.global("tex_save_place");
 			const std::string up = prefs.value("tex_upscale"), id = key.substr(0, key.find('.'));
-			const bool improved = save == "improved" && prefs.value("tex_upscale_filter") == "esr" &&
-				(up == "2" || up == "4" || up == "6");
+			const bool improved = ogbox::savesImproved([this](const char *k) { return prefs.value(k); });
 			if (save == "orig" || improved) {
 				std::string root;
 				if (place.empty()) {
@@ -2675,6 +2678,7 @@ public:
 						fromSettings.push_back("NC_HLE_TEXDUMP_DIR=" + (place.empty() ? tex : root + "/textures/" + id) + "/dump");
 					} else {
 						fromSettings.push_back("NC_HLE_TEXSAVE_DIR=" + root + "/saved-textures/" + id + "/esr-" + up + "x");
+						runSaving = true;
 					}
 				}
 			}
@@ -7048,34 +7052,34 @@ public:
 		return v;
 	}
 
-	/* A setting the running game takes only at its next start (afterGameChange's rule: the core's sections,
-	 * less the ones the picture or the core take at once). */
-	static bool needsRestart(const ogbox::Option &o)
-	{
-		const std::string k = o.key;
-		if (k == "speed_limit" || liveKey(k)) {
-			return false;
-		}
-		return o.section == ogbox::Section::Graphics || o.section == ogbox::Section::Performance ||
-			o.section == ogbox::Section::Audio || o.section == ogbox::Section::Console || o.section == ogbox::Section::Video ||
-			o.section == ogbox::Section::Network;
-	}
-
 	/* Does this setting, as it is now, wait for the game's next start? Its value differs from the one the
-	 * run started with (put back, it waits no more). Anti-aliasing is taken at once, but SSAA and Quincunx
-	 * also raise the internal resolution at the start. */
+	 * run started with (put back, it waits no more), and the running game doesn't take it
+	 * (ogbox_settings.cpp restartNeeded). */
 	bool waitsForRestart(const ogbox::Option &o) const
 	{
-		const auto was = runStart.find(o.key);
-		if (was == runStart.end()) {
+		if (runStart.empty()) {
 			return false;
 		}
-		const std::string now = prefs.value(o.key);
-		if (std::string(o.key) == "fxaa") {
-			const auto kind = [](const std::string &v) { return v == "ssaa" || v == "ssaa_smaa" ? 1 : v == "quincunx" ? 2 : 0; };
-			return kind(now) != kind(was->second);
+		return ogbox::restartNeeded(o,
+			[this](const char *k) {
+				const auto v = runStart.find(k);
+				return v == runStart.end() ? std::string() : v->second;
+			},
+			[this](const char *k) { return prefs.value(k); }, pshx_core_takes_live(), runSaving);
+	}
+
+	/* 1.1.5: the settings the running core takes (coreLive), given to it as the menu closes, whatever
+	 * changed them (a row, a preset, a section put back): it has them from the game's next frame on. */
+	void sendCoreChanges()
+	{
+		if (runStart.empty() || !pshx_core_takes_live()) {
+			return;
 		}
-		return needsRestart(o) && now != was->second;
+		const std::vector<std::string> now = prefs.coreArgs();
+		for (const std::string &w : ogbox::coreWordChanges(runWords, now)) {
+			pshx_core_live(w.c_str());
+		}
+		runWords = now;
 	}
 
 	std::vector<const ogbox::Option *> quickWaiting() const
@@ -7353,6 +7357,7 @@ public:
 		for (ogbox::ReleaseGate &g : menuGate) {
 			g.arm();   // 1.0.9 (#40): Resume's X or CIRCLE was also the game's jump or melee
 		}
+		sendCoreChanges();
 		pshx_core_pause(false);
 		pshakux_log("quick menu: closed (the game goes on)");
 	}
@@ -10666,20 +10671,9 @@ public:
 	}
 
 	/* 0.0.7: what a change in a running game does: the presenter's settings and frame generation at once;
-	 * what the core (or the display) reads at its start waits for "Apply changes now" in the quick menu,
-	 * which restarts the game from a state saved where it is. */
-	static bool liveKey(const std::string &k)
-	{
-		static const char *const keys[] = { "aspect", "crop_overscan", "fxaa", "upscale", "fsr_sharpness", "show_fps", "framegen",
-			"framegen_quality", "framegen_rate", "deband", "ssaa_filter", "crt", "pic_brightness", "pic_contrast", "pic_colour" };
-		for (const char *x : keys) {
-			if (k == x) {
-				return true;
-			}
-		}
-		return false;
-	}
-
+	 * 1.1.5: most of the core's as the menu closes (sendCoreChanges); what the core (or the display) reads
+	 * at its start waits for "Apply changes now" in the quick menu, which restarts the game from a state
+	 * saved where it is. */
 	void afterGameChange(const ogbox::Option &o)
 	{
 		if (library) {
@@ -10690,7 +10684,7 @@ public:
 			pshakux_log("settings: speed limit %u%% (0: unlimited), at once", prefs.speedLimit());
 			return;
 		}
-		if (liveKey(k)) {
+		if (ogbox::pictureLive(k)) {
 			const bool ssaaWas = ssaaOn, quincunxWas = quincunxOn;
 			readPictureSettings();
 			refreshFrameGen(k);
