@@ -708,6 +708,8 @@ native core's work tree (oldest first; author: subject):
   86e884283c Claude: io: file reads and writes on pages a neighbour keeps closed
   1c9ecf5f8d Claude: shader: a point-sampled quad drawn mirrored takes its own texels at its edge
   987b4bc9c7 Claude: shader: MSAA: a point-sampled quad's edge pixels keep to its own texels
+  16e3fa2657 Claude: shader: MSAA: an edge pixel goes half a pixel inside its quad, not just to its
+             edge
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -10265,7 +10267,7 @@ index 81628b8749c933646684aad2d5be58e5239917a3..adb40190f6cf406965918fc0f64ee3a4
  {
      hle_prop_get(name, v);
 diff --git a/hw/xbox/hle/shader/ff.h b/hw/xbox/hle/shader/ff.h
-index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..f9c6fabd23b05a73e3941db097bf89e161505cbf 100644
+index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..bba47240258e82dab18c0d0736b3dc66ebec8041 100644
 --- a/hw/xbox/hle/shader/ff.h
 +++ b/hw/xbox/hle/shader/ff.h
 @@ -120,8 +120,12 @@ typedef struct HleFfStage {
@@ -10597,7 +10599,7 @@ index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..f9c6fabd23b05a73e3941db097bf89e1
  #define HLE_SUBPIXEL_GLSL(v) \
      "  " v " = (pc.flags & 8192u) != 0u ? trunc(" v " * 16.0) / 16.0 : " v " - 0.03125;\n"
  
-@@ -348,12 +539,112 @@ static inline const char *hle_push_glsl(void)
+@@ -348,12 +539,115 @@ static inline const char *hle_push_glsl(void)
   * row as an earlier pass left them, and Splinter Cell Chaos Theory's bloom
   * blurred the blue its EMF vision had left there into a band along the
   * frame's left and top. Positions on a texel's centre move to its first
@@ -10656,8 +10658,10 @@ index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..f9c6fabd23b05a73e3941db097bf89e1
 + * coordinates run on past the vertices' there, into what the texture holds beside the quad.
 + * 43430010's fighters (16 x 16 tiles of an atlas) showed a line at each tile's edge with MSAA on.
 + * Kept to the box of the three vertices' coordinates, not moved to the covered part: a quad's two
-+ * triangles share its box, so the pixels on its diagonal read what they read without MSAA. At an
-+ * edge 2/256 of a texel inside, as HLE_NEAREST_GLSL then moves one. A scaled surface (its own
++ * triangles share its box, so the pixels on its diagonal read what they read without MSAA. One past
++ * the edge goes half a pixel inside it (2/256 of a texel at least: HLE_NEAREST_GLSL then moves
++ * one), not just to it: 43430007 takes 0.0001 of a 128 x 128 texture, 0.0128 of a texel, off a
++ * mirrored tile's coordinates, so the box itself begins in the tile beside. A scaled surface (its own
 + * lookup, below) and a coordinate projected through q <= 0 are left. Per-vertex inputs as
 + * HLE_CYLW_IN_GLSL's (HLE_BARY_EXT_GLSL); only in the keys that ask (HleFfStage.tex_dim
 + * HLE_FF_EDGE, HlePshKey.dot_map HLE_PSH_EDGE: vk/draw.c, a pass with MSAA), so without MSAA the
@@ -10667,15 +10671,16 @@ index 1029e14fd869df55bfeb99fbb61c1cdaae5c2b12..f9c6fabd23b05a73e3941db097bf89e1
 +    "vec4 edgein(uint s, vec4 a, vec4 b, vec4 c) {\n" \
 +    "  vec3 bc = gl_BaryCoordEXT;\n" \
 +    "  vec4 t = bc.x * a + bc.y * b + bc.z * c;\n" \
++    "  vec2 pd = t.xy / t.w, px = abs(dFdx(pd)) + abs(dFdy(pd));\n" \
 +    "  if ((pc.tex[s] & 0x8000u) == 0u || (pc.flags & (256u << s)) != 0u ||\n" \
 +    "      min(min(a.w, b.w), min(c.w, t.w)) <= 1.0e-30) return t;\n" \
 +    "  vec2 p = a.xy / a.w, q = b.xy / b.w, r = c.xy / c.w, uv = t.xy / t.w;\n" \
 +    "  vec2 lo = min(min(p, q), r), hi = max(max(p, q), r);\n" \
 +    "  vec2 sz = (pc.flags & (1u << s)) != 0u ? vec2(1.0) :\n" \
 +    "      vec2(textureSize(sampler2D(uTex2D[nonuniformEXT(pc.tex[s] & 0x7FFFu)], uSmp[0]), 0));\n" \
-+    "  vec2 e = min((2.0 / 256.0) / sz, 0.5 * (hi - lo));\n" \
-+    "  uv = mix(uv, lo + e, lessThan(uv, lo + 0.5 * e));\n" \
-+    "  uv = mix(uv, hi - e, greaterThan(uv, hi - 0.5 * e));\n" \
++    "  vec2 m = 0.5 * (hi - lo), n = min((1.0 / 256.0) / sz, 0.5 * m), e = min(max(2.0 * n, 0.5 * px), m);\n" \
++    "  uv = mix(uv, lo + e, lessThan(uv, lo + n));\n" \
++    "  uv = mix(uv, hi - e, greaterThan(uv, hi - n));\n" \
 +    "  return vec4(uv * t.w, t.zw);\n" \
 +    "}\n"
 +/* printf format: name, stage, name x 3 */
@@ -87935,16 +87940,17 @@ index 0000000000000000000000000000000000000000..ba534b0c565e0467b2b39b73edca6b8d
 +#include "hw/xbox/hle/tex/xg_swizzle.c"
 diff --git a/tests/msaaedge/msaaedge.c b/tests/msaaedge/msaaedge.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..f3c4dd7fbb25c90da77359347d55119974c2c7a4
+index 0000000000000000000000000000000000000000..9bf157c533b99dcf862926a56d0abcc09788c391
 --- /dev/null
 +++ b/tests/msaaedge/msaaedge.c
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,353 @@
 +/* SPDX-License-Identifier: GPL-3.0-or-later */
 +/*
 + * OGBox: point-sampled quads with MSAA on a real Vulkan driver (lavapipe on the PC), drawn with the
 + * shaders the core makes (ff_gen.c, psh.c), with and without HLE_EDGEIN_GLSL (shader/ff.h):
 + *  1. tiles of an atlas (43430010: 16 x 16 texels, 16, 26.67 and 32 pixels wide, plain and mirrored,
 + *     at thirds of a pixel): each tile green, all the texture around it red; no pixel may show red;
++ *     43430007's too: a mirrored tile's coordinates 0.0001 of its 128 x 128 texture lower;
 + *  2. a picture drawn 1:1 by two triangles: the same with MSAA as without it, on the diagonal too.
 + * The vertices' coordinates and the barycentrics come as plain varyings (a flat array, vBary: the
 + * PC's lavapipe has no VK_KHR_fragment_shader_barycentric), all else is the core's text.
@@ -88234,20 +88240,24 @@ index 0000000000000000000000000000000000000000..f3c4dd7fbb25c90da77359347d551199
 +    upload();
 +    for (unsigned psh = 0; psh < 2; psh++) {
 +        for (unsigned s = 1; s <= 4; s *= 2) {
-+            for (unsigned e = 0; pipe[psh][e][s] && e < 2; e++) {
++            for (unsigned f = 0; pipe[psh][0][s] && f < 4; f++) {
++                const unsigned e = f & 1;
++                const float low = f & 2 ? 0.0001f * 128 : 0;    /* (texels) */
 +                unsigned long red = 0, px = 0;
 +                for (unsigned i = 0; i < 3 * 3 * 4 * 3; i++) {
 +                    const unsigned sc = scales[i % 3], mir = i / 9 % 4, ph = i / 36;
 +                    const float ww = w[i / 3 % 3], x = 5 + ph * ww / 3, y = 7 + ph / 3.0f;
-+                    const uint8_t *o = quad(pipe[psh][e][s], s, sc, x, y, x + ww, y + 32, mir & 1 ? 80 : 64,
-+                                            mir & 2 ? 128 : 112, mir & 1 ? 64 : 80, mir & 2 ? 112 : 128);
++                    const float du = mir & 1 ? low : 0, dv = mir & 2 ? low : 0;
++                    const uint8_t *o = quad(pipe[psh][e][s], s, sc, x, y, x + ww, y + 32, (mir & 1 ? 80 : 64) - du,
++                                            (mir & 2 ? 128 : 112) - dv, (mir & 1 ? 64 : 80) - du, (mir & 2 ? 112 : 128) - dv);
 +                    for (unsigned k = 0; k < TW * sc * TW * sc; k++) {
 +                        red += o[4 * k] != 0;
 +                        px += o[4 * k + 1] != 0;
 +                    }
 +                }
-+                printf("tiles, %s, %u sample(s), %s: %lu of %lu pixels show the texture around the tile\n",
-+                       psh ? "pixel shader" : "fixed function", s, e ? "edges kept in" : "as before    ", red, px);
++                printf("tiles%s, %s, %u sample(s), %s: %lu of %lu pixels show the texture around the tile\n",
++                       low ? ", mirrored ones 0.0128 texels low" : "", psh ? "pixel shader" : "fixed function", s,
++                       e ? "edges kept in" : "as before    ", red, px);
 +                *(e ? &bad_new : &bad_old) += red != 0 || !px;
 +            }
 +        }
