@@ -7,35 +7,48 @@ installation, the build's versions and checksum) are its page in this folder: se
 ## 1.1.5
 
 Added
-- **Quick setup** (Settings > Picture, for every game or one): Original, Performance or Beautiful sets
-  the picture in one go. Every setting can still be changed afterwards.
-- **Settings change a running game.** Most take effect as the quick menu closes: anti-aliasing,
-  sharpening, filtering, texture upscaling, shadows, frame pacing and more. **Apply Change Now** is
-  offered only for the few that need a restart, such as the internal resolution.
+- **Quick setup** (Settings > Picture, for every game or one) sets the picture in one go. Original: as the
+  Xbox made it. Performance: the lightest, for heavy games. Beautiful: 4x resolution, MSAA 4x, 16x
+  anisotropic filtering, 4x texture upscaling and softer shadows. Every setting can still be changed
+  afterwards.
+- **Settings change a running game**, as the quick menu closes: MSAA and the other anti-aliasing,
+  sharpening, anisotropic filtering, texture sharpness, texture upscaling and its filter, shadow softness,
+  ambient occlusion, dithering, frame pacing, shaders in the background, the disc drive's speed and HRTF.
+- MSAA 2x or 4x together with SMAA, for the edges MSAA leaves.
 - Upscale pixel art and text at 2x, 4x or 6x, with Texture upscaling on or off.
 
 Changed
-- The settings are regrouped, with a page of their own for textures and effects. Detailed ones are
-  behind Show more settings.
-- MSAA is one of Anti-aliasing's choices, alone or with SMAA. Your settings carry over; SSAA and
-  Quincunx no longer combine with it.
-- Go back looks different from the choices that do something.
+- The settings are regrouped, with a new page, Textures and effects. Detailed ones are behind Show more
+  settings; one you changed stays in sight. Show advanced settings is now Show all settings.
+- MSAA is one of Anti-aliasing's choices, no longer a row of its own. Your settings carry over; SSAA
+  and Quincunx no longer combine with it.
+- **Apply Change Now** is offered only where a restart is needed: the internal resolution, SSAA and
+  Quincunx, Force 32-bit colour, Glow at Xbox resolution, per-pixel lighting, HD and saved textures, the
+  refresh rate, and what a game reads at its start (language, video mode, memory, network). HDR's levels
+  and save sync no longer ask for one.
+- Go back looks different from the choices that do something, and is always the last one.
 - PAL 60 Hz is on unless you turned it off.
 
 Fixed
-- Lines between the tiles that 2D games draw their pictures from: `43430010`, `43430007` with MSAA,
-  `534E0005` with upscaled pixel art.
+- 2D games drawn from tiles: lines between the tiles, also on mirrored ones (`43430010`), with MSAA
+  (`43430010`, `43430007`), and with upscaled pixel art (`534E0005`).
+- A faint line down the left side of the picture with MSAA (`534E0005`).
 - `43430010` flickering at 1x.
 - `4D53006D`'s focus mode: the background was one corner of the picture, enlarged.
 - `55530041`'s menu fading out before its movie: small upside-down pictures across the top.
-- File reads that failed with "Bad address": `4D5300D1` could start its installation over, and
+- Contrast closer to the console in `4D530051`, `4D53004B` and `55530041`.
+- File reads and writes that failed with "Bad address": `4D5300D1` could start its installation over, and
   `4D53004B` lost ambient sounds.
-- Differences from the console:
-  - sound: 2D voices, streams that end, loop ends, filter resonance;
-  - picture: a video's colours, fog, blending on formats without alpha, cube textures;
-  - Japanese games see a Japanese console's TV standard.
+- Sound, as on the console: 2D voices, streams that play out to their end, the last sample of a loop,
+  one-shot sounds that end at once, filter resonance, the sound chip's halt and restart.
+- Picture, as on the console: a video's brightness curve and its second buffer, fog, blending on formats
+  without alpha, bump mapping from two 16-bit halves, cube textures, lights in vertex programs, the
+  largest point size, the screen position timer.
+- System, as on the console: Japanese games see a Japanese console's TV standard, the clock timer counts
+  from the game's start, and the online dashboard is recognised.
 - An IPS patch with a record at offset 454F46h was cut short there.
 - A patch that lifts the 64 MB memory limit now counts when Memory is 128 MB.
+- Dump textures, turned on in an older version, is carried over to Save textures.
 - A hint on a game's page ran off the screen.
 
 ## 1.1.4

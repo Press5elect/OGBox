@@ -14,6 +14,7 @@ and it was called PSHakuX up to version 0.1.5.
   few that need one.
 - 2D games built from tiles: no more lines between the tiles, with MSAA or upscaled pixel art.
 - Picture and sound closer to the console: video colours, fog, blending, sound streams and loops.
+- `4D53006D`'s focus mode, `55530041`'s menu fade and `43430010`'s flicker fixed.
 
 **Latest release: [v1.1.5](https://github.com/Press5elect/OGBox/releases/tag/v1.1.5).** Download
 `OGBox-v1.1.5.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
