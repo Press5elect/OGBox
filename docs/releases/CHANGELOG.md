@@ -26,6 +26,7 @@ Fixed
 - Lines between the tiles that 2D games draw their pictures from: `43430010`, `43430007` with MSAA,
   `534E0005` with upscaled pixel art.
 - `43430010` flickering at 1x.
+- `4D53006D`'s focus mode: the background was one corner of the picture, enlarged.
 - File reads that failed with "Bad address": `4D5300D1` could start its installation over, and
   `4D53004B` lost ambient sounds.
 - Differences from the console:
