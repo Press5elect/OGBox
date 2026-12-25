@@ -68,6 +68,32 @@ int main()
 			failed++;
 		}
 	}
+	/* Upscale pixel art and text: its own size, texture upscaling on or off */
+	const struct { const char *up, *filter, *pix, *want; } px[] = {
+		{ "0", "esr", "0", "" }, { "0", "esr", "1", "" },
+		{ "0", "esr", "6", "NC_HLE_RTE=1 NC_HLE_RTE_PIXELART=6" },
+		{ "0", "builtin", "2", "NC_HLE_RTE=1 NC_HLE_RTE_PIXELART=2" },
+		{ "4", "esr", "1", "NC_HLE_TEXUP=4 NC_HLE_RTE=1 NC_HLE_RTE_PIXELART=1" },
+		{ "4", "esr", "2", "NC_HLE_TEXUP=4 NC_HLE_RTE=1 NC_HLE_RTE_PIXELART=2" },
+		{ "4", "esr", "0", "NC_HLE_TEXUP=4 NC_HLE_RTE=1" }, { "4", "builtin", "6", "NC_HLE_TEXUP=4" },
+	};
+	for (const auto &c : px) {
+		ogbox::Settings st;
+		st.setGlobal("tex_upscale", c.up);
+		st.setGlobal("tex_upscale_filter", c.filter);
+		st.setGlobal("tex_pixelart", c.pix);
+		std::string got;
+		for (const std::string &w : st.coreArgs()) {
+			if (w.rfind("NC_HLE_TEXUP=", 0) == 0 || w.rfind("NC_HLE_RTE=", 0) == 0 || w.rfind("NC_HLE_RTE_PIXELART=", 0) == 0) {
+				got += (got.empty() ? "" : " ") + w;
+			}
+		}
+		if (got != c.want) {
+			std::printf("FAIL: upscaling %s, filter %s, pixel art %s: \"%s\", not \"%s\"\n", c.up, c.filter, c.pix,
+				got.c_str(), c.want);
+			failed++;
+		}
+	}
 	std::printf("settings: %zu options, %zu on the screen in %zu groups, %d failed\n", keys.size(), placed.size(),
 		ogbox::layout().size(), failed);
 	return failed ? 1 : 0;

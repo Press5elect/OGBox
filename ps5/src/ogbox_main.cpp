@@ -11169,16 +11169,19 @@ public:
 					(key == "framegen_rate" && (pageValue("framegen") == "off" || pageValue("framegen").empty())) ||
 					(key == "vrr" && pageValue("output_refresh") != "120") ||
 					((key == "hdr_white" || key == "hdr_highlights") && pageValue("hdr") != "1") ||
-					((key == "tex_upscale_bc" || key == "tex_upscale_filter" || key == "tex_upscale_work") &&
-						(pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
+					(key == "tex_upscale_filter" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
+					((key == "tex_upscale_bc" || key == "tex_upscale_work") &&
+						(pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0") &&
+						(pageValue("tex_pixelart").empty() || pageValue("tex_pixelart") == "0" ||
+							pageValue("tex_pixelart") == "1")) ||
 					(key == "tex_upscale_sharp" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
 						pageValue("tex_upscale_filter") != "easu-rcas")) ||
 					((key == "tex_upscale_fp16" || key == "tex_upscale_spread") && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
 						pageValue("tex_upscale_filter") != "fsrcnn")) ||
 					(key == "tex_save_place" && (pageValue("tex_save").empty() || pageValue("tex_save") == "0")) ||
 					(key == "comm_out" && pageValue("comm") != "1") ||
-					(key == "tex_pixelart" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
-						pageValue("tex_upscale_filter") == "builtin")) ||
+					(key == "tex_pixelart" && !pageValue("tex_upscale").empty() && pageValue("tex_upscale") != "0" &&
+						pageValue("tex_upscale_filter") == "builtin") ||
 					(key == "kai_engine" && pageValue("network") != "kai") ||
 					(key == "lan_peers" && pageValue("network") != "lan") ||
 					(key == "save_sync_place" && pageValue("save_sync") != "1")) {

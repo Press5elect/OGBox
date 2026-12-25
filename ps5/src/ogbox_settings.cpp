@@ -324,14 +324,16 @@ std::vector<Option> makeOptions()
 		"has gone to the screen, while the next frame is being prepared.",
 		{ { "0", "With the frame" }, { "1", "After the frame" } }, "1", true });
 	/* xBRZ for textures a game samples with point (nearest) magnification: pixel art, fonts, menus
-	 * (RTE's xbrz, hakuX-native vk/draw.c NC_HLE_RTE_PIXELART=1). Those textures were never upscaled
+	 * (RTE's xbrz, hakuX-native tex/texup.h NC_HLE_RTE_PIXELART). Those textures were never upscaled
 	 * before (no smooth filter suits them); now they get xBRZ's image, and point stages sample no
-	 * other. Off by default: untested on a console */
+	 * other. Its own size since build JD, texture upscaling on or off; "1", the only On before, stays:
+	 * texture upscaling's size */
 	o.push_back({ "tex_pixelart", Section::Graphics, "Upscale pixel art and text",
 		"Textures a game draws with hard square pixels on purpose (fonts, menus, icons, pixel art) are left as "
-		"they are by the other filters. On redraws them with xBRZ, which keeps their edges hard and turns "
-		"stair steps into smooth lines, at the texture upscaling size.",
-		kOnOff, "0", true });
+		"they are by the other filters. 2x, 4x or 6x redraws them at that size with xBRZ, which keeps their edges "
+		"hard and turns stair steps into smooth lines, with Texture upscaling on or off. Same as textures: at the "
+		"size Texture upscaling is set to (nothing when that is off).",
+		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" }, { "6", "6x" }, { "1", "Same as textures" } }, "0", true });
 	/* Build IQ: Dump textures (1.0.2, NC_HLE_TEXDUMP_DIR) and Keep improved textures (build IP,
 	 * NC_HLE_TEXSAVE_DIR: Real-ESRGAN's images, read again as a pack's) as one setting, and where they go
 	 * chosen (tex_save_place: a USB drive's root, or "" the data folder; ogbox_main.cpp texPlaceMenu).
@@ -1370,6 +1372,8 @@ std::vector<std::string> Settings::coreArgs() const
 	if (value("tex_role") == "0") {
 		a.push_back("NC_HLE_TEXROLE=0");
 	}
+	const std::string pix = value("tex_pixelart");
+	const bool pixelart = pix == "1" || pix == "2" || pix == "4" || pix == "6";
 	if (value("tex_upscale") == "2" || value("tex_upscale") == "4" || value("tex_upscale") == "6") {
 		a.push_back("NC_HLE_TEXUP=" + value("tex_upscale"));
 		if (value("tex_upscale_bc") == "0") {
@@ -1392,13 +1396,23 @@ std::vector<std::string> Settings::coreArgs() const
 			if (filter == "fsrcnn" && value("tex_upscale_spread") == "1") {
 				a.push_back("NC_HLE_RTE_SPREAD=1");
 			}
-			if (value("tex_pixelart") == "1") {
-				a.push_back("NC_HLE_RTE_PIXELART=1");
+			if (pixelart) {
+				a.push_back("NC_HLE_RTE_PIXELART=" + value("tex_pixelart"));
 			}
 			if (filter == "easu-rcas") {
 				const std::string s = value("tex_upscale_sharp");
 				a.push_back(std::string("NC_HLE_RTE_SHARPNESS=") + (s == "low" ? "2" : s == "high" ? "0.5" : "1"));
 			}
+		}
+	} else if (pixelart && pix != "1") {
+		/* pixel art alone, by RTE's xBRZ whatever filter is chosen for the other textures */
+		a.push_back("NC_HLE_RTE=1");
+		a.push_back("NC_HLE_RTE_PIXELART=" + pix);
+		if (value("tex_upscale_bc") == "0") {
+			a.push_back("NC_HLE_TEXUP_BC=0");
+		}
+		if (value("tex_upscale_work") == "1") {
+			a.push_back("NC_HLE_TEXUP_SIDE=1");
 		}
 	}
 	if (value("msaa") == "2" || value("msaa") == "4") {
