@@ -114,14 +114,16 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
 
 ## For build JE (OGBox only; the core and RTE as in JD)
 
-Two remarks of the owner's on JD's menus. In `ps5/src`, no core change, not run on a console yet.
+Four remarks of the owner's on JD's menus. In `ps5/src`, no core change, not run on a console yet.
 
 **1. Anti-aliasing is one row**; MSAA was a row of its own under it. Off, FXAA, SMAA, MSAA 2x, MSAA 4x, each of these two + SMAA, SSAA, SSAA + SMAA, Quincunx (key `fxaa`, values `msaa2`, `msaa4`, `msaa2_smaa`, `msaa4_smaa` new; the key `msaa` is gone). `aaSamples()` is the core's part (`NC_HLE_MSAA`, taken by a running game), `aaFilter()` OGBox's.
    - **Settings of before carry over** (`Settings::load`, `aaMerge`): the app's and each game's own; with the app's MSAA on, every file in `games/` is rewritten once, while what it followed is known. FXAA over MSAA becomes SMAA over MSAA; SSAA or Quincunx with MSAA stay without it (they average the whole picture). `opt:msaa` in the quick menu's layout becomes `opt:fxaa`. A build before this one reads the new values as Off.
    - Found on the way: `tex_dump` (Dump textures) was to become Save textures' Originals since IQ, but the file's reader dropped the key first. Fixed.
    - `tests/settings` now reads real files (its own folder): 784 pairs of the app's and a game's two settings, each read twice.
 **2. A hint ran off the screen** on a game's page: the words under a button at the right (Xbox Live) had the whole row's width from the button's left on. They now move left until they end within the page (`ogbox_ui_home.cpp`). `tests/ui/render.cpp` has that page with the real words and fails when words of any screen reach the right or bottom edge (it fails on JD's code, and passes on 120 screens now).
-**To check on the console:** the row Anti-aliasing shows MSAA 4x where MSAA was 4x, in Settings and in a game with settings of its own; each choice in a running game; the hint under Xbox Live.
+**3. Beautiful draws 16-bit colour in 32-bit** (`dither` = `force32`, was Scaled dithering; the owner's choice; anisotropic filtering was 16x already). A few games look wrong with it: the preset's text says to choose Scaled dithering for them. Whoever chose Beautiful in JD sees Custom until it is chosen again.
+**4. Beautiful leaves pixel art and text as drawn** (`tex_pixelart` = `0`, was 4x): the owner finds xBRZ's look a matter of taste; the setting stays in Textures and effects for who wants it. Real-ESRGAN's texture upscaling at 4x stays in the preset.
+**To check on the console:** the row Anti-aliasing shows MSAA 4x where MSAA was 4x, in Settings and in a game with settings of its own; each choice in a running game; the hint under Xbox Live; Beautiful chosen again (16-bit dithering: Force 32-bit; Upscale pixel art and text: Off), then titles that draw in 16-bit colour.
 **Steps for JE** (on the owner's word): `ps5/tools/build.sh` by `test-build.sh JE /home/user/hakux-native wg-iy dist/test-JE`; the ZIP against JD's; PC tests; this handover.
 
 ## Build JD: most settings change a running game; settings regrouped, with presets (core `wg-iy` `289ce91431`, pushed; OGBox `48df4c2`)

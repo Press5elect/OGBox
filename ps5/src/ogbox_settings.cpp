@@ -1198,8 +1198,8 @@ bool detail(const std::string &key)
 
 const std::vector<Preset> &presets()
 {
-	/* Beautiful: the values the owner's console runs (build JC's log), but the 16-bit dithering: Force 32-bit
-	 * looks wrong in a few games, Scaled dithering in none known */
+	/* Beautiful: the values the owner's console runs (build JC's log), Force 32-bit too: a few games look wrong
+	 * with it, and its text says what to choose for them; pixel art as drawn: xBRZ's look is a matter of taste */
 	static const std::vector<Preset> p = {
 		{ "Original", "The picture as the Xbox made it, with nothing added: how OGBox comes.",
 			{ { "render_scale", "1" }, { "fxaa", "0" }, { "upscale", "bilinear" }, { "sharpen", "0" },
@@ -1210,10 +1210,11 @@ const std::vector<Preset> &presets()
 			{ { "render_scale", "1" }, { "fxaa", "0" }, { "upscale", "fsr" }, { "sharpen", "0" },
 				{ "dither", "xbox" }, { "aniso", "0" }, { "tex_upscale", "0" }, { "tex_pixelart", "0" }, { "shadow_pcf", "0" },
 				{ "ff_pixel_light", "0" }, { "ao", "0" }, { "async_shaders", "1" } } },
-		{ "Beautiful", "Sharp on a 4K screen: 4x resolution, smooth edges, larger and clearer textures, softer shadows. A "
-			"heavy game may run slower.",
+		{ "Beautiful", "Sharp on a 4K screen: 4x resolution, smooth edges, larger and clearer textures, softer shadows, "
+			"32-bit colour. A heavy game may run slower. If a game's colours look wrong, set its 16-bit dithering to "
+			"Scaled dithering.",
 			{ { "render_scale", "4" }, { "fxaa", "msaa4" }, { "upscale", "sharp" }, { "sharpen", "60" },
-				{ "dither", "fine" }, { "aniso", "16" }, { "tex_upscale", "4" }, { "tex_pixelart", "4" }, { "shadow_pcf", "5" },
+				{ "dither", "force32" }, { "aniso", "16" }, { "tex_upscale", "4" }, { "tex_pixelart", "0" }, { "shadow_pcf", "5" },
 				{ "ff_pixel_light", "1" }, { "ao", "0" }, { "async_shaders", "1" } } },
 	};
 	return p;

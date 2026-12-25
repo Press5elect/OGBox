@@ -161,6 +161,7 @@ resolution, anti-aliasing, sharpening and so on) is off until you turn it on.
 | Internal resolution | 1x | 1x, scaled up by FSR1 | 4x |
 | Edges and sharpness | as the Xbox | as the Xbox | MSAA 4x, sharpening |
 | Textures | as the Xbox | as the Xbox | upscaled 4x, anisotropic filtering 16x |
+| 16-bit colour | dithered as the Xbox | dithered as the Xbox | drawn in 32-bit |
 | Lights and shadows | as the Xbox | as the Xbox | per-pixel lights, softer shadows |
 | Shaders in the background | off | on | on |
 
