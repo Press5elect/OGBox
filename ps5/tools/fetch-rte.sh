@@ -15,7 +15,7 @@
 #   ps5/tools/fetch-rte.sh --revision   print the pin
 #
 # vendor/rte is a git checkout of the pin, so the notices (ps5/tools/stage-notices.py) name its
-# revision. Moving the pin: change `revision` below (a commit on RTE's main).
+# revision. Moving the pin: change `revision` below (a commit on GitHub: RTE's main, or a branch kept there).
 set -euo pipefail
 
 ps5=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
@@ -26,7 +26,8 @@ vendor="$root/vendor/rte"
 # f7ccdb73ab (2026-12-12): GPU statistics (rte_vk_gpu_stats) for FSRCNN's spread over frames.
 # 0eb75f71aa (2026-12-12): Real-ESRGAN (NC_HLE_RTE_ALGO=esr), its layers spread over frames.
 # 16538855aa (2026-12-12): xBRZ for pixel art (NC_HLE_RTE_ALGO=xbrz; hakuX's NC_HLE_RTE_PIXELART=1).
-revision=16538855aad753527a097fb7121ede1000d81990
+# d2eada5023 (2026-12-25, RTE's branch tiles, on 16538855aa): xBRZ on a sheet of tiles, tile by tile.
+revision=d2eada502324b77721c4428f4d13989bfc6ebb58
 source=${RTE_MIRROR:-https://github.com/Press5elect/RTE}
 [[ -d $source ]] && source=$(cd "$source" && pwd)
 
