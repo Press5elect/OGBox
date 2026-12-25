@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.1.4.
+This record is current to OGBox 1.1.5.
 
 ## The OGBox-specific PS5 work
 
@@ -109,6 +109,9 @@ The following components contain OGBox's own PS5 implementation work, written by
   coordinates kept inside their triangle with MSAA and in mirrored tiles, the screen's first column
   with MSAA, xBRZ at a size of its own (`hw/xbox/hle/vk/draw.c`, `gamma.c`); xBRZ on a sheet of tiles made
   tile by tile (RTE's branch `tiles`).
+- **Pictures read back in their place** (1.1.5), in hakuX-native `tiers18` and the patch: a draw that
+  samples other places of the target it draws into reads it as it was before the draw; a string copy
+  out of a shown frame's memory gets the frame.
 - **Differences from the console** (1.1.5), in hakuX-native `tiers18` and the patch: sound voices,
   streams and registers, the video overlay's gamma ramp and second buffer, fog, blending, cube
   textures, the clock at port 8008h, the Japanese TV standard; file reads into memory that shares a
