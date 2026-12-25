@@ -15,14 +15,16 @@
 #define OGBOX_SETTINGS_H
 
 #include <map>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ogbox {
 
-/* What kind of setting an option is: the core's (Graphics to Network: a change in a running game waits
- * for the game's next start, and the first five may go into the quick menu), the game list's, the
- * menus' or the controller's. Where the settings screen shows an option is layout()'s, below. */
+/* What kind of setting an option is: the core's (Graphics to Network: restartNeeded says which of them a
+ * running game takes at once; the first five may go into the quick menu), the game list's, the menus' or
+ * the controller's. Where the settings screen shows an option is layout()'s, below. */
 enum class Section { Graphics, Performance, Audio, Console, Video, Network, Library, Interface, Controller, Count };
 
 struct Choice {
@@ -42,7 +44,7 @@ struct Option {
 	int minimum{ 0 }, maximum{ 0 }; // a number's range
 	bool text{ false };           // free text (an address), set in settings.txt
 	const char *unit{ "" };
-	bool now{ false };            // 0.1.43: takes effect at once (the menus'), not at a game's start
+	bool now{ false };            // 0.1.43: takes effect at once (OGBox's own), not at a game's start
 };
 
 const std::vector<Option> &options();
@@ -54,7 +56,7 @@ const Option *option(const std::string &key);
 /* The settings screen's pages and, on each, its options in groups in the order shown (a group named ""
  * has no heading). The one table of where an option is: the screen draws from it (ogbox_main.cpp
  * settingsModel) and tests/settings checks that every option has exactly one place. */
-enum class Page { Picture, Performance, Controller, Xbox, Advanced, Network, List, Interface, Updates };
+enum class Page { Picture, Effects, Performance, Controller, Xbox, Advanced, Network, List, Interface, Updates };
 struct Group {
 	Page page;
 	const char *name;
@@ -63,6 +65,46 @@ struct Group {
 const std::vector<Group> &layout();
 /* An option no page lists: set from another screen (the quick menu's layout), or hidden. */
 bool unlisted(const std::string &key);
+/* Whether an option does something with the page's other values (value: a key's): SSAA's filter only with
+ * SSAA, and so on. One that doesn't isn't shown. */
+bool applies(const std::string &key, const std::function<std::string(const char *)> &value);
+/* 1.1.5: an option most players never need: its page keeps it behind "Show more settings" (show_advanced)
+ * while it is at its default. */
+bool detail(const std::string &key);
+
+/* 1.1.5: what a changed option does in a running game. pictureLive: OGBox draws with it, at once.
+ * coreLive: the core takes it at the next frame (its words given again: coreWordChanges).
+ * restartNeeded: this change (was: the values the game started with, now: the values it has) waits for the
+ * game's next start: the core, the driver or the display reads it only then. live: the core has live
+ * settings (pshx_core_takes_live); saving: upscaled textures are being saved in this run, in a folder of
+ * the start's filter and size. */
+using ValueOf = std::function<std::string(const char *)>;
+bool pictureLive(const std::string &key);
+bool coreLive(const std::string &key);
+bool restartNeeded(const Option &o, const ValueOf &was, const ValueOf &now, bool live, bool saving);
+/* The words (coreArgs) the running core takes that differ: as they are now, "NAME=" for one that is gone. */
+std::vector<std::string> coreWordChanges(const std::vector<std::string> &was, const std::vector<std::string> &now);
+/* 1.1.5: Anti-aliasing's value ("fxaa": "msaa4_smaa") taken apart: the core's MSAA samples (0, 2, 4) and the
+ * filter OGBox draws with ("0", "1" FXAA, "smaa", "ssaa", "ssaa_smaa", "quincunx"). */
+int aaSamples(const std::string &aa);
+std::string aaFilter(const std::string &aa);
+/* Settings from before, with "msaa" apart, into the one value; filter, samples: what the file followed where it
+ * has none of its own. True when something changed. */
+bool aaMerge(std::map<std::string, std::string> &values, const std::string &filter, const std::string &samples);
+/* Save textures: Improved, with what it needs (the Real-ESRGAN filter at a size) */
+bool savesImproved(const ValueOf &now);
+
+/* 1.1.5: the picture's presets (Quick setup): the same keys in each, so choosing one leaves nothing of
+ * another. What belongs to the TV or to taste (aspect, HDR, refresh rate, frame generation, brightness)
+ * is in none. */
+struct Preset {
+	const char *name;
+	const char *text;   // what it is, for the player
+	std::vector<std::pair<const char *, const char *>> values;
+};
+const std::vector<Preset> &presets();
+/* The preset these values are, -1 none of them. */
+int presetOf(const std::function<std::string(const char *)> &value);
 
 class Settings {
 public:

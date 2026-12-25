@@ -666,7 +666,9 @@ void drawGamePage(ImDrawList *dl, ImVec2 S, const GameView &v, float appear)
 		}
 		const std::string &cap = v.actions[static_cast<size_t>(sel)].sub;
 		if (on && !cap.empty()) {
-			textFit(dl, F::Small, px(16.0f), ImVec2(std::min(captionX, x + w - px(300.0f)), by + px(kButtonH) + px(14.0f)),
+			/* under its button, further left when it wouldn't end within the page (1.1.5: it ran off the screen) */
+			const float cw = std::min(w, measure(F::Small, px(16.0f), cap.c_str()).x);
+			textFit(dl, F::Small, px(16.0f), ImVec2(std::max(x, std::min(captionX, x + w - cw)), by + px(kButtonH) + px(14.0f)),
 				alpha(p.textFaint, a), cap, w);
 		}
 		y += actionsH;

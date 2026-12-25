@@ -191,6 +191,11 @@ void pshx_core_cabinet_press(int which);
  * at the start it is NC_SPEED): the core's clock, vblank and sound go on at it from the guest's
  * next kernel entry. False when the core has none (a core older than its speed limit). */
 bool pshx_core_set_speed(unsigned pct);
+/* 1.1.5: one of the settings' words (ogbox_settings.h coreWordChanges: "NC_HLE_MSAA=4", "NC_HLE_MSAA=" for not
+ * set any more) given to the running game, from its next frame on. False: the core reads it only at the game's
+ * start. takes_live: whether this core has any such words. */
+bool pshx_core_takes_live(void);
+bool pshx_core_live(const char *word);
 /* OGBox 0.0.2: n of the GPU's draws into the boot log (hakuX's draw log: each draw's target and
  * textures, the targets' events among them), from delay_ms from now on, for a problem report: the
  * quick menu's (the delay: time to bring the problem on screen after it closes). */

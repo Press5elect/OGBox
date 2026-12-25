@@ -18,6 +18,7 @@
 #include <cstring>
 #include <ctime>
 #include <deque>
+#include <dirent.h>
 #include <string>
 
 #include <sys/stat.h>
@@ -118,26 +119,24 @@ std::vector<Option> makeOptions()
 	o.push_back({ "crop_overscan", Section::Graphics, "Crop overscan",
 		"Hides the picture's edges (3.75% a side) as a TV of the time did, where some games leave garbage or black "
 		"borders.", kOnOff, "0", true });
-	/* 0.1.58: the anti-aliasing (the key stays "fxaa": its "1" is FXAA, as before) */
+	/* 0.1.58: the anti-aliasing (the key stays "fxaa": its "1" is FXAA, as before). 1.1.5: MSAA is one of its
+	 * choices (an option of its own, "msaa", before: aaMerge), alone or with SMAA for what it leaves (cut-out
+	 * textures): aaFilter and aaSamples say what a value is made of. MSAA is the core's (hakuX-native's
+	 * vk/back.c, NC_HLE_MSAA 2 or 4), the others are OGBox's */
 	o.push_back({ "fxaa", Section::Graphics, "Anti-aliasing",
-		"Smooths jagged edges. FXAA: the lightest and softest. SMAA: sharper. SSAA: the best picture quality, but it "
-		"may tank performance. SSAA + SMAA: SSAA, then SMAA over the result for the edges it leaves. Quincunx: the "
-		"original Xbox's default, very smooth and soft (it raises the internal resolution to the screen's at least; "
-		"Sharpening brings back detail).",
-		{ { "0", "Off" }, { "1", "FXAA" }, { "smaa", "SMAA" }, { "ssaa", "SSAA" }, { "ssaa_smaa", "SSAA + SMAA" },
-			{ "quincunx", "Quincunx" } }, "0", true });
+		"Smooths jagged edges. FXAA: the lightest and softest. SMAA: sharper. MSAA: smooth edges on 3D shapes with "
+		"sharp textures; 4x is smoother and costs more, the more at higher internal resolutions. + SMAA: also "
+		"smooths the edges the first one leaves. SSAA: the best picture quality, but it may tank performance. "
+		"Quincunx: the original Xbox's default, very smooth and soft (it raises the internal resolution to the "
+		"screen's at least; Sharpening brings back detail).",
+		{ { "0", "Off" }, { "1", "FXAA" }, { "smaa", "SMAA" }, { "msaa2", "MSAA 2x" }, { "msaa4", "MSAA 4x" },
+			{ "msaa2_smaa", "MSAA 2x + SMAA" }, { "msaa4_smaa", "MSAA 4x + SMAA" }, { "ssaa", "SSAA" },
+			{ "ssaa_smaa", "SSAA + SMAA" }, { "quincunx", "Quincunx" } }, "0", true });
 	/* 0.0.9: SSAA's down-sampling filter (ssaa.frag: the box average, or Lanczos-2) */
 	o.push_back({ "ssaa_filter", Section::Graphics, "SSAA down-sampling",
 		"For SSAA: Soft: default. Sharp: a Lanczos filter, crisper edges and less shimmer on fine patterns, with a "
 		"faint halo along hard edges.",
 		{ { "soft", "Soft" }, { "sharp", "Sharp (Lanczos)" } }, "soft", true });
-	/* MSAA: the game's 3D drawn with the GPU's multisampling at the internal resolution (hakuX-native's
-	 * vk/back.c, NC_HLE_MSAA 2 or 4); with Anti-aliasing's filters or without */
-	o.push_back({ "msaa", Section::Graphics, "MSAA",
-		"Multisample anti-aliasing: the edges of 3D shapes drawn smooth by the GPU, at any internal resolution, "
-		"without blurring textures. 4x is smoother than 2x and costs more. Uses more video memory, the more at "
-		"higher internal resolutions.",
-		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" } }, "0", true });
 	/* 0.0.6: Bilinear (Sharp) and FSR1 (AMD's EASU) in place of Snapdragon GSR ("sgsr" reads as FSR1) */
 	o.push_back({ "upscale", Section::Graphics, "Upscaling filter",
 		"Bilinear: the default. FSR1 scales the picture up to 4K; it does nothing at an internal resolution above 4x.",
@@ -324,14 +323,16 @@ std::vector<Option> makeOptions()
 		"has gone to the screen, while the next frame is being prepared.",
 		{ { "0", "With the frame" }, { "1", "After the frame" } }, "1", true });
 	/* xBRZ for textures a game samples with point (nearest) magnification: pixel art, fonts, menus
-	 * (RTE's xbrz, hakuX-native vk/draw.c NC_HLE_RTE_PIXELART=1). Those textures were never upscaled
+	 * (RTE's xbrz, hakuX-native tex/texup.h NC_HLE_RTE_PIXELART). Those textures were never upscaled
 	 * before (no smooth filter suits them); now they get xBRZ's image, and point stages sample no
-	 * other. Off by default: untested on a console */
+	 * other. Its own size since build JD, texture upscaling on or off; "1", the only On before, stays:
+	 * texture upscaling's size */
 	o.push_back({ "tex_pixelart", Section::Graphics, "Upscale pixel art and text",
 		"Textures a game draws with hard square pixels on purpose (fonts, menus, icons, pixel art) are left as "
-		"they are by the other filters. On redraws them with xBRZ, which keeps their edges hard and turns "
-		"stair steps into smooth lines, at the texture upscaling size.",
-		kOnOff, "0", true });
+		"they are by the other filters. 2x, 4x or 6x redraws them at that size with xBRZ, which keeps their edges "
+		"hard and turns stair steps into smooth lines, with Texture upscaling on or off. Same as textures: at the "
+		"size Texture upscaling is set to (nothing when that is off).",
+		{ { "0", "Off" }, { "2", "2x" }, { "4", "4x" }, { "6", "6x" }, { "1", "Same as textures" } }, "0", true });
 	/* Build IQ: Dump textures (1.0.2, NC_HLE_TEXDUMP_DIR) and Keep improved textures (build IP,
 	 * NC_HLE_TEXSAVE_DIR: Real-ESRGAN's images, read again as a pack's) as one setting, and where they go
 	 * chosen (tex_save_place: a USB drive's root, or "" the data folder; ogbox_main.cpp texPlaceMenu).
@@ -524,7 +525,7 @@ std::vector<Option> makeOptions()
 	o.push_back({ "1080i", Section::Video, "1080i",
 		"1920x1080 in the few games that offer it. Much heavier: use resolution scale 1x.", kOnOff, "0", true });
 	o.push_back({ "pal60", Section::Video, "PAL 60 Hz",
-		"European games run at 60 Hz instead of 50 Hz where they offer it.", kOnOff, "0", true });
+		"European games run at 60 Hz instead of 50 Hz where they offer it.", kOnOff, "1", true });   // 1.1.5: on
 	{
 		Option days{ "clock_days", Section::Console, "Clock offset: days",
 			"Moves the Xbox's clock from the PS5's time. Games date their saves by it, and some hold events on given "
@@ -653,11 +654,13 @@ std::vector<Option> makeOptions()
 		"OGBox starts, after each game, and with Sync now in the hard disk manager, where the place is chosen. A save "
 		"changed on both sides: the newer is kept, the other put in OGBox/Saves/.older (on the console: backups/older saves).",
 		kOnOff, "0", false });
+	o.back().now = true;   // (OGBox's own, between games)
 	{
 		Option place{ "save_sync_place", Section::Network, "Saves kept in sync with",
 			"A share's folder or a USB drive, as /smb/<share>; easiest chosen in the hard disk manager (Keep saves in sync with...).",
 			{}, "", false };
 		place.text = true;
+		place.now = true;
 		o.push_back(place);
 	}
 	// ---- Game list
@@ -780,9 +783,9 @@ std::vector<Option> makeOptions()
 		still.now = true;
 		o.push_back(still);
 		/* 1.0.4: the Advanced page hidden till asked for (it shows anyway where one of its settings is changed) */
-		Option adv{ "show_advanced", Section::Interface, "Show advanced settings",
-			"The Advanced page: the emulator's own switches, for a game that needs one or a problem report. A page with "
-			"one of them changed shows it anyway.",
+		Option adv{ "show_advanced", Section::Interface, "Show all settings",
+			"Every page with its detailed settings too, and the Advanced page: the emulator's own switches, for a game "
+			"that needs one or a problem report. One that is changed shows anyway.",
 			kOnOff, "0", false };
 		adv.now = true;
 		o.push_back(adv);
@@ -852,7 +855,7 @@ void readFile(const std::string &path, std::map<std::string, std::string> &out)
 		}
 		const std::string key = trim(s.substr(0, eq));
 		const std::string v = trim(s.substr(eq + 1));
-		if (option(key)) {
+		if (option(key) || key == "msaa" || key == "tex_dump") {   // (the last two: load() makes today's of them)
 			out[key] = v;
 		} else if (key == "force32" && v == "1" && !out.count("dither")) {
 			out["dither"] = "force32";     // 0.0.6: Force 32-bit colour is one of the dithering's choices
@@ -920,19 +923,20 @@ const Option *option(const std::string &key)
 const std::vector<Group> &layout()
 {
 	static const std::vector<Group> l = {
-		// ---- Picture: what is seen first, then the screen, then the game's textures and lights
+		// ---- Picture: what is seen first, then the screen
 		{ Page::Picture, "", { "render_scale", "aspect", "crop_overscan" } },
-		{ Page::Picture, "Anti-aliasing", { "fxaa", "ssaa_filter", "msaa" } },
-		{ Page::Picture, "Scaling and sharpening", { "upscale", "fsr_sharpness", "sharpen", "crt" } },
-		{ Page::Picture, "Display", { "output_refresh", "vrr" } },
-		{ Page::Picture, "Frame generation", { "framegen", "framegen_rate", "framegen_quality" } },
-		{ Page::Picture, "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour", "dither", "deband" } },
+		{ Page::Picture, "Edges and sharpness", { "fxaa", "ssaa_filter", "upscale", "fsr_sharpness", "sharpen", "crt" } },
+		{ Page::Picture, "Brightness and Colour", { "pic_brightness", "pic_contrast", "pic_colour", "deband", "dither" } },
 		{ Page::Picture, "HDR", { "hdr", "hdr_white", "hdr_highlights" } },
-		{ Page::Picture, "Texture filtering", { "aniso", "lod_bias", "tex_role" } },
-		{ Page::Picture, "Textures", { "tex_replace", "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp",
-			"tex_upscale_fp16", "tex_upscale_spread", "tex_pixelart", "tex_save", "tex_save_place", "tex_upscale_bc", "tex_upscale_work", "alpha_aa" } },
-		{ Page::Picture, "Lighting and Effects", { "ff_pixel_light", "shadow_pcf", "smallrt_filter", "glow_rule", "ao",
-			"ao_strength", "ao_radius", "ao_near", "ao_far", "ao_fov" } },
+		{ Page::Picture, "Refresh rate and frame generation", { "output_refresh", "vrr", "framegen", "framegen_rate",
+			"framegen_quality" } },
+		// ---- Textures and effects (1.1.5: a page of its own): the game's textures and lights
+		{ Page::Effects, "Textures", { "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp", "tex_upscale_fp16",
+			"tex_upscale_spread", "tex_pixelart", "tex_upscale_bc", "tex_upscale_work", "aniso", "lod_bias", "tex_role",
+			"alpha_aa" } },
+		{ Page::Effects, "HD texture packs", { "tex_replace", "tex_save", "tex_save_place" } },
+		{ Page::Effects, "Lighting and Effects", { "shadow_pcf", "ff_pixel_light", "ao", "ao_strength", "ao_radius", "ao_near",
+			"ao_far", "ao_fov", "smallrt_filter", "glow_rule" } },
 		// ---- Performance and sound: what a player tunes most
 		{ Page::Performance, "", { "speed_limit", "fast_drive" } },
 		{ Page::Performance, "Frame rate", { "show_fps", "frame_pacing", "uncapped" } },
@@ -979,9 +983,264 @@ bool unlisted(const std::string &key)
 	return key == "quick_layout";   // (edited in the quick menu: TRIANGLE there)
 }
 
+bool applies(const std::string &key, const std::function<std::string(const char *)> &value)
+{
+	const auto is = [&](const char *k, const char *v) { return value(k) == v; };
+	const auto off = [&](const char *k) { return value(k).empty() || is(k, "0") || is(k, "off"); };
+	if (key == "fsr_sharpness") {
+		return is("upscale", "fsr");
+	}
+	if (key == "ssaa_filter") {
+		return is("fxaa", "ssaa") || is("fxaa", "ssaa_smaa");
+	}
+	if (key == "framegen_quality") {
+		return is("framegen", "flow");
+	}
+	if (key == "framegen_rate") {
+		return !off("framegen");
+	}
+	if (key == "vrr") {
+		return is("output_refresh", "120");
+	}
+	if (key == "hdr_white" || key == "hdr_highlights") {
+		return is("hdr", "1");
+	}
+	/* colour textures only: with Texture sharpness or Anisotropic filtering above their default */
+	if (key == "tex_role") {
+		return !is("lod_bias", "0") || !is("aniso", "0");
+	}
+	if (key.compare(0, 3, "ao_") == 0) {
+		return is("ao", "1");
+	}
+	if (key == "tex_upscale_filter") {
+		return !off("tex_upscale");
+	}
+	if (key == "tex_upscale_sharp") {
+		return !off("tex_upscale") && is("tex_upscale_filter", "easu-rcas");
+	}
+	if (key == "tex_upscale_fp16" || key == "tex_upscale_spread") {
+		return !off("tex_upscale") && is("tex_upscale_filter", "fsrcnn");
+	}
+	/* pixel art is RTE's work: with texture upscaling off (then alone) or by any filter but Built-in */
+	if (key == "tex_pixelart") {
+		return off("tex_upscale") || !is("tex_upscale_filter", "builtin");
+	}
+	if (key == "tex_upscale_bc" || key == "tex_upscale_work") {
+		return !off("tex_upscale") || !(off("tex_pixelart") || is("tex_pixelart", "1"));
+	}
+	if (key == "tex_save_place") {
+		return !off("tex_save");
+	}
+	if (key == "comm_out") {
+		return is("comm", "1");
+	}
+	if (key == "kai_engine") {
+		return is("network", "kai");
+	}
+	if (key == "lan_peers") {
+		return is("network", "lan");
+	}
+	if (key == "save_sync_place") {
+		return is("save_sync", "1");
+	}
+	return true;
+}
+
+static bool among(const std::string &key, std::initializer_list<const char *> keys)
+{
+	return std::any_of(keys.begin(), keys.end(), [&](const char *k) { return key == k; });
+}
+
+int aaSamples(const std::string &aa)
+{
+	return aa.rfind("msaa", 0) != 0 ? 0 : aa[4] == '2' ? 2 : aa[4] == '4' ? 4 : 0;
+}
+
+std::string aaFilter(const std::string &aa)
+{
+	if (!aaSamples(aa)) {
+		return aa;
+	}
+	return aa.size() > 5 ? aa.substr(6) : "0";
+}
+
+bool aaMerge(std::map<std::string, std::string> &values, const std::string &filter, const std::string &samples)
+{
+	const auto own = values.find("fxaa"), ms = values.find("msaa");
+	if (own == values.end() && ms == values.end()) {
+		return false;   // (nothing of its own: it follows the app's)
+	}
+	const std::string f = own == values.end() ? filter : own->second, n = ms == values.end() ? samples : ms->second;
+	const bool had = ms != values.end();
+	values.erase("msaa");
+	std::string aa = f;
+	if (!aaSamples(f) && (n == "2" || n == "4")) {
+		/* FXAA and SMAA over MSAA: SMAA; SSAA and Quincunx average the whole picture already: alone */
+		aa = f.empty() || f == "0" ? "msaa" + n : f == "1" || f == "smaa" ? "msaa" + n + "_smaa" : f;
+	}
+	const bool changed = had || aa != f;
+	if (changed) {
+		values["fxaa"] = aa.empty() ? "0" : aa;
+	}
+	return changed;
+}
+
+bool pictureLive(const std::string &key)
+{
+	return among(key, { "aspect", "crop_overscan", "fxaa", "upscale", "fsr_sharpness", "show_fps", "framegen",
+		"framegen_quality", "framegen_rate", "deband", "ssaa_filter", "crt", "pic_brightness", "pic_contrast", "pic_colour" });
+}
+
+/* Texture upscaling's: the core makes its images again when one changes */
+static bool upscaling(const std::string &key)
+{
+	return among(key, { "tex_upscale", "tex_upscale_filter", "tex_upscale_sharp", "tex_upscale_spread", "tex_upscale_bc",
+		"tex_upscale_work", "tex_pixelart" });
+}
+
+bool coreLive(const std::string &key)
+{
+	return upscaling(key) || among(key, { "sharpen", "dither", "aniso", "lod_bias", "tex_role", "alpha_aa", "shadow_pcf",
+		"smallrt_filter", "exact_depth", "ao", "ao_strength", "ao_radius", "ao_near", "ao_far", "ao_fov", "async_shaders",
+		"frame_pacing", "uncapped", "fast_drive", "audio_hrtf", "audio_resampler" });
+}
+
+bool savesImproved(const ValueOf &now)
+{
+	const std::string up = now("tex_upscale");
+	return now("tex_save") == "improved" && now("tex_upscale_filter") == "esr" && (up == "2" || up == "4" || up == "6");
+}
+
+bool restartNeeded(const Option &o, const ValueOf &was, const ValueOf &now, bool live, bool saving)
+{
+	const std::string k = o.key, a = was(o.key), b = now(o.key);
+	if (a == b || o.now || o.section > Section::Network) {
+		return false;
+	}
+	if (k == "fxaa") {
+		/* taken at once (MSAA by the core, the others by OGBox), but SSAA and Quincunx also raise the internal
+		 * resolution at the start */
+		if (!live && aaSamples(a) != aaSamples(b)) {
+			return true;
+		}
+		const auto kind = [](const std::string &v) { return v == "ssaa" || v == "ssaa_smaa" ? 1 : v == "quincunx" ? 2 : 0; };
+		return kind(a) != kind(b);
+	}
+	/* the speed has its own way into the core; the cached shaders are only built before a game starts */
+	if (pictureLive(k) || k == "speed_limit" || k == "prebuild_shaders") {
+		return false;
+	}
+	if (!applies(k, now)) {
+		return false;   // it does nothing with the other values: the one that turned it off waits, if any
+	}
+	if (k == "insignia_dns") {
+		return now("insignia") == "1" || now("dash_insignia") == "1";
+	}
+	if (k == "high_res") {
+		return std::atoi(now("render_scale").c_str()) > 6;   // (it only allows them)
+	}
+	if (k == "tex_save") {
+		/* what is written: the originals, the improved images, nothing */
+		const auto kind = [](const ValueOf &v) { return v("tex_save") == "orig" ? 1 : savesImproved(v) ? 2 : 0; };
+		return kind(was) != kind(now);
+	}
+	if (!live) {
+		return true;
+	}
+	if (k == "dither") {
+		return (a == "force32") != (b == "force32");   // 32-bit colour: the game's targets are made so
+	}
+	if (upscaling(k) && (saving || savesImproved(now))) {
+		return true;    // the folder of the saved images is the start's filter and size
+	}
+	return !coreLive(k);
+}
+
+/* The core's live words: native/core/options.h nc_option_live, hw/xbox/hle/live.h */
+static const char *const kLiveWords[] = { "uncap", "pace", "asyncpipe", "devtime", "NC_APU_HRTF", "NC_APU_RESAMPLER",
+	"NC_HLE_SHARPEN", "NC_HLE_SHADOW_PCF", "NC_HLE_DITHER", "NC_HLE_EXACT_DEPTH", "NC_HLE_SMALLRT_FILTER", "NC_HLE_ALPHA_AA",
+	"NC_HLE_AO", "NC_HLE_AO_RADIUS", "NC_HLE_AO_STRENGTH", "NC_HLE_AO_NEAR", "NC_HLE_AO_FAR", "NC_HLE_AO_FOV", "NC_HLE_ANISO",
+	"NC_HLE_LODBIAS", "NC_HLE_TEXROLE", "NC_HLE_MSAA", "NC_HLE_TEXUP", "NC_HLE_TEXUP_BC", "NC_HLE_TEXUP_SIDE", "NC_HLE_RTE",
+	"NC_HLE_RTE_ALGO", "NC_HLE_RTE_SHARPNESS", "NC_HLE_RTE_SPREAD", "NC_HLE_RTE_PIXELART" };
+
+std::vector<std::string> coreWordChanges(const std::vector<std::string> &was, const std::vector<std::string> &now)
+{
+	const auto word = [](const std::vector<std::string> &words, const std::string &name) {
+		for (const std::string &w : words) {
+			if (w == name || w.compare(0, name.size() + 1, name + "=") == 0) {
+				return w;
+			}
+		}
+		return std::string();
+	};
+	std::vector<std::string> v;
+	for (const char *name : kLiveWords) {
+		const std::string a = word(was, name), b = word(now, name);
+		if (a != b) {
+			v.push_back(b.empty() ? std::string(name) + "=" : b);
+		}
+	}
+	return v;
+}
+
+bool detail(const std::string &key)
+{
+	static const char *const keys[] = { "dither", "tex_upscale_fp16", "tex_upscale_spread", "tex_upscale_bc", "tex_upscale_work",
+		"tex_role", "alpha_aa", "tex_save", "smallrt_filter", "glow_rule", "frame_pacing", "uncapped", "prebuild_shaders",
+		"audio_hrtf", "insignia_dns", "kai_engine" };
+	for (const char *k : keys) {
+		if (key == k) {
+			return true;
+		}
+	}
+	return false;
+}
+
+const std::vector<Preset> &presets()
+{
+	/* Beautiful: the values the owner's console runs (build JC's log), but Scaled dithering: Force 32-bit
+	 * looks wrong in a few games; and pixel art as drawn: xBRZ's look is a matter of taste */
+	static const std::vector<Preset> p = {
+		{ "Original", "The picture as the Xbox made it, with nothing added: how OGBox comes.",
+			{ { "render_scale", "1" }, { "fxaa", "0" }, { "upscale", "bilinear" }, { "sharpen", "0" },
+				{ "dither", "xbox" }, { "aniso", "0" }, { "tex_upscale", "0" }, { "tex_pixelart", "0" }, { "shadow_pcf", "0" },
+				{ "ff_pixel_light", "0" }, { "ao", "0" }, { "async_shaders", "0" } } },
+		{ "Performance", "For heavy games: the lightest picture, scaled up by FSR1, and shaders made in the background "
+			"(fewer hitches; something may be missing on the screen for a moment).",
+			{ { "render_scale", "1" }, { "fxaa", "0" }, { "upscale", "fsr" }, { "sharpen", "0" },
+				{ "dither", "xbox" }, { "aniso", "0" }, { "tex_upscale", "0" }, { "tex_pixelart", "0" }, { "shadow_pcf", "0" },
+				{ "ff_pixel_light", "0" }, { "ao", "0" }, { "async_shaders", "1" } } },
+		{ "Beautiful", "Sharp on a 4K screen: 4x resolution, smooth edges, larger and clearer textures, softer shadows. A "
+			"heavy game may run slower.",
+			{ { "render_scale", "4" }, { "fxaa", "msaa4" }, { "upscale", "sharp" }, { "sharpen", "60" },
+				{ "dither", "fine" }, { "aniso", "16" }, { "tex_upscale", "4" }, { "tex_pixelart", "0" }, { "shadow_pcf", "5" },
+				{ "ff_pixel_light", "1" }, { "ao", "0" }, { "async_shaders", "1" } } },
+	};
+	return p;
+}
+
+int presetOf(const std::function<std::string(const char *)> &value)
+{
+	for (size_t i = 0; i < presets().size(); i++) {
+		bool all = true;
+		for (const auto &v : presets()[i].values) {
+			all = all && value(v.first) == v.second;
+		}
+		if (all) {
+			return static_cast<int>(i);
+		}
+	}
+	return -1;
+}
+
 std::string gameSettingsPath(const std::string &key)
 {
 	return std::string(kGamesDir) + "/" + key + ".txt";
+}
+
+static std::string gameHead(const std::string &key)
+{
+	return "the settings of " + key + " (the others: the app's)";
 }
 
 void Settings::load(const std::string &key)
@@ -1024,11 +1283,51 @@ void Settings::load(const std::string &key)
 		pshakux_log("settings: Dump textures and Keep improved textures are Save textures now: %s",
 			global("tex_save").c_str());
 	}
+	/* 1.1.5: MSAA is one of Anti-aliasing's choices. A game's file may hold only one of the two: with the app's
+	 * MSAA on, every game's is put right here, while what it followed is known */
+	if (globalValues.count("msaa")) {
+		const std::string filter = global("fxaa"), samples = globalValues["msaa"];
+		if (DIR *d = opendir(kGamesDir)) {
+			std::vector<std::string> names;
+			while (const dirent *e = readdir(d)) {
+				const std::string n = e->d_name;
+				if (n.size() > 4 && n.compare(n.size() - 4, 4, ".txt") == 0) {
+					names.push_back(n.substr(0, n.size() - 4));
+				}
+			}
+			closedir(d);
+			for (const std::string &n : names) {
+				std::map<std::string, std::string> m;
+				readFile(gameSettingsPath(n), m);
+				if (aaMerge(m, filter, samples)) {
+					saveMerged(m);
+					writeFile(gameSettingsPath(n), m, gameHead(n).c_str());
+				}
+			}
+		}
+		aaMerge(globalValues, "0", "0");
+		if (globalValues["fxaa"] == "0") {
+			globalValues.erase("fxaa");
+		}
+		saveGlobal();
+		dirtyGlobal = false;
+		pshakux_log("settings: MSAA is one of Anti-aliasing's choices now: %s", global("fxaa").c_str());
+	}
+	/* its row in the quick menu too (one there twice is shown once) */
+	const auto quick = globalValues.find("quick_layout");
+	const size_t row = quick == globalValues.end() ? std::string::npos : quick->second.find("opt:msaa");
+	if (row != std::string::npos) {
+		quick->second.replace(row, 8, "opt:fxaa");
+		dirtyGlobal = true;
+	}
 	gameValues.clear();
 	if (!gameKey.empty()) {
 		readFile(gameSettingsPath(gameKey), gameValues);
 		if (saveMerged(gameValues)) {
 			dirtyGame = true;
+		}
+		if (gameValues.count("msaa") && aaMerge(gameValues, aaFilter(global("fxaa")), "0")) {
+			dirtyGame = true;   // (the game's own MSAA, the app's off)
 		}
 		for (auto it = gameValues.begin(); it != gameValues.end();) {
 			const Option *o = option(it->first);
@@ -1142,7 +1441,7 @@ void Settings::saveGame() const
 		std::remove(path.c_str());
 		return;
 	}
-	writeFile(path, gameValues, ("the settings of " + gameKey + " (the others: the app's)").c_str());
+	writeFile(path, gameValues, gameHead(gameKey).c_str());
 }
 
 std::string Settings::label(const Option &o, const std::string &v)
@@ -1343,7 +1642,10 @@ std::vector<std::string> Settings::coreArgs() const
 	if (value("audio_resampler") == "linear" || value("audio_resampler") == "sinc") {
 		a.push_back("NC_APU_RESAMPLER=" + value("audio_resampler"));   // (the core's own default: mcpx)
 	}
-	if (value("audio_hrtf") == "0" && !std::getenv("NC_APU_HRTF")) {
+	/* boot.txt's env NC_APU_HRTF wins: asked before the first game's own words are set there (1.1.5: these
+	 * words are asked for again while it runs) */
+	static const bool hrtfSet = std::getenv("NC_APU_HRTF") != nullptr;
+	if (value("audio_hrtf") == "0" && !hrtfSet) {
 		a.push_back("NC_APU_HRTF=0");   // (the core's own default: on)
 	}
 	if (value("exact_depth") == "0") {   // 0.0.1
@@ -1365,11 +1667,18 @@ std::vector<std::string> Settings::coreArgs() const
 	if (value("lod_bias") == "-0.5" || value("lod_bias") == "-1") {   // 0.0.9: Texture sharpness
 		a.push_back("NC_HLE_LODBIAS=" + value("lod_bias"));
 	}
-	/* 1.0.4: the core's texture, lighting and shadow options (hakuX-native; each word read once, at the
-	 * game's start); the ones on in the core by default are said only when off */
+	/* 1.0.4: the core's texture, lighting and shadow options (hakuX-native; read at the game's start, and
+	 * 1.1.5: the ones of kLiveWords when they change); the ones on in the core by default are said only when off */
 	if (value("tex_role") == "0") {
 		a.push_back("NC_HLE_TEXROLE=0");
 	}
+	/* 1.1.5: whatever the filter now: the GPU device is made with it or without it, and FSRCNN may be
+	 * chosen while the game runs */
+	if (value("tex_upscale_fp16") == "1") {
+		a.push_back("NC_HLE_RTE_FP16=1");
+	}
+	const std::string pix = value("tex_pixelart");
+	const bool pixelart = pix == "1" || pix == "2" || pix == "4" || pix == "6";
 	if (value("tex_upscale") == "2" || value("tex_upscale") == "4" || value("tex_upscale") == "6") {
 		a.push_back("NC_HLE_TEXUP=" + value("tex_upscale"));
 		if (value("tex_upscale_bc") == "0") {
@@ -1386,23 +1695,30 @@ std::vector<std::string> Settings::coreArgs() const
 				filter == "esr") {
 				a.push_back("NC_HLE_RTE_ALGO=" + filter);
 			}
-			if (filter == "fsrcnn" && value("tex_upscale_fp16") == "1") {
-				a.push_back("NC_HLE_RTE_FP16=1");
-			}
 			if (filter == "fsrcnn" && value("tex_upscale_spread") == "1") {
 				a.push_back("NC_HLE_RTE_SPREAD=1");
 			}
-			if (value("tex_pixelart") == "1") {
-				a.push_back("NC_HLE_RTE_PIXELART=1");
+			if (pixelart) {
+				a.push_back("NC_HLE_RTE_PIXELART=" + value("tex_pixelart"));
 			}
 			if (filter == "easu-rcas") {
 				const std::string s = value("tex_upscale_sharp");
 				a.push_back(std::string("NC_HLE_RTE_SHARPNESS=") + (s == "low" ? "2" : s == "high" ? "0.5" : "1"));
 			}
 		}
+	} else if (pixelart && pix != "1") {
+		/* pixel art alone, by RTE's xBRZ whatever filter is chosen for the other textures */
+		a.push_back("NC_HLE_RTE=1");
+		a.push_back("NC_HLE_RTE_PIXELART=" + pix);
+		if (value("tex_upscale_bc") == "0") {
+			a.push_back("NC_HLE_TEXUP_BC=0");
+		}
+		if (value("tex_upscale_work") == "1") {
+			a.push_back("NC_HLE_TEXUP_SIDE=1");
+		}
 	}
-	if (value("msaa") == "2" || value("msaa") == "4") {
-		a.push_back("NC_HLE_MSAA=" + value("msaa"));
+	if (const int samples = aaSamples(value("fxaa"))) {
+		a.push_back("NC_HLE_MSAA=" + std::to_string(samples));
 	}
 	if (value("alpha_aa") == "1" || value("alpha_aa") == "2") {
 		a.push_back("NC_HLE_ALPHA_AA=" + value("alpha_aa"));

@@ -493,6 +493,11 @@ void drawHud(ImDrawList *dl, ImVec2 S, const HudView &v)
 
 // ---- a choice over a screen, and a message -----------------------------------------------------------
 
+bool wayBack(const std::string &choice)
+{
+	return choice == "Go back" || choice == "Not now" || choice == "Keep this version";
+}
+
 void drawPopup(ImDrawList *dl, ImVec2 S, const PopupView &v, float appear)
 {
 	const Palette &p = P();
@@ -504,10 +509,13 @@ void drawPopup(ImDrawList *dl, ImVec2 S, const PopupView &v, float appear)
 	 * the panel (a long one ran past its edge) */
 	const float rowsMax = std::max(px(36.0f) * static_cast<float>(v.items.size()), S.y - px(420.0f));
 	const float rh = std::min(px(60.0f), rowsMax / static_cast<float>(std::max<size_t>(1, v.items.size())));
-	const float textMax = std::max(px(120.0f), S.y - px(340.0f) - rh * static_cast<float>(v.items.size()));
+	/* 1.1.5: the way back apart from the choices that do something */
+	const int back = v.items.size() > 1 && wayBack(v.items.back()) ? static_cast<int>(v.items.size()) - 1 : -1;
+	const float backGap = back >= 0 ? px(18.0f) : 0.0f;
+	const float textMax = std::max(px(120.0f), S.y - px(340.0f) - backGap - rh * static_cast<float>(v.items.size()));
 	const float textH = v.text.empty() ? 0.0f
 		: scrollParagraph(nullptr, F::Body, px(18.5f), ImVec2(0, 0), 0, v.text, tw, textMax, "popup." + v.title) + px(24.0f);
-	const float h = px(100.0f) + textH + rh * static_cast<float>(v.items.size()) + px(80.0f);
+	const float h = px(100.0f) + textH + rh * static_cast<float>(v.items.size()) + backGap + px(80.0f);
 	const ImVec2 p0((S.x - w) * 0.5f, (S.y - h) * 0.5f + px(24.0f) * (1.0f - a)), p1(p0.x + w, p0.y + h);
 	shadow(dl, p0, p1, px(grid::rLarge), px(50.0f), 0.7f * a);
 	panel(dl, p0, p1, px(grid::rLarge), alpha(p.surface, a), alpha(p.border, a));
@@ -518,17 +526,27 @@ void drawPopup(ImDrawList *dl, ImVec2 S, const PopupView &v, float appear)
 		y += textH;
 	}
 	float &hy = value("popup.y", y);
-	const float want = y + static_cast<float>(std::max(0, v.sel)) * rh;
+	const float want = y + static_cast<float>(std::max(0, v.sel)) * rh + (v.sel == back ? backGap : 0.0f);
 	if (appear < 0.2f) {
 		hy = want;
 	}
 	hy = approach(hy, want, 22.0f);
 	focusBox(dl, ImVec2(p0.x + px(24.0f), hy), ImVec2(p1.x - px(24.0f), hy + rh - px(6.0f)), px(grid::rMid), a);
 	for (size_t i = 0; i < v.items.size(); i++) {
-		const float iy = y + static_cast<float>(i) * rh;
+		const bool on = static_cast<int>(i) == v.sel, isBack = static_cast<int>(i) == back;
+		const float iy = y + static_cast<float>(i) * rh + (isBack ? backGap : 0.0f);
 		const float fs = std::min(px(20.0f), rh * 0.36f);
+		if (isBack) {
+			const float ly = iy - px(3.0f) - backGap * 0.5f, bs = fs * 0.9f;
+			dl->AddRectFilled(ImVec2(p0.x + px(40.0f), ly), ImVec2(p1.x - px(40.0f), ly + std::max(1.0f, px(1.5f))), alpha(p.border, a));
+			const ImU32 col = alpha(on ? p.text : p.textFaint, a);
+			icon(dl, Icon::Back, ImVec2(p0.x + px(56.0f), iy + (rh - px(6.0f)) * 0.5f), px(20.0f), col);
+			textFit(dl, F::Body, bs, ImVec2(p0.x + px(80.0f), iy + (rh - px(6.0f) - measure(F::Body, bs, "Ag").y) * 0.5f), col, v.items[i],
+				w - px(126.0f));
+			continue;
+		}
 		textFit(dl, F::Heading, fs, ImVec2(p0.x + px(46.0f), iy + (rh - px(6.0f) - measure(F::Heading, fs, "Ag").y) * 0.5f),
-			alpha(static_cast<int>(i) == v.sel ? p.text : p.textDim, a), v.items[i], w - px(92.0f));
+			alpha(on ? p.text : p.textDim, a), v.items[i], w - px(92.0f));
 	}
 	float hx = p0.x + px(40.0f);
 	for (const Hint &hn : std::vector<Hint>{ { "X", "Choose" }, { "O", "Back" } }) {

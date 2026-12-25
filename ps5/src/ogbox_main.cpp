@@ -1328,6 +1328,8 @@ public:
 		std::string applyPath;                // the state the game restarts from to apply settings
 	} qm;
 	std::map<std::string, std::string> runStart;   // each setting's value as this run started
+	std::vector<std::string> runWords;             // 1.1.5: the core's words for them, as it has them now (sendCoreChanges)
+	bool runSaving{ false };                       // this run saves its upscaled textures (Save textures: Improved)
 	bool touchBack[PAD_PLAYERS]{};            // a touch pad click began on its left half (Back)
 	bool touchWas[PAD_PLAYERS]{};
 	ogbox::PadMap padMap;                     // Settings > Controller, the game's own on top
@@ -2626,6 +2628,8 @@ public:
 		loadPadMap();
 		static std::vector<std::string> fromSettings;
 		fromSettings = prefs.coreArgs();
+		runWords = fromSettings;
+		runSaving = false;
 		/* 1.0.4: Settings > Advanced > Diagnostics, said first: a test run's log names them */
 		pshakux_log("ogbox: one GPU device: %s, guest RAM imported: %s", prefs.on("one_gpu_device") ? "on" : "off",
 			prefs.on("guest_ram_import") ? "on" : "off");
@@ -2656,8 +2660,7 @@ public:
 			 * console's own storage in its place) */
 			const std::string save = prefs.value("tex_save"), place = prefs.global("tex_save_place");
 			const std::string up = prefs.value("tex_upscale"), id = key.substr(0, key.find('.'));
-			const bool improved = save == "improved" && prefs.value("tex_upscale_filter") == "esr" &&
-				(up == "2" || up == "4" || up == "6");
+			const bool improved = ogbox::savesImproved([this](const char *k) { return prefs.value(k); });
 			if (save == "orig" || improved) {
 				std::string root;
 				if (place.empty()) {
@@ -2675,6 +2678,7 @@ public:
 						fromSettings.push_back("NC_HLE_TEXDUMP_DIR=" + (place.empty() ? tex : root + "/textures/" + id) + "/dump");
 					} else {
 						fromSettings.push_back("NC_HLE_TEXSAVE_DIR=" + root + "/saved-textures/" + id + "/esr-" + up + "x");
+						runSaving = true;
 					}
 				}
 			}
@@ -2689,7 +2693,7 @@ public:
 		}
 		pshakux_log("ogbox: settings%s%s:%s; the picture: aspect %s%s, anti-aliasing %s, upscaling %s, FPS counter %s",
 			key.empty() ? "" : " for ", key.c_str(), said.c_str(), aspectMode.c_str(), cropOn ? " (overscan cropped)" : "",
-			fxaaOn ? "FXAA" : smaaOn ? "SMAA" : ssaaSmaa ? "SSAA + SMAA" : ssaaOn ? "SSAA" : quincunxOn ? "Quincunx" : "off",
+			ogbox::Settings::label(*ogbox::option("fxaa"), prefs.value("fxaa")).c_str(),
 			sgsrOn ? (rcasSharp > 0.0f ? ("FSR1, sharpening " + prefs.value("fsr_sharpness")).c_str() : "FSR1, no sharpening") :
 			sharpOn ? "sharp bilinear" : "bilinear", showFps ? "on" : "off");
 		pshakux_log("ogbox: debanding %s; SSAA down-sampling %s; CRT look %s; brightness %s, contrast %s, colour %s",
@@ -6741,8 +6745,9 @@ public:
 				add(r, [this]() { storageChoose(storageFolder + "/OGBox"); });
 				r = {};
 				r.key = "up";
-				r.title = "Back";
-				r.icon = ui::Icon::Up;
+				r.title = "Go back";
+				r.icon = ui::Icon::Back;
+				r.back = true;
 				add(r, [this]() { storageBack(); });
 				for (const std::string &sub : storageSubs) {
 					r = {};
@@ -6792,8 +6797,9 @@ public:
 			});
 			r = {};
 			r.key = "cancel";
-			r.title = "Cancel";
+			r.title = "Go back";
 			r.icon = ui::Icon::Back;
+			r.back = true;
 			add(r, [this]() {
 				storageStep = StorageStep::Places;
 				storageSel = -1;
@@ -7046,34 +7052,34 @@ public:
 		return v;
 	}
 
-	/* A setting the running game takes only at its next start (afterGameChange's rule: the core's sections,
-	 * less the ones the picture or the core take at once). */
-	static bool needsRestart(const ogbox::Option &o)
-	{
-		const std::string k = o.key;
-		if (k == "speed_limit" || liveKey(k)) {
-			return false;
-		}
-		return o.section == ogbox::Section::Graphics || o.section == ogbox::Section::Performance ||
-			o.section == ogbox::Section::Audio || o.section == ogbox::Section::Console || o.section == ogbox::Section::Video ||
-			o.section == ogbox::Section::Network;
-	}
-
 	/* Does this setting, as it is now, wait for the game's next start? Its value differs from the one the
-	 * run started with (put back, it waits no more). Anti-aliasing is taken at once, but SSAA and Quincunx
-	 * also raise the internal resolution at the start. */
+	 * run started with (put back, it waits no more), and the running game doesn't take it
+	 * (ogbox_settings.cpp restartNeeded). */
 	bool waitsForRestart(const ogbox::Option &o) const
 	{
-		const auto was = runStart.find(o.key);
-		if (was == runStart.end()) {
+		if (runStart.empty()) {
 			return false;
 		}
-		const std::string now = prefs.value(o.key);
-		if (std::string(o.key) == "fxaa") {
-			const auto kind = [](const std::string &v) { return v == "ssaa" || v == "ssaa_smaa" ? 1 : v == "quincunx" ? 2 : 0; };
-			return kind(now) != kind(was->second);
+		return ogbox::restartNeeded(o,
+			[this](const char *k) {
+				const auto v = runStart.find(k);
+				return v == runStart.end() ? std::string() : v->second;
+			},
+			[this](const char *k) { return prefs.value(k); }, pshx_core_takes_live(), runSaving);
+	}
+
+	/* 1.1.5: the settings the running core takes (coreLive), given to it as the menu closes, whatever
+	 * changed them (a row, a preset, a section put back): it has them from the game's next frame on. */
+	void sendCoreChanges()
+	{
+		if (runStart.empty() || !pshx_core_takes_live()) {
+			return;
 		}
-		return needsRestart(o) && now != was->second;
+		const std::vector<std::string> now = prefs.coreArgs();
+		for (const std::string &w : ogbox::coreWordChanges(runWords, now)) {
+			pshx_core_live(w.c_str());
+		}
+		runWords = now;
 	}
 
 	std::vector<const ogbox::Option *> quickWaiting() const
@@ -7351,6 +7357,7 @@ public:
 		for (ogbox::ReleaseGate &g : menuGate) {
 			g.arm();   // 1.0.9 (#40): Resume's X or CIRCLE was also the game's jump or melee
 		}
+		sendCoreChanges();
 		pshx_core_pause(false);
 		pshakux_log("quick menu: closed (the game goes on)");
 	}
@@ -7966,7 +7973,7 @@ public:
 		if (elsewhere) {
 			buttons.push_back("Data folder");
 		}
-		buttons.push_back("Cancel");
+		buttons.push_back("Go back");
 		openPopup(kWriteTest, std::string("It takes about 10 minutes, and writes and then deletes about 8 GiB in a writetest folder (it "
 			"needs 10 GiB free there): Console storage is /data/ogbox/writetest") +
 			(elsewhere ? ", Data folder is " + root + "/writetest" : std::string()) +
@@ -10469,9 +10476,9 @@ public:
 	// ---- the settings -----------------------------------------------------------------------------
 
 	enum SetPage { SP_PICTURE, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES, SP_ABOUT,
-		SP_GAME_RESET, SP_CONTROLLER, SP_PERF };
+		SP_GAME_RESET, SP_CONTROLLER, SP_PERF, SP_EFFECTS };
 
-	/* 1.0.4: Advanced shown when asked for (Interface > Show advanced settings), or when one of its settings is
+	/* 1.0.4: Advanced shown when asked for (Interface > Show all settings), or when one of its settings is
 	 * changed on this page's layer (so nothing changed is out of sight) */
 	bool advancedShown() const
 	{
@@ -10497,13 +10504,14 @@ public:
 	{
 		std::vector<int> pages;
 		if (forGame) {
-			pages = { SP_PICTURE, SP_PERF, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_GAME_RESET };   // 1.0.4: Insignia
+			pages = { SP_PICTURE, SP_EFFECTS, SP_PERF, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_GAME_RESET };   // 1.0.4: Insignia
 			if (!library) {
 				pages.erase(std::find(pages.begin(), pages.end(), SP_NETWORK));   // (Insignia: not in a run)
 			}
 		} else {
 			/* 0.0.6: the data folder and the Xbox hard disk's place under About, its saves under XBOX */
-			pages = { SP_PICTURE, SP_PERF, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES, SP_ABOUT };
+			pages = { SP_PICTURE, SP_EFFECTS, SP_PERF, SP_CONTROLLER, SP_XBOX, SP_ADVANCED, SP_NETWORK, SP_LIST, SP_INTERFACE, SP_UPDATES,
+				SP_ABOUT };
 		}
 		if (!advancedShown()) {
 			pages.erase(std::find(pages.begin(), pages.end(), SP_ADVANCED));
@@ -10518,6 +10526,7 @@ public:
 		}
 		switch (page) {
 		case SP_PICTURE: return "Picture";
+		case SP_EFFECTS: return "Textures and effects";   // 1.1.5
 		case SP_PERF: return "Performance and sound";   // 1.0.4
 		case SP_CONTROLLER: return "Controller";
 		case SP_XBOX: return "XBOX";
@@ -10539,6 +10548,7 @@ public:
 		ogbox::Page lp;
 		switch (page) {
 		case SP_PICTURE: lp = ogbox::Page::Picture; break;
+		case SP_EFFECTS: lp = ogbox::Page::Effects; break;
 		case SP_PERF: lp = ogbox::Page::Performance; break;
 		case SP_CONTROLLER: lp = ogbox::Page::Controller; break;
 		case SP_XBOX: lp = ogbox::Page::Xbox; break;
@@ -10631,15 +10641,16 @@ public:
 	{
 		aspectMode = prefs.value("aspect");
 		cropOn = prefs.on("crop_overscan");   // 0.1.59
-		/* 0.1.58: "fxaa" is the anti-aliasing: 0 off, 1 FXAA (as before), smaa, ssaa */
-		fxaaOn = prefs.on("fxaa");
-		smaaOn = prefs.value("fxaa") == "smaa";
-		ssaaOn = prefs.value("fxaa") == "ssaa" || prefs.value("fxaa") == "ssaa_smaa";
-		ssaaSmaa = prefs.value("fxaa") == "ssaa_smaa";   // 0.0.9
+		/* 0.1.58: "fxaa" is the anti-aliasing: 0 off, 1 FXAA (as before), smaa, ssaa; its MSAA is the core's */
+		const std::string aa = ogbox::aaFilter(prefs.value("fxaa"));
+		fxaaOn = aa == "1";
+		smaaOn = aa == "smaa";
+		ssaaOn = aa == "ssaa" || aa == "ssaa_smaa";
+		ssaaSmaa = aa == "ssaa_smaa";   // 0.0.9
 		ssaaSharp = prefs.value("ssaa_filter") == "sharp";
 		crtMode = prefs.value("crt") == "strong" ? 2 : prefs.value("crt") == "light" ? 1 : 0;
 		downValid = false;
-		quincunxOn = prefs.value("fxaa") == "quincunx";   // 0.0.9
+		quincunxOn = aa == "quincunx";   // 0.0.9
 		debandOn = prefs.value("deband") == "low" || prefs.value("deband") == "high";
 		debandStep = (prefs.value("deband") == "high" ? 5.0f : 2.0f) / 255.0f;
 		/* 0.0.9: Brightness, Contrast and Colour (adjust.frag's vec4) */
@@ -10661,20 +10672,9 @@ public:
 	}
 
 	/* 0.0.7: what a change in a running game does: the presenter's settings and frame generation at once;
-	 * what the core (or the display) reads at its start waits for "Apply changes now" in the quick menu,
-	 * which restarts the game from a state saved where it is. */
-	static bool liveKey(const std::string &k)
-	{
-		static const char *const keys[] = { "aspect", "crop_overscan", "fxaa", "upscale", "fsr_sharpness", "show_fps", "framegen",
-			"framegen_quality", "framegen_rate", "deband", "ssaa_filter", "crt", "pic_brightness", "pic_contrast", "pic_colour" };
-		for (const char *x : keys) {
-			if (k == x) {
-				return true;
-			}
-		}
-		return false;
-	}
-
+	 * 1.1.5: most of the core's as the menu closes (sendCoreChanges); what the core (or the display) reads
+	 * at its start waits for "Apply changes now" in the quick menu, which restarts the game from a state
+	 * saved where it is. */
 	void afterGameChange(const ogbox::Option &o)
 	{
 		if (library) {
@@ -10685,7 +10685,7 @@ public:
 			pshakux_log("settings: speed limit %u%% (0: unlimited), at once", prefs.speedLimit());
 			return;
 		}
-		if (liveKey(k)) {
+		if (ogbox::pictureLive(k)) {
 			const bool ssaaWas = ssaaOn, quincunxWas = quincunxOn;
 			readPictureSettings();
 			refreshFrameGen(k);
@@ -10726,7 +10726,7 @@ public:
 	/* The pages whose settings SQUARE puts back (the footer's "Reset section"). */
 	static bool resettablePage(int page)
 	{
-		return page == SP_PICTURE || page == SP_PERF || page == SP_CONTROLLER || page == SP_XBOX || page == SP_ADVANCED ||
+		return page == SP_PICTURE || page == SP_EFFECTS || page == SP_PERF || page == SP_CONTROLLER || page == SP_XBOX || page == SP_ADVANCED ||
 			page == SP_NETWORK || page == SP_LIST || page == SP_INTERFACE;
 	}
 
@@ -11128,10 +11128,76 @@ public:
 		}
 	}
 
+	/* 1.1.5: Quick setup, the picture's presets (ogbox_settings.cpp presets()). Its value is worked out from the
+	 * settings, not kept: "Custom" when they are none of them. Chosen in a popup, so no stray LEFT or RIGHT
+	 * replaces a player's own values. */
+	std::string presetName(bool game) const
+	{
+		const int at = ogbox::presetOf([&](const char *k) { return game ? prefs.value(k) : prefs.global(k); });
+		return at < 0 ? std::string("Custom") : std::string(ogbox::presets()[static_cast<size_t>(at)].name);
+	}
+
+	void presetRow(std::vector<ui::SetRow> &rows, std::vector<RowAct> &acts)
+	{
+		const std::string now = presetName(forGame);
+		actionRow("preset", "Quick setup", now, "Sets the picture in one go: Original, Performance or Beautiful. Every setting can "
+			"still be changed after it (it says Custom then).", [this, now]() {
+				std::string text = "Replaces the settings for resolution, edges, sharpness, textures and shadows" +
+					std::string(forGame ? " of this game" : "") + ". Now: " + now + ".";
+				std::vector<std::string> items;
+				int first = 0;
+				for (const ogbox::Preset &p : ogbox::presets()) {
+					text += "\n\n" + std::string(p.name) + ": " + p.text;
+					first = now == p.name ? static_cast<int>(items.size()) : first;
+					items.push_back(p.name);
+				}
+				if (forGame) {
+					items.push_back("Default");
+					text += "\n\nDefault: as Settings has them for every game.";
+				}
+				items.push_back("Go back");
+				if (now == "Custom") {
+					first = static_cast<int>(items.size()) - 1;
+				}
+				openPopup("Quick setup", text, items, [this](int i) { applyPreset(i); }, first);
+			}, rows, acts, ui::Icon::Gear);
+	}
+
+	void applyPreset(int i)
+	{
+		const std::vector<ogbox::Preset> &all = ogbox::presets();
+		const bool follow = forGame && i == static_cast<int>(all.size());
+		if (i < 0 || (i >= static_cast<int>(all.size()) && !follow)) {
+			return;
+		}
+		keepPage([&]() {
+			for (const auto &v : all[follow ? 0 : static_cast<size_t>(i)].values) {   // (the same keys in each)
+				const ogbox::Option *o = ogbox::option(v.first);
+				if (!o) {
+					continue;
+				}
+				if (!follow) {
+					setValueNow(*o, v.second);
+				} else if (!prefs.override_(o->key).empty()) {
+					prefs.setOverride(o->key, std::string());
+					afterGameChange(*o);
+				}
+			}
+		});
+		const std::string name = follow ? "Default" : all[static_cast<size_t>(i)].name;
+		pshakux_log("settings: Quick setup: %s%s", name.c_str(), forGame ? " (this game)" : "");
+		showToast("Quick setup: " + name);
+	}
+
 	/* The page's rows and what each does. */
 	void settingsModel(int page, std::vector<ui::SetRow> &rows, std::vector<RowAct> &acts)
 	{
 		const std::string hdd = boot.hdd.empty() ? ogbox::storagePath("hdd") : boot.hdd;
+		if (page == SP_PICTURE) {
+			presetRow(rows, acts);
+		}
+		const bool showAll = prefs.global("show_advanced") == "1";
+		int folded = 0, unfolded = 0;   // 1.1.5: the page's detailed settings not shown, and those shown on asking
 		for (const auto &grp : setGroups(page)) {
 			bool any = false;
 			const auto heading = [&]() {
@@ -11151,38 +11217,18 @@ public:
 					const std::string own = forGame ? prefs.override_(k) : std::string();
 					return own.empty() ? prefs.global(k) : own;
 				};
-				if (key == "fsr_sharpness" && pageValue("upscale") != "fsr") {   // FSR1's sharpening: with FSR1 only
+				if (!ogbox::applies(key, pageValue)) {   // 1.0.4: only where it does something (its own setting first)
 					continue;
 				}
-				/* 1.0.4: colour textures only, with Texture sharpness or Anisotropic filtering above their default;
-				 * ambient occlusion's values with it on */
-				if (key == "tex_role" && pageValue("lod_bias") == "0" && pageValue("aniso") == "0") {
-					continue;
-				}
-				if (key.compare(0, 3, "ao_") == 0 && pageValue("ao") != "1") {
-					continue;
-				}
-				/* 1.0.4: each of these only where it does something (its own setting first) */
-				const std::string aa = pageValue("fxaa");
-				if ((key == "ssaa_filter" && aa != "ssaa" && aa != "ssaa_smaa") ||
-					(key == "framegen_quality" && pageValue("framegen") != "flow") ||
-					(key == "framegen_rate" && (pageValue("framegen") == "off" || pageValue("framegen").empty())) ||
-					(key == "vrr" && pageValue("output_refresh") != "120") ||
-					((key == "hdr_white" || key == "hdr_highlights") && pageValue("hdr") != "1") ||
-					((key == "tex_upscale_bc" || key == "tex_upscale_filter" || key == "tex_upscale_work") &&
-						(pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0")) ||
-					(key == "tex_upscale_sharp" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
-						pageValue("tex_upscale_filter") != "easu-rcas")) ||
-					((key == "tex_upscale_fp16" || key == "tex_upscale_spread") && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
-						pageValue("tex_upscale_filter") != "fsrcnn")) ||
-					(key == "tex_save_place" && (pageValue("tex_save").empty() || pageValue("tex_save") == "0")) ||
-					(key == "comm_out" && pageValue("comm") != "1") ||
-					(key == "tex_pixelart" && (pageValue("tex_upscale").empty() || pageValue("tex_upscale") == "0" ||
-						pageValue("tex_upscale_filter") == "builtin")) ||
-					(key == "kai_engine" && pageValue("network") != "kai") ||
-					(key == "lan_peers" && pageValue("network") != "lan") ||
-					(key == "save_sync_place" && pageValue("save_sync") != "1")) {
-					continue;
+				if (ogbox::detail(key)) {
+					const std::string own = forGame ? prefs.override_(key) : prefs.global(key);
+					if (forGame ? own.empty() : own.empty() || own == o->def) {   // (a changed one shows anyway)
+						if (!showAll) {
+							folded++;
+							continue;
+						}
+						unfolded++;
+					}
 				}
 				heading();
 				optionRow(*o, rows, acts);
@@ -11220,6 +11266,15 @@ public:
 						[this]() { askWriteTest(); }, rows, acts, ui::Icon::Gear);
 				}
 			}
+		}
+		if (folded || unfolded) {
+			groupRow("More", rows, acts);
+			actionRow("more", folded ? "Show " + std::to_string(folded) + (folded == 1 ? " more setting" : " more settings")
+				: std::string("Show fewer settings"), "", folded ? "The detailed settings of every page, and the Advanced page. Most games "
+				"never need them." : "Puts the detailed settings away again. One that is changed stays in sight.",
+				[this, showAll]() {
+					keepPage([&]() { prefs.setGlobal("show_advanced", showAll ? "0" : "1"); });
+				}, rows, acts, ui::Icon::Gear);
 		}
 		switch (page) {
 		case SP_NETWORK:
@@ -11329,7 +11384,11 @@ public:
 			return o ? ogbox::Settings::label(*o, forGame ? prefs.value(key) : prefs.global(key)) : std::string();
 		};
 		switch (page) {
-		case SP_PICTURE: return lab("render_scale") + " \xC2\xB7 " + lab("aspect");
+		case SP_PICTURE: return presetName(forGame);
+		case SP_EFFECTS: {
+			const std::string up = forGame ? prefs.value("tex_upscale") : prefs.global("tex_upscale");
+			return up.empty() || up == "0" ? std::string() : "textures " + lab("tex_upscale");
+		}
 		case SP_PERF: return lab("speed_limit") + " \xC2\xB7 " + lab("audio_mixing");
 		case SP_XBOX: return lab("language") + " \xC2\xB7 " + lab("av_pack");
 		case SP_CONTROLLER: {

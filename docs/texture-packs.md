@@ -1,7 +1,7 @@
 # HD texture packs
 
 OGBox can save the textures a game uses and draw your own in their place (1.0.2). The settings
-are in **Settings > Picture > Textures**; the first two can be set for one game (the game's page >
+are in **Settings > Textures and effects**; the first two can be set for one game (the game's page >
 Game settings).
 
 | Setting | Default | What it does |

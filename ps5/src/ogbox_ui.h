@@ -216,6 +216,7 @@ struct ListRow {
 	bool danger{ false };         // its name in the failure colour (quit, delete)
 	bool accent{ false };         // its name and icon in the accent (the recommended one)
 	int indent{ 0 };              // under the row before it (a trainer's options)
+	bool back{ false };           // 1.1.5: the way back: set apart by a line, quieter than what does something
 	ImU32 dot{ 0 };               // a status dot before the right words
 };
 /* Rows in a box: the chosen one framed (focused) or marked, the box scrolled to keep it in sight;
@@ -594,6 +595,9 @@ struct PopupView {
 	std::vector<std::string> items;
 	int sel{ 0 };
 };
+/* 1.1.5: whether a popup's choice only goes back ("Go back" and its like). Last among other choices, it is
+ * drawn apart from them: under a line, with an arrow, quieter. */
+bool wayBack(const std::string &choice);
 void drawPopup(ImDrawList *dl, ImVec2 screen, const PopupView &v, float appear);
 void drawToast(ImDrawList *dl, ImVec2 screen, const std::string &text, float alpha);
 /* OGBox 0.0.9: along the bottom while OGBox waits for what is still being written to the disk before

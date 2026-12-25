@@ -1129,6 +1129,28 @@ bool pshx_core_set_speed(unsigned pct)
     return true;
 }
 
+/* (weak: a core older than its live settings still links; native/core/options.h) */
+bool nc_option_live(const char *arg) __attribute__((weak));
+
+bool pshx_core_takes_live(void)
+{
+    return nc_option_live != NULL;
+}
+
+bool pshx_core_live(const char *word)
+{
+    if (!nc_option_live) {
+        return false;
+    }
+    if (ogbox_online() && !strcmp(word, "uncap")) {
+        pshakux_log("core: Online mode: %s left out", word);
+        return false;
+    }
+    const bool taken = nc_option_live(word);
+    pshakux_log("core: %s%s while the game runs", word, taken ? " taken" : " not taken");
+    return taken;
+}
+
 void pshx_core_drawlog(int n, unsigned delay_ms)
 {
     hle_pbd_drawlog(n, delay_ms);
