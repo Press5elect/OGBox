@@ -718,6 +718,7 @@ native core's work tree (oldest first; author: subject):
              before the draw
   712907a43c Claude: mem: a string copy out of a frame's closed memory is a read
   d4544e4898 Claude: nv2a: a panel's period taken at a third or a half of it is put right
+  956ba6ae19 Claude: mm: NtQueryVirtualMemory refuses addresses past the last user one
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -67242,7 +67243,7 @@ index 0d893f53d93f8dd6b8600af46a07e83582d1967a..e03206c5e6f50245f63eab5a84b74b97
 +    g_live_slot = -1;
 +}
 diff --git a/native/kernel/mm.c b/native/kernel/mm.c
-index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9e284ad51 100644
+index 06879c350fa67b35854e780f0b59d9e4ae2550c5..f10e3ce6d1293f7e46c4e11095bb77ca9422c256 100644
 --- a/native/kernel/mm.c
 +++ b/native/kernel/mm.c
 @@ -8,7 +8,10 @@
@@ -67668,7 +67669,21 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      nc_vm_wr32(k->vm, a[0], base);
      nc_vm_wr32(k->vm, a[1], size);
      nc_vm_wr32(k->vm, a[3], old);
-@@ -418,7 +690,7 @@ static uint64_t NtQueryVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -395,6 +667,13 @@ static uint64_t NtQueryVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
+ {
+     const uint32_t va = a[0] & ~(NC_PAGE - 1);
+     const uint32_t mbi = a[1];
++    if (va >= USER_HI) {
++        /* Past the last user address the kernel refuses. It was answered as a
++         * free page with success, so a search of the address space, which ends
++         * at this refusal, went on to 4 GiB and round again for ever (title
++         * 4D4A0009's allocator, 0x19B34: a frozen game). */
++        return NC_STATUS_INVALID_PARAMETER;
++    }
+     Region *r = region_at(va);
+     uint32_t info[7] = {va, 0, 0, 0, MEM_FREE, PAGE_NOACCESS, 0};
+     if (!r) {
+@@ -418,7 +697,7 @@ static uint64_t NtQueryVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
          info[5] = committed ? r->protect : 0;
          info[6] = r->image ? MEM_IMAGE : MEM_PRIVATE;
      }
@@ -67677,7 +67692,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      return NC_STATUS_SUCCESS;
  }
  
-@@ -533,6 +805,65 @@ static void log_phys_map(NcKernel *k)
+@@ -533,6 +812,65 @@ static void log_phys_map(NcKernel *k)
      nc_log("hakuX-native", "%s", line);
  }
  
@@ -67743,7 +67758,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
  static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t hi, uint32_t align,
                               uint32_t protect, uint32_t ra)
  {
-@@ -548,6 +879,18 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
+@@ -548,6 +886,18 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
      if (pa == UINT32_MAX && g_ncontig < MAX_CONTIG && nc_vm_free_bytes(k->vm) >= size) {
          pa = nc_vm_alloc_phys_compact(k->vm, size, lo, hi, align, &moved);
      }
@@ -67762,7 +67777,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      if (pa != UINT32_MAX && moved) {
          static unsigned s_moves;
          const unsigned n = ++s_moves;
-@@ -568,8 +911,15 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
+@@ -568,8 +918,15 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
          if (n <= 4 || !(n & (n - 1))) {
              char runs[400];
              nc_vm_free_runs(k->vm, runs, sizeof(runs));
@@ -67780,7 +67795,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
              log_splitters(k);
              log_phys_map(k);
              log_holders(k, "contiguous allocation failed");
-@@ -577,7 +927,7 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
+@@ -577,7 +934,7 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
          return 0;
      }
      s_failed = 0;
@@ -67789,7 +67804,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      /* An aligned block below another leaves the pages its alignment skipped
       * free between them, and virtual memory takes the highest free pages:
       * the block takes them too. On the console the blocks pack: what runs
-@@ -588,12 +938,15 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
+@@ -588,12 +945,15 @@ static uint32_t contig_alloc(NcKernel *k, uint32_t size, uint32_t lo, uint32_t h
       * pages, and the front end died on a null buffer at car select. */
      uint32_t slack = 0;
      const uint32_t top = pa + size;
@@ -67806,7 +67821,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      return va;
  }
  
-@@ -622,8 +975,11 @@ static void contig_free(NcKernel *k, uint32_t va, uint32_t ra)
+@@ -622,8 +982,11 @@ static void contig_free(NcKernel *k, uint32_t va, uint32_t ra)
  {
      Contig *c = contig_at(va);
      if (c) {
@@ -67818,7 +67833,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      } else if (va) {
          static unsigned s_logged; /* a free that matches no block keeps its memory */
          if (s_logged++ < 16) {
-@@ -670,7 +1026,7 @@ static uint64_t MmAllocateContiguousMemory(NcKernel *k, NcFrame *f, const uint32
+@@ -670,7 +1033,7 @@ static uint64_t MmAllocateContiguousMemory(NcKernel *k, NcFrame *f, const uint32
   * a hang before the title screen). */
  static uint64_t MmAllocateContiguousMemoryEx(NcKernel *k, NcFrame *f, const uint32_t *a)
  {
@@ -67827,7 +67842,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      return contig_alloc(k, a[0], a[1], hi, a[3] ? a[3] : NC_PAGE, a[4], caller_of(k, f));
  }
  
-@@ -681,9 +1037,15 @@ static uint64_t MmFreeContiguousMemory(NcKernel *k, NcFrame *f, const uint32_t *
+@@ -681,9 +1044,15 @@ static uint64_t MmFreeContiguousMemory(NcKernel *k, NcFrame *f, const uint32_t *
      return 0;
  }
  
@@ -67844,7 +67859,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      return contig_alloc(k, a[0], 0, 0, NC_PAGE, a[1], caller_of(k, f));
  }
  
-@@ -707,13 +1069,43 @@ static uint64_t MmQueryAllocationSize(NcKernel *k, NcFrame *f, const uint32_t *a
+@@ -707,13 +1076,43 @@ static uint64_t MmQueryAllocationSize(NcKernel *k, NcFrame *f, const uint32_t *a
      return r ? r->size : 0;
  }
  
@@ -67888,7 +67903,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      nc_vm_pin(k->vm, pa, true, 0); /* the title may keep it: the page stays put */
      return pa;
  }
-@@ -725,7 +1117,10 @@ static uint64_t MmIsAddressValid(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -725,7 +1124,10 @@ static uint64_t MmIsAddressValid(NcKernel *k, NcFrame *f, const uint32_t *a)
  }
  
  /* MmLockUnlockBufferPages(BaseAddress, NumberOfBytes, UnlockPages): locked
@@ -67900,7 +67915,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
  static uint64_t MmLockUnlockBufferPages(NcKernel *k, NcFrame *f, const uint32_t *a)
  {
      if (!a[1]) {
-@@ -733,9 +1128,13 @@ static uint64_t MmLockUnlockBufferPages(NcKernel *k, NcFrame *f, const uint32_t
+@@ -733,9 +1135,13 @@ static uint64_t MmLockUnlockBufferPages(NcKernel *k, NcFrame *f, const uint32_t
      }
      const uint64_t end = (uint64_t)a[0] + a[1];
      for (uint64_t va = a[0] & ~(NC_PAGE - 1); va < end; va += NC_PAGE) {
@@ -67916,7 +67931,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
          }
      }
      return 0;
-@@ -872,14 +1271,19 @@ uint32_t nc_mm_keep_restore(NcKernel *k)
+@@ -872,14 +1278,19 @@ uint32_t nc_mm_keep_restore(NcKernel *k)
          const uint32_t size = nc_align_up(len ? len : 1, NC_PAGE);
          const bool fits = (va & NC_CONTIG_WINDOW) && pa < k->vm->ram_size && size <= k->vm->ram_size - pa &&
                            g_ncontig < MAX_CONTIG;
@@ -67937,7 +67952,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
          g_kept[g_nkept].va = va;
          g_kept[g_nkept++].len = len;
          nc_log("hakuX-native-mm", "kept memory %08x+%u restored", va, len);
-@@ -929,17 +1333,30 @@ static uint64_t MmSetAddressProtect(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -929,17 +1340,30 @@ static uint64_t MmSetAddressProtect(NcKernel *k, NcFrame *f, const uint32_t *a)
  
  /* MmClaimGpuInstanceMemory(NumberOfBytes, NumberOfPaddingBytes): the GPU's
   * instance memory sits at the top of RAM below a 64 KiB pad; the result is
@@ -67974,7 +67989,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      }
      return NC_CONTIG_WINDOW | g_gpu_instance_end;
  }
-@@ -958,12 +1375,14 @@ static uint64_t MmCreateKernelStack(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -958,12 +1382,14 @@ static uint64_t MmCreateKernelStack(NcKernel *k, NcFrame *f, const uint32_t *a)
      if (!nc_ps_stack_alloc(k, nc_align_up(a[0], NC_PAGE), &base)) {
          return 0;
      }
@@ -67989,7 +68004,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      decommit(k, a[1], a[0] - a[1]);
      if (a[0] > a[1]) {
          nc_ps_stack_free(k, a[1], a[0] - a[1]);
-@@ -979,31 +1398,64 @@ static uint64_t MmQueryStatistics(NcKernel *k, NcFrame *f, const uint32_t *a)
+@@ -979,31 +1405,64 @@ static uint64_t MmQueryStatistics(NcKernel *k, NcFrame *f, const uint32_t *a)
      if (nc_vm_rd32(k->vm, a[0]) != 0x24) {
          return NC_STATUS_INVALID_PARAMETER;
      }
@@ -68068,7 +68083,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
      nc_kernel_impl(k, "NtAllocateVirtualMemory", NtAllocateVirtualMemory);
      nc_kernel_impl(k, "NtFreeVirtualMemory", NtFreeVirtualMemory);
      nc_kernel_impl(k, "NtQueryVirtualMemory", NtQueryVirtualMemory);
-@@ -1050,6 +1502,22 @@ bool nc_mm_state_save(NcBuf *b)
+@@ -1050,6 +1509,22 @@ bool nc_mm_state_save(NcBuf *b)
      return true;
  }
  
@@ -68091,7 +68106,7 @@ index 06879c350fa67b35854e780f0b59d9e4ae2550c5..92b1780024cb0bd5ad1a3cd93c2f07a9
  bool nc_mm_state_load(NcRd *r, unsigned v)
  {
      NcMmState st = {0};
-@@ -1058,14 +1526,21 @@ bool nc_mm_state_load(NcRd *r, unsigned v)
+@@ -1058,14 +1533,21 @@ bool nc_mm_state_load(NcRd *r, unsigned v)
          return false;
      }
      memset(g_regions, 0, sizeof(g_regions));
@@ -91978,6 +91993,99 @@ index 0000000000000000000000000000000000000000..47e063493d6f4360aa1c39de758d2582
 +    if (!g_fail) {
 +        rm_rf(g_dir);
 +    }
++    return g_fail != 0;
++}
+diff --git a/tests/native/mm/query_test.c b/tests/native/mm/query_test.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..718f4c58a83abdaab3c92cba428ca3776704c058
+--- /dev/null
++++ b/tests/native/mm/query_test.c
+@@ -0,0 +1,87 @@
++/*
++ * Host test of NtQueryVirtualMemory (native/kernel/mm.c): a title's search of
++ * the address space for a free, 64 KiB aligned region (title 4D4A0009's
++ * allocator, 0x19B34) ends, found or refused, and the answers below the last
++ * user address are what they were.
++ *
++ *   gcc -O1 -ffunction-sections -fdata-sections -Wl,--gc-sections -I<repo> \
++ *       tests/native/mm/query_test.c -o query_test && ./query_test
++ */
++#include "native/kernel/kernel.h"
++
++/* The guest's memory, as mm.c reads it here: the regions' pages all committed. */
++static uint32_t test_phys(const NcVm *vm, uint32_t va);
++static void test_copy_out(const NcVm *vm, uint32_t va, const void *src, uint32_t n);
++#define nc_vm_phys test_phys
++#define nc_vm_copy_out test_copy_out
++#include "native/kernel/mm.c"
++
++static int g_fail;
++static uint32_t g_info[7];
++
++static uint32_t test_phys(const NcVm *vm, uint32_t va)
++{
++    for (unsigned i = 0; i < g_nregions; i++) {
++        if (va >= g_regions[i].base && va < g_regions[i].base + g_regions[i].size) {
++            return va & 0x3ffffffu;
++        }
++    }
++    return UINT32_MAX;
++}
++
++static void test_copy_out(const NcVm *vm, uint32_t va, const void *src, uint32_t n)
++{
++    memcpy(g_info, src, n);
++}
++
++static void check(bool ok, const char *what)
++{
++    printf("%s %s\n", ok ? "PASS" : "FAIL", what);
++    g_fail += !ok;
++}
++
++static uint32_t query(NcKernel *k, uint32_t va)
++{
++    const uint32_t a[2] = {va, 0x1000};
++    return (uint32_t)NtQueryVirtualMemory(k, NULL, a);
++}
++
++/* The title's loop: 1 found, 0 the query refused, -1 still going. */
++static int search(NcKernel *k, uint32_t from, uint32_t size, uint32_t *at)
++{
++    uint32_t va = from;
++    for (unsigned n = 0; n < 3000000; n++) {
++        if (query(k, va) != NC_STATUS_SUCCESS) {
++            return 0;
++        }
++        if (g_info[4] == MEM_FREE && g_info[0] % VA_GRAIN == 0 && g_info[3] >= size) {
++            *at = g_info[0];
++            return 1;
++        }
++        va = g_info[0] + g_info[3];
++    }
++    return -1;
++}
++
++int main(void)
++{
++    static NcKernel k;
++    uint32_t at = 0;
++    g_regions[0] = (Region){.base = 0x10000, .size = 0x5f0000, .protect = PAGE_READWRITE};
++    g_regions[1] = (Region){.base = 0x760000, .size = 0x18a000, .protect = PAGE_READWRITE};
++    g_nregions = 2;
++
++    check(search(&k, 0x10000, 0x20000, &at) == 1 && at == 0x600000, "an aligned free region is found");
++    check(search(&k, 0x760000, 0x20000, &at) == 0, "none from there on: the search is refused and ends");
++
++    check(query(&k, 0x8ea000) == NC_STATUS_SUCCESS && g_info[4] == MEM_FREE && g_info[3] == USER_HI - 0x8ea000,
++          "the last free region reaches to the last user address");
++    check(query(&k, USER_HI - NC_PAGE) == NC_STATUS_SUCCESS && g_info[3] == NC_PAGE, "its last page is answered");
++    check(query(&k, USER_HI) == NC_STATUS_INVALID_PARAMETER, "the next address is refused");
++    check(query(&k, 0x80010000) == NC_STATUS_INVALID_PARAMETER, "a kernel address is refused");
++    check(query(&k, 0xfffff000) == NC_STATUS_INVALID_PARAMETER, "the last page of all is refused");
++    check(query(&k, 0x760000) == NC_STATUS_SUCCESS && g_info[4] == MEM_COMMIT && g_info[3] == 0x18a000,
++          "a committed region is answered as before");
++    printf("%s\n", g_fail ? "FAILED" : "all passed");
 +    return g_fail != 0;
 +}
 diff --git a/tests/native/ob/ob_test.c b/tests/native/ob/ob_test.c

@@ -4,6 +4,11 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.7
+
+Fixed
+- A game could freeze for good when Start skipped a cutscene: its search for free memory never ended. (#69)
+
 ## 1.1.6
 
 Added
