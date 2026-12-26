@@ -6,6 +6,10 @@ installation, the build's versions and checksum) are its page in this folder: se
 
 ## 1.1.6
 
+Added
+- Settings > Controller: Invert left stick and Invert right stick can turn over left and right too, or both
+  ways at once, for every game or one. (#67)
+
 Fixed
 - With the display at 60 Hz (the default), many starts stayed at "Starting the game" until the quick menu
   was opened and closed, though the game was running. (#65)

@@ -9,6 +9,7 @@ and it was called PSHakuX up to version 0.1.5.
 
 **What's new in 1.1.6:**
 - Games no longer stay at "Starting the game" with the display at 60 Hz, the default setting.
+- Either stick can be inverted left and right too, not only up and down.
 
 **From 1.1.5:**
 - Quick setup: Original, Performance or Beautiful sets the whole picture in one go, for every game
