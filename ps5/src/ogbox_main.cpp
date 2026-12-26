@@ -5731,7 +5731,7 @@ public:
 			passGapSum += gap;
 			passGapN++;
 		}
-		const double refresh = passRefresh > 0 ? passRefresh : 1000.0 / 120.0;
+		const double refresh = passRefresh > 0 ? passRefresh : 1000.0 / (display120 ? 120.0 : 60.0);
 		passAcquiredLast = passNow.acquire;
 		/* in play only: from the game's first picture on (the loading screen before it is timed apart) */
 		if (!havePicture) {

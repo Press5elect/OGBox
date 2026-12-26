@@ -717,6 +717,7 @@ native core's work tree (oldest first; author: subject):
   3f67116cab Claude: pb/vk: a draw that samples its own target at other places reads it as it was
              before the draw
   712907a43c Claude: mem: a string copy out of a frame's closed memory is a read
+  d4544e4898 Claude: nv2a: a panel's period taken at a third or a half of it is put right
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -54464,7 +54465,7 @@ index 2c037046da911ad326b08dec6cbc21f5f673af79..d818f9bd082c3d3ff12ba313ee3a059d
  }
  #endif
 diff --git a/native/dev/nv2a.c b/native/dev/nv2a.c
-index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2aab09b63b 100644
+index a1c3a46edc58f44edd3f232bb86ce5b403498322..6970f6ecef334d0731cbac4440d9d563a20b0402 100644
 --- a/native/dev/nv2a.c
 +++ b/native/dev/nv2a.c
 @@ -25,18 +25,22 @@
@@ -54634,7 +54635,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2a
      const uint64_t last = __atomic_load_n(&g_disp_vsync_ns, __ATOMIC_ACQUIRE);
      if (last && ns > last) {
          const uint64_t d = ns - last;
-@@ -619,6 +679,26 @@ void nc_dev_nv2a_display_vsync(uint64_t ns)
+@@ -619,6 +679,31 @@ void nc_dev_nv2a_display_vsync(uint64_t ns)
          const uint64_t one = n ? d / n : d;
          if (n >= 1 && n <= 4 && one > 5000000ull && one < 50000000ull) {
              p = p ? p + ((int64_t)one - (int64_t)p) / 16 : one;
@@ -54647,10 +54648,15 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2a
 +                qsort(g, 32, sizeof(g[0]), cmp_u64);
 +                const uint64_t m = (g[15] + g[16]) / 2;
 +                /* the median a whole number of the estimate's periods (calls late by whole
-+                 * periods): it stands; else the median is the period */
++                 * periods): it stands; else the median is the period. More than one period only
++                 * stands while some calls do come one apart (g[3]: a tenth of them): beside a 60 Hz
++                 * panel (16.68 ms) an estimate seeded at a third or a half of it (5.56, 8.34 ms)
++                 * stood for good, the vblank locked at three or two of them, and
++                 * nc_dev_nv2a_display_hold held every pickup: no frame was ever shown (OGBox 1.1.0
++                 * to 1.1.5 at 60 Hz, some boots; tests/refresh) */
 +                const uint64_t k = p ? (m + p / 2) / p : 0;
 +                const int64_t off = k ? (int64_t)m - (int64_t)(k * p) : (int64_t)m;
-+                if (!p || !k || k > 4 || llabs(off) > (int64_t)(p / 8)) {
++                if (!p || !k || k > 4 || llabs(off) > (int64_t)(p / 8) || (k > 1 && g[3] > p + p / 2)) {
 +                    nc_log("hakuX-native", "nv2a: the panel's period taken as %.2f ms (the median of the last 32 "
 +                           "gaps; it was %.2f ms)", m / 1e6, p / 1e6);
 +                    p = m;
@@ -54661,7 +54667,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2a
              __atomic_store_n(&g_disp_period_ns, p, __ATOMIC_RELAXED);
          }
      }
-@@ -672,11 +752,16 @@ void nc_dev_nv2a_display_pickup(uint64_t ns)
+@@ -672,11 +757,16 @@ void nc_dev_nv2a_display_pickup(uint64_t ns)
  /* The next vblank after one at prev: a frame later, or locked to the panel
   * (its period times the vsyncs per frame, the phase nudged at most 0.5 ms a
   * vblank so the guest's clock never jumps). */
@@ -54679,7 +54685,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2a
      if (!vs || !pd || now_ns() - vs > VSYNC_STALE) {
          return prev + frame;                /* no panel (the app in the background) */
      }
-@@ -684,6 +769,7 @@ static uint64_t next_vblank(uint64_t prev)
+@@ -684,6 +774,7 @@ static uint64_t next_vblank(uint64_t prev)
      if (k < 1 || k > 4 || llabs((int64_t)(k * pd) - (int64_t)frame) > (int64_t)(frame / 20)) {
          return prev + frame;                /* 90 Hz and the like: free running */
      }
@@ -54687,7 +54693,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2a
      const uint64_t next = prev + k * pd;
      const int64_t pick = __atomic_load_n(&g_pick_off_ns, __ATOMIC_RELAXED);
      const int64_t at = pick < 0 ? -VSYNC_LEAD : pick + (int64_t)pd / 2;  /* after a vsync */
-@@ -695,20 +781,47 @@ static uint64_t next_vblank(uint64_t prev)
+@@ -695,20 +786,52 @@ static uint64_t next_vblank(uint64_t prev)
  
  /* Uncapped (the app's setting: HAKUX_HLE_UNCAP; debug.hakux.uncap 1 / 0
   * on demand), read by the vblank thread now and then. */
@@ -54727,20 +54733,25 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2a
 + * PS5 logs) missed the first pickup and was shown one refresh late, the one before it one refresh
 + * longer: 25 ms, then 8. While locked, a pickup less than (k - 1) periods after the last vblank takes
 + * no new frame: each one is taken at the last pickup of its frame, up to (k - 1.5) periods after the
-+ * vblank, at the cost of (k - 1) refreshes' latency. */
++ * vblank, at the cost of (k - 1) refreshes' latency. Never for longer than two vblanks: pickups
++ * further apart than the period believed (a wrong estimate, a presenter that takes every second
++ * refresh) could all fall in the held part, and the picture would stand still. */
 +bool nc_dev_nv2a_display_hold(uint64_t ns)
 +{
++    static uint64_t free_ns;            /* the last pickup not held (the presenter's thread) */
 +    const unsigned k = __atomic_load_n(&g_vb_lock_k, __ATOMIC_RELAXED);
 +    const uint64_t pd = __atomic_load_n(&g_disp_period_ns, __ATOMIC_RELAXED);
 +    const uint64_t vb = __atomic_load_n(&g_last_vblank_ns, __ATOMIC_ACQUIRE);
-+    if (k < 2 || !pd || !vb || ns < vb) {
++    if (k < 2 || !pd || !vb || ns < vb || ns - vb >= (uint64_t)(k - 1) * pd ||
++        ns - free_ns >= 2 * (uint64_t)k * pd) {
++        free_ns = ns;
 +        return false;
 +    }
-+    return ns - vb < (uint64_t)(k - 1) * pd;
++    return true;
  }
  
  #define EARLY_GAP_NS 1000000ull     /* uncapped: early vblanks at most this often */
-@@ -741,6 +854,30 @@ static uint64_t wait_vblank(uint64_t next, uint64_t last)
+@@ -741,6 +864,30 @@ static uint64_t wait_vblank(uint64_t next, uint64_t last)
      return next;
  }
  
@@ -54771,7 +54782,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2a
  static void *vblank_thread(void *arg)
  {
      nc_pause_register("vblank");
-@@ -752,8 +889,14 @@ static void *vblank_thread(void *arg)
+@@ -752,8 +899,14 @@ static void *vblank_thread(void *arg)
              nc_pause_wait();
              next = now_ns();
          }
@@ -54788,7 +54799,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2a
          __atomic_store_n(&g_last_vblank_ns, next, __ATOMIC_RELEASE);
          __atomic_fetch_or(reg(NV_PCRTC_INTR_0), PCRTC_VBLANK, __ATOMIC_ACQ_REL);
          __atomic_fetch_add(&g_vblanks, 1, __ATOMIC_RELAXED);
-@@ -766,15 +909,33 @@ static void *vblank_thread(void *arg)
+@@ -766,15 +919,33 @@ static void *vblank_thread(void *arg)
              g_census.t_log = next;
              census_log();
          }
@@ -54824,7 +54835,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2a
      char v[PROP_VALUE_MAX] = "";
      hle_prop_get("debug.hakux.nvcensus", v);
      const char *e = getenv("NC_NV2A_CENSUS");
-@@ -803,6 +964,17 @@ void nc_dev_nv2a_refresh(unsigned hz)
+@@ -803,6 +974,17 @@ void nc_dev_nv2a_refresh(unsigned hz)
      }
  }
  
@@ -54842,7 +54853,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2a
  void nc_dev_nv2a_display_mode(uint32_t pitch, uint32_t xfmt, unsigned hz, uint32_t fb)
  {
      hle_pb_display_mode(pitch, xfmt, hz);
-@@ -824,7 +996,12 @@ uint64_t hle_host_vblank_count(void)
+@@ -824,7 +1006,12 @@ uint64_t hle_host_vblank_count(void)
  
  int64_t hle_host_vblank_period_ns(void)
  {
@@ -54856,7 +54867,7 @@ index a1c3a46edc58f44edd3f232bb86ce5b403498322..f0d31552c32066d335667c9fdf016f2a
  }
  
  uint32_t hle_host_gpu_reg(uint32_t off)
-@@ -886,6 +1063,45 @@ static void misc_write(void *opaque, uint32_t off, uint64_t value, unsigned size
+@@ -886,6 +1073,45 @@ static void misc_write(void *opaque, uint32_t off, uint64_t value, unsigned size
      memcpy(g_misc + off, &value, size);
  }
  
@@ -92550,6 +92561,140 @@ index e395c08bf234029c93399a9a8f9bb1594bb8f37a..db5b14e0f08c0fb90d7507bb463dc2b6
      printf("%s\n", g_fail ? "FAILED" : "all passed");
      return g_fail != 0;
  }
+diff --git a/tests/refresh/refresh.c b/tests/refresh/refresh.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..1fc022b107826e2a7a7e13902834a1243c9dc70c
+--- /dev/null
++++ b/tests/refresh/refresh.c
+@@ -0,0 +1,113 @@
++/* The screen's refresh as the core measures it, and the pickups held for it (native/dev/nv2a.c), on a
++ * simulated clock: a 60 Hz guest beside a 59.94 Hz and a 119.88 Hz screen, the first gaps between passes
++ * of every length, the guest's vblank started at every phase. The presenter must be given each frame:
++ * about 60 a second, whatever the start. Built and run by run.sh. */
++#include <stdint.h>
++#include <time.h>
++static uint64_t sim_now = 1000000000ull;
++static int sim_gettime(clockid_t c, struct timespec *ts)
++{
++    (void)c;
++    ts->tv_sec = (time_t)(sim_now / 1000000000ull);
++    ts->tv_nsec = (long)(sim_now % 1000000000ull);
++    return 0;
++}
++#define clock_gettime sim_gettime
++#include "../../native/dev/nv2a.c"
++#undef clock_gettime
++
++void nc_log(const char *tag, const char *fmt, ...)
++{
++    (void)tag;
++    (void)fmt;
++}
++
++unsigned nc_speed_pct(void)
++{
++    return 100;
++}
++
++/* One start: the passes' first gaps (ns), then one a refresh with jitter; the vblanks from phase on.
++ * Returns the frames given to the presenter in the last 5 of 8 seconds; *longest the most time without one. */
++static unsigned run(uint64_t panel, uint64_t first, int nfirst, uint64_t phase, int late_every, double *longest)
++{
++    g_disp_vsync_ns = g_disp_period_ns = g_last_vblank_ns = 0;
++    g_pick_off_ns = -1;
++    g_vb_lock_k = 0;
++    sim_now += 1000000000ull;
++    const uint64_t t0 = sim_now, end = t0 + 8000000000ull, from = t0 + 3000000000ull;
++    uint64_t pass = t0, vb = t0 + 1000000000ull + phase, frame = 0, seen = 0, last = from;
++    unsigned got = 0, n = 0;
++    uint64_t due = 0;
++    *longest = 0;
++    while (pass < end) {
++        while (vb <= pass) {                    /* the vblank thread */
++            sim_now = vb;
++            g_last_vblank_ns = vb;
++            frame++;                            /* the guest flips at each vblank */
++            due = next_vblank(vb);
++            vb = due;
++        }
++        sim_now = pass;                         /* a presenter pass: acquire, then the pickup */
++        nc_dev_nv2a_display_vsync(pass);
++        sim_now = pass + 20000;
++        nc_dev_nv2a_display_pickup(sim_now);
++        if (!nc_dev_nv2a_display_hold(sim_now) && frame != seen) {
++            seen = frame;
++            if (pass >= from) {
++                got++;
++                const double g = (double)(pass - last) / 1e6;
++                *longest = g > *longest ? g : *longest;
++                last = pass;
++            }
++        }
++        n++;
++        uint64_t gap = (int)n <= nfirst ? first : panel;
++        if (late_every && (int)n > nfirst && n % (unsigned)late_every == 0) {
++            gap = 2 * panel;                    /* a pass that missed a refresh */
++        }
++        pass += gap + (n * 7919u % 60000u) - 30000u;
++    }
++    const double g = (double)(end - last) / 1e6;
++    *longest = g > *longest ? g : *longest;
++    return got;
++}
++
++int main(void)
++{
++    static const uint64_t panels[] = {16683333ull, 8341667ull};
++    unsigned bad = 0, runs = 0;
++    for (int p = 0; p < 2; p++) {
++        unsigned worst = ~0u, stuck = 0;
++        unsigned long total = 0;
++        double wait = 0;
++        for (uint64_t first = 2100000; first < 40000000; first += 430000) {
++            for (int nf = 0; nf <= 5; nf++) {
++                for (uint64_t ph = 0; ph < panels[p]; ph += panels[p] / 12) {
++                    for (int late = 0; late <= 10; late += 10) {
++                        double w;
++                        const unsigned got = run(panels[p], first, nf, ph, late, &w);
++                        const unsigned want = late ? 265 : 285;     /* of 300; a pass missed can lose a frame */
++                        const double off = (double)g_disp_period_ns / (double)panels[p] - 1;
++                        runs++;
++                        stuck += got < 5;
++                        total += got;
++                        if (got < want || w > 60 || off > 0.03 || off < -0.03) {
++                            if (bad++ < 5) {
++                                printf("FAIL panel %.2f ms, first gaps %d of %.2f ms, phase %.1f ms, late 1 in %d: "
++                                       "%u frames in 5 s, %.0f ms without one, period %.2f ms\n", panels[p] / 1e6, nf,
++                                       first / 1e6, ph / 1e6, late, got, w, g_disp_period_ns / 1e6);
++                            }
++                        }
++                        worst = got < worst ? got : worst;
++                        wait = w > wait ? w : wait;
++                    }
++                }
++            }
++        }
++        printf("panel %.2f ms: fewest frames in 5 s %u, longest wait %.0f ms, starts that showed nothing: %u, frames in all %lu\n",
++               panels[p] / 1e6, worst, wait, stuck, total);
++    }
++    printf("%s: %u of %u starts\n", bad ? "FAILED" : "ok", bad, runs);
++    return bad != 0;
++}
+diff --git a/tests/refresh/run.sh b/tests/refresh/run.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..ff910a2a8ef45e7e609b00a6416b58d44472168b
+--- /dev/null
++++ b/tests/refresh/run.sh
+@@ -0,0 +1,9 @@
++#!/bin/bash
++# The core's measure of the screen's refresh, on a simulated clock (refresh.c). Needs only a C compiler.
++set -e
++here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd)
++out=${OUT:-$(mktemp -d)}
++${CC:-cc} -O1 -w -D_GNU_SOURCE -ffunction-sections -fdata-sections -I"$root" -I"$root/native" -I"$root/native/dev" \
++    -I"$root/native/core" "$here/refresh.c" -o "$out/refresh" -no-pie -lm -lpthread \
++    -Wl,--gc-sections -Wl,--unresolved-symbols=ignore-all
++"$out/refresh"
 diff --git a/tests/statecache/run.sh b/tests/statecache/run.sh
 new file mode 100755
 index 0000000000000000000000000000000000000000..a37d7fee92a00beb924f16622f46685ab048e60f

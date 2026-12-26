@@ -4,6 +4,12 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.6
+
+Fixed
+- With the display at 60 Hz (the default), many starts stayed at "Starting the game" until the quick menu
+  was opened and closed, though the game was running. (#65)
+
 ## 1.1.5
 
 Added
