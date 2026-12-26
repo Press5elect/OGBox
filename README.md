@@ -115,7 +115,7 @@ the quick menu on a half-second hold instead. Each signed-in user's controller i
 and the menus show each face button in its Xbox colour (A green, B red, X blue, Y yellow).
 
 **Settings > Controller** changes any of it: which DualSense button is each Xbox button, trigger,
-D-pad direction, Start and Back, the sticks (swapped, or up and down turned over), and deadzones
+D-pad direction, Start and Back, the sticks (swapped, or inverted: up and down, left and right, or both), and deadzones
 for each stick and the triggers, for a worn stick that drifts. A game can have its own (its page >
 Settings, or the quick menu), and a change applies at once, even in a game.
 

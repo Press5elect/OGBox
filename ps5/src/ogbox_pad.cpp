@@ -139,18 +139,21 @@ PadMap padMapFrom(const std::function<std::string(const char *)> &value)
 		m.source[i] = bits == src::automatic && !startBack ? kControls[i].def : bits;
 	}
 	m.swapSticks = value("pad_sticks") == "swapped";
-	m.invertLeftY = value("pad_invert_ly") == "1";
-	m.invertRightY = value("pad_invert_ry") == "1";
+	const std::string invL = value("pad_invert_ly"), invR = value("pad_invert_ry");
+	m.invertLeftY = invL == "1" || invL == "3";
+	m.invertLeftX = invL == "2" || invL == "3";
+	m.invertRightY = invR == "1" || invR == "3";
+	m.invertRightX = invR == "2" || invR == "3";
 	m.deadLeft = static_cast<float>(percent(value("pad_dead_l"))) / 100.0f;
 	m.deadRight = static_cast<float>(percent(value("pad_dead_r"))) / 100.0f;
 	m.deadTriggers = static_cast<float>(percent(value("pad_dead_t"))) / 100.0f;
 	return m;
 }
 
-void stickWithDeadzone(uint8_t x, uint8_t y, bool invertY, float dead, int16_t &ox, int16_t &oy)
+void stickWithDeadzone(uint8_t x, uint8_t y, bool invertX, bool invertY, float dead, int16_t &ox, int16_t &oy)
 {
 	/* the Xbox's y is up, the DualSense's down: inverted unless asked to be (then as read) */
-	const int16_t ax = axis(x, false), ay = axis(y, !invertY);
+	const int16_t ax = axis(x, invertX), ay = axis(y, !invertY);
 	if (dead <= 0.0f) {
 		ox = ax;
 		oy = ay;
@@ -219,8 +222,8 @@ void mapPad(const PadMap &m, const PadFrame &in, PshxPad &out)
 	// the sticks, swapped if asked
 	const uint8_t lx = m.swapSticks ? in.rx : in.lx, ly = m.swapSticks ? in.ry : in.ly;
 	const uint8_t rx = m.swapSticks ? in.lx : in.rx, ry = m.swapSticks ? in.ly : in.ry;
-	stickWithDeadzone(lx, ly, m.invertLeftY, m.deadLeft, out.lx, out.ly);
-	stickWithDeadzone(rx, ry, m.invertRightY, m.deadRight, out.rx, out.ry);
+	stickWithDeadzone(lx, ly, m.invertLeftX, m.invertLeftY, m.deadLeft, out.lx, out.ly);
+	stickWithDeadzone(rx, ry, m.invertRightX, m.invertRightY, m.deadRight, out.rx, out.ry);
 }
 
 uint32_t TapLatch::update(uint32_t any, uint32_t newest, double now)

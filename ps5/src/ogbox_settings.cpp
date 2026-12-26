@@ -477,8 +477,10 @@ std::vector<Option> makeOptions()
 			o.push_back(p);
 		};
 		add("pad_sticks", "Sticks", "Swapped: the left stick is the Xbox's right, and the right its left.", { { "normal", "Normal" }, { "swapped", "Swapped" } }, "normal");
-		add("pad_invert_ly", "Invert left stick", "Up is down and down is up.", kOnOff, "0");
-		add("pad_invert_ry", "Invert right stick", "Up is down and down is up.", kOnOff, "0");
+		/* (one row a stick; "1" as it was when only up and down could be inverted) */
+		const std::vector<Choice> invert = { { "0", "Off" }, { "1", "Up and down" }, { "2", "Left and right" }, { "3", "Both" } };
+		add("pad_invert_ly", "Invert left stick", "Up and down: up is down and down is up. Left and right: left is right and right is left.", invert, "0");
+		add("pad_invert_ry", "Invert right stick", "Up and down: up is down and down is up. Left and right: left is right and right is left. For a game whose camera turns the other way.", invert, "0");
 		add("pad_dead_l", "Left stick deadzone", "How far the stick moves before the game sees it: raise it if a game drifts.", dead, "0");
 		add("pad_dead_r", "Right stick deadzone", "How far the stick moves before the game sees it: raise it if a game drifts.", dead, "0");
 		add("pad_dead_t", "Trigger deadzone", "How far a trigger is pressed before the game sees it.", dead, "0");

@@ -79,6 +79,36 @@ int main()
 		mapPad(m, f, x);
 		assert(std::abs(x.lx - static_cast<int>(0.375f * 32767)) < 600);
 	}
+	// a stick inverted: off, up and down, left and right, both; the other stick as it is, with a deadzone or not
+	{
+		for (const char *dead : { "0", "20" }) {
+			for (int inv = 0; inv < 4; inv++) {
+				const std::string s = std::to_string(inv);
+				for (int right = 0; right < 2; right++) {
+					const PadMap m = mapOf({ { right ? "pad_invert_ry" : "pad_invert_ly", s }, { "pad_dead_l", dead }, { "pad_dead_r", dead } });
+					PadFrame f;
+					f.lx = f.rx = 255;      // full right
+					f.ly = f.ry = 128;
+					mapPad(m, f, x);
+					const int a = right ? x.rx : x.lx, b = right ? x.lx : x.rx;
+					assert((inv & 2) ? a < -32000 : a > 32000);
+					assert(b > 32000 && x.ly == 0 && x.ry == 0);
+					f.lx = f.rx = 128;
+					f.ly = f.ry = 0;        // full up
+					mapPad(m, f, x);
+					const int c = right ? x.ry : x.ly, d = right ? x.ly : x.ry;
+					assert((inv & 1) ? c < -32000 : c > 32000);
+					assert(d > 32000 && x.lx == 0 && x.rx == 0);
+				}
+			}
+		}
+		/* full left inverted stays in range (-32768 has no positive) */
+		const PadMap m = mapOf({ { "pad_invert_ry", "2" } });
+		PadFrame f;
+		f.rx = 0;
+		mapPad(m, f, x);
+		assert(x.rx == 32767);
+	}
 	// the triggers' deadzone
 	{
 		const PadMap m = mapOf({ { "pad_dead_t", "10" } });

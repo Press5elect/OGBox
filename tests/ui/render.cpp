@@ -868,7 +868,7 @@ int main(int argc, char **argv)
 			}
 			r = {}; r.kind = ui::SetRow::Kind::Group; r.key = "gs"; r.name = "Sticks and triggers"; v.rows.push_back(r);
 			r = {}; r.key = "sticks"; r.name = "Sticks"; r.choices = { "Normal", "Swapped" }; v.rows.push_back(r);
-			r = {}; r.kind = ui::SetRow::Kind::Toggle; r.key = "inv"; r.name = "Invert left stick"; v.rows.push_back(r);
+			r = {}; r.key = "inv"; r.name = "Invert left stick"; r.choices = { "Left and right" }; v.rows.push_back(r);
 			r = {}; r.key = "dl"; r.name = "Left stick deadzone"; r.choices = { "15%" }; r.changed = true; v.rows.push_back(r);
 			r = {}; r.kind = ui::SetRow::Kind::Group; r.key = "gr"; r.name = "Rumble"; v.rows.push_back(r);
 			r = {}; r.key = "rumble"; r.name = "Rumble strength"; r.choices = { "80%" }; r.changed = true; v.rows.push_back(r);
