@@ -53,13 +53,14 @@ uint32_t padSourceBits(const std::string &value);
 struct PadMap {
 	uint32_t source[static_cast<int>(XboxControl::Count)];
 	bool swapSticks{ false };
-	bool invertLeftY{ false }, invertRightY{ false };
+	bool invertLeftX{ false }, invertLeftY{ false }, invertRightX{ false }, invertRightY{ false };
 	float deadLeft{ 0.0f }, deadRight{ 0.0f };   // 0..1 of the stick's reach
 	float deadTriggers{ 0.0f };                  // 0..1 of the trigger's travel
 	PadMap();             // the default: OGBox's own layout
 };
-/* The settings' keys: "pad_a" ... "pad_rthumb", "pad_sticks", "pad_invert_ly", "pad_invert_ry",
- * "pad_dead_l", "pad_dead_r", "pad_dead_t" (percent). value: what the run uses for a key. */
+/* The settings' keys: "pad_a" ... "pad_rthumb", "pad_sticks", "pad_invert_ly", "pad_invert_ry" (0 off,
+ * 1 up and down, 2 left and right, 3 both: 0 and 1 as before 2 and 3 were there), "pad_dead_l",
+ * "pad_dead_r", "pad_dead_t" (percent). value: what the run uses for a key. */
 PadMap padMapFrom(const std::function<std::string(const char *)> &value);
 const char *padKey(XboxControl c);
 const char *padLabel(XboxControl c);
@@ -74,7 +75,7 @@ struct PadFrame {
 /* The Xbox controller's state. Start and Back mapped "automatic" are left out: the caller adds them. */
 void mapPad(const PadMap &m, const PadFrame &in, PshxPad &out);
 /* A stick's two axes with a radial deadzone (the rest rescaled to the full reach), as the Xbox's. */
-void stickWithDeadzone(uint8_t x, uint8_t y, bool invertY, float dead, int16_t &ox, int16_t &oy);
+void stickWithDeadzone(uint8_t x, uint8_t y, bool invertX, bool invertY, float dead, int16_t &ox, int16_t &oy);
 
 /* A press shorter than a frame held long enough for the game to see it. */
 class TapLatch {

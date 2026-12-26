@@ -9,6 +9,7 @@ and it was called PSHakuX up to version 0.1.5.
 
 **What's new in 1.1.6:**
 - Games no longer stay at "Starting the game" with the display at 60 Hz, the default setting.
+- Either stick can be inverted left and right too, not only up and down.
 
 **From 1.1.5:**
 - Quick setup: Original, Performance or Beautiful sets the whole picture in one go, for every game
@@ -115,7 +116,7 @@ the quick menu on a half-second hold instead. Each signed-in user's controller i
 and the menus show each face button in its Xbox colour (A green, B red, X blue, Y yellow).
 
 **Settings > Controller** changes any of it: which DualSense button is each Xbox button, trigger,
-D-pad direction, Start and Back, the sticks (swapped, or up and down turned over), and deadzones
+D-pad direction, Start and Back, the sticks (swapped, or inverted: up and down, left and right, or both), and deadzones
 for each stick and the triggers, for a worn stick that drifts. A game can have its own (its page >
 Settings, or the quick menu), and a change applies at once, even in a game.
 
