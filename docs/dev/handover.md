@@ -130,7 +130,9 @@ The console's log (1.1.7, 4x, MSAA off): 60 fps down to about 32. The GPU is bus
 
 **Not taken, and why:** 0036's first half and 0002/0038 (OGBox uses dynamic rendering, `vkQueueSubmit2` and a render thread of its own); 0021, 0022, 0037 (geometry shaders: the core has none); 0027, 0029 (Mesa's disk cache: the core keeps its own pipeline cache); klog on a thread of its own (OGBox has it since 1.0.4, `pshakux_log_later`; no refresh is skipped in the log). **Left to try, one at a time:** `RADV_PS5_DRAW_ON` (0036), 2 MiB blocks for large pages (SDK 0003: the guest's memory), stray reads answered with zeroes (0033, 0034: against GPU faults, not for speed).
 
-**To check on the console:** `4541007D.2` at 4x: frame rate, the picture's right and bottom edges, glow and focus effects. Any title: no freeze, stutter or fault that was not there before (the driver's three patches are in every title's path). In the log: `targets' images landed`, the decoder's GPU wait, `agc_ms`.
+**Confirmed on the console** (log of 2026-12-27): `4541007D.2` at 4x holds 59.9 fps, 3 of 90 readings under 45, no landing after the first; everything looks correct to the owner. `54510018.1` (MSAA 4x), `43430001.1`, `54540019.3` (6x) and `5454000F.2` ran too; no driver error. In the last one `agc_ms` was up to 1.4 s of 10 s, now off the render thread.
+
+What was asked to be checked: `4541007D.2` at 4x: frame rate, the picture's right and bottom edges, glow and focus effects. Any title: no freeze, stutter or fault that was not there before (the driver's three patches are in every title's path). In the log: `targets' images landed`, the decoder's GPU wait, `agc_ms`.
 
 ## `4541007D.2`: mods for a steady 30 and 60 fps, and 16:9 (OGBox `0c3fd89`)
 
@@ -1343,6 +1345,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 
 ## Open tasks
 
+- **Release 1.1.7 is prepared, not published:** the commit for `main` is `df88583feddd` (on `b9975e9`, one commit, merged into the work branch; **not pushed to `main` yet**), core `tiers20` = `44dd5558d3` (local ref; the commit is pushed as `wg-iy`). `dist/release-v1.1.7/OGBox-v1.1.7.zip` was built from it, clean: identity `1ffe23697192c7fe`, SHA-256 `e5921ed0e1fae4abc31443425bfa9f9daef387f8dd47f650a12249864133283f`, 348 entries, the release check passes. Notes: `docs/releases/v1.1.7.md`. Left: the word to push `main` (exactly that commit, or the ZIP must be built again) and `tiers20`; then the owner makes the tag `v1.1.7` on it and publishes; read back; #69 and #72 can be closed.
 - **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
 - **Build JG is confirmed** by the owner.
 - **Release 1.1.5 is published** (the owner, 2026-12-25): tag `v1.1.5` on `a7cb263ac9a4`, the ZIP and its `.sha256` only. Read back: the downloaded ZIP's SHA-256 is ours (`e58661819dd69c59fcc9b7379b07858b1b0ab5ec83a3932a160a3ebe0ed9ea70`), 332 entries, identity `37e4ea734b0f15a9`; the body is `docs/releases/v1.1.5.md` as committed. The build of `9797b465f104` (`dist/release-v1.1.5-old-9797b46/`) was never published.
@@ -1350,7 +1353,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 - **#67: invert a stick left and right** (section "Build JI"): **confirmed** by the owner; in 1.1.6. The issue is open: the owner closes it.
 - **#72: `4541007D.2`, debris on the street flips between dark and white**, and at times the whole street is gone for a frame: both causes found and fixed in the core, in build JL (section "Build JL"). **The debris is confirmed fixed on the console** (build JM); on `main`. The issue is still open on GitHub: it can be closed once a release has the fix.
   - The earlier reading (fixed-function draws, their lights) was wrong: the planks are drawn by a vertex program, and the carried fog, noted then as a fault of its own, was the cause.
-- **`4541007D.2`: slow at 4x, soft picture**: a core fix and a mod, in build JN (section "Build JN"). The mod is confirmed and on `main`. The core fix (`f940679`) is not on `main`: at 4x the title still fell to about 32 fps; the next step is build JO (section "Build JO"). Waiting for a console run.
+- **`4541007D.2`: slow at 4x, soft picture**: a core fix and a mod, in build JN (section "Build JN"). The mod is confirmed and on `main`. The core fix (`f940679`) is not on `main`: at 4x the title still fell to about 32 fps; build JO goes on (section "Build JO"). **Confirmed on the console with JO.**
 - **`4541007D.2`: 30/31 fps without mods, 60 fps, 16:9**: three mods (section "`4541007D.2`: mods for a steady 30 and 60 fps, and 16:9"). **Confirmed**; on `main`.
 - **`4541007D.2`: lights through the walls**: fixed in the core, in build JM (section "Build JM"). **Confirmed on the console with build JM**; on `main`.
 - **`4D570002.1`: black bar at the right**: fixed in the core, in build JL (section "Build JL"). **Confirmed on the console with build JL**; on `main`.
