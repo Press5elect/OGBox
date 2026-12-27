@@ -727,6 +727,7 @@ native core's work tree (oldest first; author: subject):
   4b8fab61cf Claude: pb, shader: fixed-function shaders keyed by the state they use
   45f64fcc75 Claude: pb, vk: a 2D blit into a depth buffer's memory reaches its depth image
   dec3934ddf Claude: pb: an SD video mode's width is its mode word's, not only its pitch's
+  1a62fe11c5 Claude: psh: a D24 shadow buffer compares with r's own r / q, not cut at 1e7 (4541007D)
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -12322,7 +12323,7 @@ index 3cc32f0ef4a5a4c2a5c765c9ef8e42a9d2a14bfe..54c4e77dbcc5c2948cad0b617a9f0012
 +
  #endif
 diff --git a/hw/xbox/hle/shader/psh.c b/hw/xbox/hle/shader/psh.c
-index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f91e0ef5db 100644
+index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..7bbac5459cfb131301fffe1e8fb49c6eba3e6a61 100644
 --- a/hw/xbox/hle/shader/psh.c
 +++ b/hw/xbox/hle/shader/psh.c
 @@ -7,12 +7,15 @@
@@ -12479,7 +12480,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
      }
      put(b, "    float G = clamp(");
      in_expr(b, (efg >> 8) & 0xFF, true, true);
-@@ -224,16 +249,144 @@ static void final_combiner(Buf *b, const HlePshKey *k)
+@@ -224,16 +249,147 @@ static void final_combiner(Buf *b, const HlePshKey *k)
             "    outc = vec4(A * B + (1.0 - A) * C + D, G);\n  }\n");
  }
  
@@ -12611,9 +12612,12 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
 + * stored depth is scaled to 0..1 but for an uploaded F24 texture's (format
 + * 0), its float as it is: F24 reaches far past F16's 511.9375. An F24 depth
 + * target (format 0, HLE_PSH_ZF24) holds its depth over D3D's 1e30 (pbdraw.c
-+ * zfloat_scale) and compares at 1e30, r its own r / q: nvproj's 1e7 bound
-+ * cut a receiver's r (3e28 for 49470004's lights), the compare failing for
-+ * every texel. */
++ * zfloat_scale) and compares at 1e30. r is its own r / q wherever the format
++ * reaches past nvproj's 1e7 bound: F24 (3e28 for 49470004's lights) and D24,
++ * whose 16777215 the bound cut at 0.6 of its range: a receiver farther than
++ * that compared as if there. 4541007D counts how much of a lamp the scene
++ * hides with 16 such compares at r near 1.67e7: every lamp shone through the
++ * walls in front of it. */
  static void shadow_sample(Buf *b, const HlePshKey *k, unsigned s, bool project3d)
  {
 -    static const char *const k_max[4] = { "1.0", "16777215.0", "65535.0", "511.9375" };
@@ -12626,7 +12630,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
      static const char *const k_op[8] = { "", "lessThan", "equal", "lessThanEqual", "greaterThan",
                                           "notEqual", "greaterThanEqual", "" };
      unsigned func = (k->shadow >> 4) & 7, fmt = (k->shadow_fmt >> (2 * s)) & 3;
-@@ -241,62 +394,326 @@ static void shadow_sample(Buf *b, const HlePshKey *k, unsigned s, bool project3d
+@@ -241,62 +397,327 @@ static void shadow_sample(Buf *b, const HlePshKey *k, unsigned s, bool project3d
          put(b, "  vec4 t%u = vec4(%s);\n", s, func ? "1.0" : "0.0");
          return;
      }
@@ -12638,8 +12642,9 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
 +    char rz[112];
 +    snprintf(rz, sizeof(rz), "clamp(vTex%u.z * (abs(vTex%u.w) > 1.0e-30 ? 1.0 / vTex%u.w : 3.0e38), "
 +             "0.0, m)", s, s, s);
-+    const char *r = !project3d ? "0.0" : zf24 ? rz : fmt ? "clamp(pq.z, 0.0, m)" :
-+                    "uintBitsToFloat(floatBitsToUint(clamp(pq.z, 0.0, m)) & 0xFFFFFF80u)";
++    char rf[160];
++    snprintf(rf, sizeof(rf), "uintBitsToFloat(floatBitsToUint(%s) & 0xFFFFFF80u)", rz);
++    const char *r = !project3d ? "0.0" : zf24 || fmt == 1 ? rz : fmt ? "clamp(pq.z, 0.0, m)" : rf;
 +    put(b, "  vec4 t%u;\n  { uint ti = pc.tex[%u] & 0x7FFFu, si = (pc.tex[%u] >> 16) & 0xFFu;\n"
             "    vec3 pq = nvproj(vTex%u);\n"
             "    vec2 uv = pq.xy;\n"
@@ -12987,7 +12992,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
      unsigned unsup = 0;
      /* PSDotMapping HILO_1 (4) in a stage's field: dmap reads the 32-bit texel
       * as two 16-bit halves, hi A:R and lo G:B, over 65535 (as xemu). Read as
-@@ -304,51 +721,165 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -304,51 +725,165 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
       * A8R8G8B8 (its top 16 bits in A:R) gave its fog-table lookup depth bits
       * 8-15, which wrap every 256 steps: stripes of fog and none across the
       * scenery, moving with the camera. */
@@ -13172,7 +13177,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
              "  if (m == 3u) { vec3 v = floor(c.rgb * 255.0 + 0.5);\n"
              "    return mix(v, v - 256.0, greaterThanEqual(v, vec3(128.0))) / 127.0; }\n"
              "  if (m >= 4u) { vec2 h = c.rg * 2.0 - 1.0;\n"
-@@ -360,27 +891,64 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -360,27 +895,64 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
              "  vec2 v = floor(c * 255.0 + 0.5);\n"
              "  return mix(v, v - 256.0, greaterThanEqual(v, vec2(128.0))) / 127.0;\n"
              "}\n"
@@ -13248,7 +13253,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
      }
      /* the table modes' distance: signed, as D3D's fog modes (LTCG 5849
       * 0x5421d0: 0x2601 linear, 0x800 / 0x801 exp, never the _ABS ones);
-@@ -401,11 +969,16 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -401,11 +973,16 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
      default: put(&b, "  float fogf = (pc.fog.y - %s) / (pc.fog.y - pc.fog.x);\n", fd); break;
      }
      if (k->fog >= 2) {
@@ -13268,7 +13273,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
      for (unsigned s = 0; s < 4; s++) {
          unsigned m = (k->tex_modes >> (5 * s)) & 0x1F;
          /* dot-product stages: the texture coordinates dotted with the
-@@ -415,18 +988,22 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -415,18 +992,22 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
          bool dotmode = s && (m == HLE_PST_DOTPRODUCT || (m >= HLE_PST_DOT_ST &&
                                                           m <= HLE_PST_DOT_STR_CUBE) ||
                               m == HLE_PST_DOT_RFLCT_SPEC_CONST);
@@ -13293,7 +13298,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
              alpha_kill(&b, k, s, m);
              continue;
          }
-@@ -454,14 +1031,24 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -454,14 +1035,24 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
              }
              break;
          case HLE_PST_PROJECT2D:
@@ -13319,7 +13324,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
              break;
          case HLE_PST_BUMPENVMAP:
          case HLE_PST_BUMPENVMAP_LUM: {
-@@ -478,19 +1065,48 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -478,19 +1069,48 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
              static const char *const mat[4][2] = {
                  { "", "" }, { "pc.bump.x", "pc.bump.y" }, { "pc.bump.z", "pc.bump.w" },
                  { "pc.bump3.x", "pc.bump3.y" } };
@@ -13372,7 +13377,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
              }
              put(&b, "  }\n");
              break;
-@@ -510,10 +1126,11 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -510,10 +1130,11 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
                  break;
              }
              put(&b, "  vec4 t%u;\n"
@@ -13388,7 +13393,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
              break;
          }
          case HLE_PST_DOT_STR_3D:                    /* stage 3: (dot1, dot2, dot3) */
-@@ -532,27 +1149,65 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -532,27 +1153,65 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
              put(&b, "  vec4 t%u = samp(%uu, vec2(dot%u, dot%u));\n", s, s, s - 1, s);
              break;
          case HLE_PST_DOT_STR_CUBE:                  /* stage 3: N */
@@ -13464,7 +13469,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
          alpha_kill(&b, k, s, m);
      }
      put(&b, "  vec4 r0 = vec4(0.0, 0.0, 0.0, t0.a), r1 = vec4(0.0);\n"
-@@ -563,12 +1218,60 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -563,12 +1222,60 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
      }
      final_combiner(&b, k);
      put(&b, "  outc = clamp(outc, 0.0, 1.0);\n");
@@ -13527,7 +13532,7 @@ index 0ea8b4a7a06a87ee91beb0621cbde287c0948f9e..85f8a4e89e14d21c6b1f6477062003f9
      }
      static const char *const k_dbg[17] = {
          "outc", "t0", "v0", "r0", "vec4(vec3(fogf), 1.0)", "v1", "t3", "vec4(vec3(r0.a), 1.0)",
-@@ -593,13 +1296,55 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
+@@ -593,13 +1300,55 @@ size_t hle_psh_glsl(const HlePshKey *k, char *buf, size_t cap, unsigned *unsuppo
                        k->debug == 24 ? "sampc(2u, vec3(0.3, 0.5, 0.8))" : "outc";
      put(&b, "  oColor = %s;\n%s", dbg, k->out_bgra ? "  oColor = oColor.bgra;\n" : "");
      if (k->sblend) {
@@ -85502,7 +85507,7 @@ index 0000000000000000000000000000000000000000..a7b0c68c20d34c8ce77f73c37828a769
 +    HT_DONE();
 +}
 diff --git a/tests/hle/test_psh.c b/tests/hle/test_psh.c
-index 56f8296df2c733130d630b522ef89c992295bd32..cc644c332f01eeeb249286a5df98a4c597cf9267 100644
+index 56f8296df2c733130d630b522ef89c992295bd32..e49da206938b8377614babd8280eba617ef317bb 100644
 --- a/tests/hle/test_psh.c
 +++ b/tests/hle/test_psh.c
 @@ -1,6 +1,7 @@
@@ -85603,7 +85608,7 @@ index 56f8296df2c733130d630b522ef89c992295bd32..cc644c332f01eeeb249286a5df98a4c5
  }
  
  /* PGR2's car paint: t0 normal map, t1/t2 DOTPRODUCT, t3 DOT_RFLCT_SPEC */
-@@ -215,6 +225,155 @@ static void test_reflect(void)
+@@ -215,11 +225,162 @@ static void test_reflect(void)
      HT_CHECK(strstr(buf, "dot3 = dot(vTex3.xyz, dmap(1u, t0));") != NULL);
      HT_CHECK(strstr(buf, "e = vec3(vTex1.w, vTex2.w, vTex3.w)") != NULL);
      HT_CHECK(strstr(buf, "t3 = sampc(3u,") != NULL);
@@ -85759,10 +85764,28 @@ index 56f8296df2c733130d630b522ef89c992295bd32..cc644c332f01eeeb249286a5df98a4c5
  }
  
  /* NGB's shadow receivers: t0 a D24 shadow buffer (PROJECT3D, SHADOWFUNC
-@@ -240,6 +399,184 @@ static void test_shadow_project(void)
-     HT_CHECK(strstr(buf, "/ vTex0.w") == NULL);
- }
- 
+  * GREATEREQUAL). The coordinates go through NV2A's projection, so a
+- * receiver with oT0 = 0 compares r = 0 (lit) instead of NaN weights. */
++ * receiver with oT0 = 0 compares r = 0 (lit) instead of NaN weights; r is
++ * its own r / q, up to D24's 16777215 (nvproj's stops at 1e7: 4541007D's
++ * lamps, r near 1.67e7, shone through walls). */
+ static void test_shadow_project(void)
+ {
+     uint32_t rs[HLE_PS_REGS] = { 0 };
+@@ -235,9 +396,192 @@ static void test_shadow_project(void)
+     HT_CHECK(n > 0 && n == strlen(buf));
+     dump("psh_shadow");
+     HT_CHECK(strstr(buf, "vec3 pq = nvproj(vTex0);") != NULL);
+-    HT_CHECK(strstr(buf, "float m = 16777215.0, r = clamp(pq.z, 0.0, m);") != NULL);
++    HT_CHECK(strstr(buf, "float m = 16777215.0, r = clamp(vTex0.z * (abs(vTex0.w) > 1.0e-30 ? "
++                         "1.0 / vTex0.w : 3.0e38), 0.0, m);") != NULL);
++    HT_CHECK(strstr(buf, "greaterThanEqual(d, vec4(r))") != NULL);
++    /* D16 (2) reaches 65535 only: nvproj's r */
++    k.shadow_fmt = 2;
++    HT_CHECK(hle_psh_glsl(&k, buf, sizeof(buf), NULL) > 0);
++    HT_CHECK(strstr(buf, "float m = 65535.0, r = clamp(pq.z, 0.0, m);") != NULL);
++}
++
 +/* An uploaded F24 texture (shadow_fmt 0 with the stage's shadow bit): the
 + * stored float compared as it is, r cut to F24's 16-bit mantissa */
 +static void test_shadow_f24(void)
@@ -85780,14 +85803,15 @@ index 56f8296df2c733130d630b522ef89c992295bd32..cc644c332f01eeeb249286a5df98a4c5
 +    HT_CHECK(n > 0 && n == strlen(buf));
 +    dump("psh_shadow_f24");
 +    HT_CHECK(strstr(buf, "float m = 3.402823466e38, r = uintBitsToFloat(floatBitsToUint("
-+                         "clamp(pq.z, 0.0, m)) & 0xFFFFFF80u);") != NULL);
++                         "clamp(vTex0.z * (abs(vTex0.w) > 1.0e-30 ? "
++                         "1.0 / vTex0.w : 3.0e38), 0.0, m)) & 0xFFFFFF80u);") != NULL);
 +    HT_CHECK(strstr(buf, "uv) * 1.0;") != NULL);
 +    HT_CHECK(strstr(buf, "equal(d, vec4(r))") != NULL);
 +}
 +
 +/* An F24 depth target as the shadow buffer (49470004's lights: shadow_fmt 0
 + * with HLE_PSH_ZF24): the stored depth read at 1e30, r its own r / q (not
-+ * nvproj's, bound at 1e7); F16 and D24 targets generate what they did */
++ * nvproj's, bound at 1e7); an F16 target generates what it did */
 +static void test_shadow_zf24(void)
 +{
 +    uint32_t rs[HLE_PS_REGS] = { 0 };
@@ -85892,7 +85916,8 @@ index 56f8296df2c733130d630b522ef89c992295bd32..cc644c332f01eeeb249286a5df98a4c5
 +    HT_CHECK(strstr(buf, "q = uv + (2.5 * cn) / sz;") != NULL);
 +    HT_CHECK(strstr(buf, "q = uv + (-2.5 * cn) / sz;") != NULL);
 +    HT_CHECK(strstr(buf, "q) * 65535.0;") != NULL);
-+    HT_CHECK(strstr(buf, "greaterThanEqual(d, vec4(r))") != NULL);
+     HT_CHECK(strstr(buf, "greaterThanEqual(d, vec4(r))") != NULL);
+-    HT_CHECK(strstr(buf, "/ vTex0.w") == NULL);
 +    g = 0;
 +    for (const char *q = buf; (q = strstr(q, "acc += mix(mix(p.w, p.z, f.x), mix(p.x, p.y, f.x), "
 +                                            "f.y);")) != NULL; q++) {
@@ -85939,12 +85964,10 @@ index 56f8296df2c733130d630b522ef89c992295bd32..cc644c332f01eeeb249286a5df98a4c5
 +    /* in the padding before ckey_col: recorded keys keep their size and bytes' meaning */
 +    HT_CHECK(offsetof(HlePshKey, shadow_pcf) + 1 <= offsetof(HlePshKey, ckey_col));
 +    HT_EQ_U32(sizeof(HlePshKey), 220);
-+}
-+
+ }
+ 
  /* Otogi's title ripple (modes 0x004c1): t0 the bump map, t1 BUMPENVMAP of
-  * the copied scene, t2 2D; then t2 BUMPENVMAP_LUM reading t1 (PSInputTexture) */
- static void test_bumpenv(void)
-@@ -258,11 +595,13 @@ static void test_bumpenv(void)
+@@ -258,11 +602,13 @@ static void test_bumpenv(void)
      HT_CHECK(strstr(buf, "uvec4 bump;") != NULL);
      HT_CHECK(strstr(buf, "vec2 d = mat2(unpackHalf2x16(pc.bump.x), unpackHalf2x16(pc.bump.y)) * "
                           "sgn8(t0.bg);") != NULL);
@@ -85960,7 +85983,7 @@ index 56f8296df2c733130d630b522ef89c992295bd32..cc644c332f01eeeb249286a5df98a4c5
      rs[HLE_PS_TEXMODES] = 1 | (1u << 5) | (7u << 10);
      rs[HLE_PS_INPUTTEX] = 1u << 16;                     /* t2 reads t1 */
      hle_psh_key(rs, &k);
-@@ -272,6 +611,551 @@ static void test_bumpenv(void)
+@@ -272,6 +618,551 @@ static void test_bumpenv(void)
      HT_CHECK(strstr(buf, "t2.rgb *= clamp(l.x * t1.r + l.y, 0.0, 1.0);") != NULL);
  }
  
@@ -86512,7 +86535,7 @@ index 56f8296df2c733130d630b522ef89c992295bd32..cc644c332f01eeeb249286a5df98a4c5
  static void test_overflow(void)
  {
      uint32_t rs[HLE_PS_REGS] = { 0 };
-@@ -281,15 +1165,458 @@ static void test_overflow(void)
+@@ -281,15 +1172,458 @@ static void test_overflow(void)
      HT_CHECK(hle_psh_glsl(&k, buf, 1024, NULL) == 0);
  }
  
