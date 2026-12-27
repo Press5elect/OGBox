@@ -8,6 +8,9 @@ installation, the build's versions and checksum) are its page in this folder: se
 
 Fixed
 - A game could freeze for good when Start skipped a cutscene: its search for free memory never ended. (#69)
+- Small things on the ground, such as planks, could flicker between their own colour and the fog's. (#72)
+- With shaders compiled in the background, scenery could vanish for a moment and a plain colour show in its
+  place, although nothing new had come into view. This happens less often now. (#72)
 
 ## 1.1.6
 
