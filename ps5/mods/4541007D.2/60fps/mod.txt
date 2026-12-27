@@ -1,0 +1,19 @@
+name: 60 fps
+description: The game at 60 frames a second instead of 30, evenly paced. The game keeps its normal speed, and its films keep their frame rate. Start the game afresh: a save state made without this mod stays at 30. Use one of the 30 and 60 fps mods at a time.
+author: Press5elect
+
+# 4541007D version 2 (NTSC-U). Copyright (c) 2026 Press5elect: any use of this mod or its source,
+# including through AI tools, requires credit to Press5elect.
+# The frame spacing object is made with the vblanks a frame lasts (0x1D772, constructor 0x2B8030): 1
+# instead of 2. The game's step is the vblanks a frame took (1 to 5, 0x271DC0) times 1/59.94 s.
+# Even pacing: the end of a frame slept in whole milliseconds, reckoned from 59.94 Hz (0x2751B0, called
+# at 0x27567D), then showed the picture at the next vblank, so now and then one came a vblank early or
+# late (30/31 fps). The sleep is out; the swap (0x1F3CA0) gives the present interval (0x4C417C) the
+# vblanks a frame lasts ([0x5CBC98]+0x90), and the vblank interrupt shows each picture after exactly
+# that many. While a film plays ([0x5CBCA0]+0x9E) it is always 2, as films have 29.97 pictures a second.
+[default.xbe]
+0x0001D773: 02 -> 01
+0x001F3CA0: F6 44 24 0C 01 74 1A 81 3D 10 36 5D 00 00 00 00 -> A1 98 BC 5C 00 85 C0 74 23 8B 80 90 00 00 00 8B
+0x001F3CB0: 80 75 2D C7 05 10 36 5D 00 01 00 00 00 6A 01 EB -> 0D A0 BC 5C 00 85 C9 74 0E 80 B9 9E 00 00 00 00
+0x001F3CC0: 15 8B 0D 10 36 5D 00 B8 00 00 00 80 3B C8 -> 74 05 B8 02 00 00 00 A3 7C 41 4C 00 EB 12
+0x0027567D: E8 2E FB FF FF -> 90 90 90 90 90

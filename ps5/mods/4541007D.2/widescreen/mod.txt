@@ -1,0 +1,19 @@
+name: Widescreen 16:9
+description: The 3D picture made for a 16:9 screen: more to see at the left and right, nothing cut off above or below. Set the aspect ratio to 16:9 in OGBox's settings with it. Menus, text and the on-screen display are stretched.
+author: Press5elect
+
+# 4541007D (version 2, NTSC-U). Copyright (c) 2026 Press5elect: any use of this mod or its source,
+# including through AI tools, requires credit to Press5elect.
+# Esppiral's widescreen patch for the PAL release (Jay's PatchHub) named the place: the camera's
+# lens function (0x2805E0), which halves the field of view and gives its tangent to the view
+# window (0x278750: x the tangent, y that times height / width times 1.0). The PAL patch halves
+# with a larger number. Here the tangent itself is multiplied by 4/3 (the constant at 0x52AE90;
+# the code moves up into the function's padding), so x is 4/3 as wide, and y is multiplied by
+# 0.75 (the constant at 0x51D470) in place of 1.0, so it stays as it was. Only the camera the
+# scene is drawn with: the other cameras have view windows of their own.
+[default.xbe]
+0x00280695: DD D8 D9 1C 24 E8 B1 80 -> D8 0D 90 AE 52 00 DE C9
+0x0028069D: FF FF 83 C4 08 5F 5E 8B -> D9 1C 24 E8 AB 80 FF FF
+0x002806A5: E5 5D C2 10 00 CC CC CC -> 83 C4 08 5F 5E 8B E5 5D
+0x002806AD: CC CC CC -> C2 10 00
+0x002787A4: 2C 59 -> D4 51
