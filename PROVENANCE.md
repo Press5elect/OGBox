@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.1.6.
+This record is current to OGBox 1.1.7.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's, `tiers16` for 1.1.3's, `tiers17` for 1.1.4's, `tiers18` for 1.1.5's and `tiers19` for 1.1.6's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's, `tiers16` for 1.1.3's, `tiers17` for 1.1.4's, `tiers18` for 1.1.5's, `tiers19` for 1.1.6's and `tiers20` for 1.1.7's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -208,6 +208,13 @@ The following components contain OGBox's own PS5 implementation work, written by
   a video mode set with half its rows' pitch (D3D's field rendering) shows each frame's top half
   at the display's height (`hw/xbox/hle/pb/pbdraw.c` `mode_size`, `shown_part`), and the alpha
   test compares in 8-bit steps as the NV2A does (`hw/xbox/hle/shader/psh.c`, `ff_gen.c`).
+- **Targets' images on the GPU** (1.1.7), in hakuX-native `tiers20` and the patch: a part of a target
+  sampled as a texture, and vertex arrays read from a target's pixels, copied by the GPU with no wait
+  (`hw/xbox/hle/pb/pbdraw.c`), a scaled target's readback in one pass (`hw/xbox/hle/vk/zread.c`), and
+  parts of scaled targets kept inside their edges (`hw/xbox/hle/shader/psh.c`).
+- **Three fixes in RADV's PS5 winsys** (1.1.7): `ps5/patches/mesa-27/0027` to `0029`, from Cemu-PS5
+  (also by Press5elect): the GPU's marker read first, waits that end soon after the GPU does, and AGC
+  called from a thread of its own.
 - **The RADV merge with Mesa main** (1.0.5): `ps5/patches/mesa-27/0025`, the merge of Mesa main up
   to `05eb1dc97c0` (2026-11-20) into the PS5 RADV with its 16 conflicts resolved, the PS5 code
   adapted to upstream's changed interfaces (the null SGPR destination kept off for the PS5's GPU),

@@ -6,6 +6,7 @@ fixed, what was tested on a PS5, the installation steps, and the build's version
 
 | Release | Date | Main points |
 | --- | --- | --- |
+| [`v1.1.7`](v1.1.7.md) | 2026-12-27 | Faster above the original resolution; lights, shadows and flicker fixed in several games; a freeze on skipping a cutscene fixed; 30, 60 and 120 fps, widescreen and sharp picture mods |
 | [`v1.1.6`](v1.1.6.md) | 2026-12-26 | Games no longer stay at the loading screen with the display at 60 Hz (the default); sticks inverted left and right |
 | [`v1.1.5`](v1.1.5.md) | 2026-12-25 | Quick setup presets and regrouped settings; most settings change a running game; no lines between the tiles of 2D games; picture and sound closer to the console |
 | [`v1.1.4`](v1.1.4.md) | 2026-12-17 | Sega Chihiro games; 60 and 120 fps mods; `4D530036` drawn full screen |

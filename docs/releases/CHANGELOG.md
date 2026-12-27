@@ -6,6 +6,10 @@ installation, the build's versions and checksum) are its page in this folder: se
 
 ## 1.1.7
 
+Added
+- Mods for `4541007D.2`: a steady 30 fps, 60 fps, widescreen 16:9 and a sharp picture.
+- Mods for `4D4A0009.1`: a steady 30 fps, 60 fps and 120 fps.
+
 Fixed
 - A game could freeze for good when Start skipped a cutscene: its search for free memory never ended. (#69)
 - Small things on the ground, such as planks, could flicker between their own colour and the fog's. (#72)
