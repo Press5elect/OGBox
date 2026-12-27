@@ -6,6 +6,9 @@ installation, the build's versions and checksum) are its page in this folder: se
 
 ## 1.1.9
 
+Added
+- A mod for `4B4E001F.1`: 60 fps.
+
 Changed
 - When OGBox's file of certificates (`cacert.pem`) is missing or damaged, as after an FTP copy in text mode, OGBox
   says so and what to do. It asked whether the console was online.
