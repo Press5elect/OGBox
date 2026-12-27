@@ -15,6 +15,8 @@ Fixed
 - A game's picture could sit at the left of the screen, with a black bar at its right.
 - Characters had no shadow, and scenery could not hide them, in a game that draws its rooms as finished
   pictures.
+- A game that copies its picture many times a frame through memory it also uses for depth ran slowly at high
+  internal resolutions.
 
 ## 1.1.6
 
