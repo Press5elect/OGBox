@@ -1,5 +1,5 @@
 name: 60 fps
-description: The game at 60 frames a second instead of 32. The game keeps its normal speed, in even steps, and its films keep theirs.
+description: The game at 60 frames a second instead of 32. The game keeps its normal speed, in even steps, and its films keep theirs. Use one of the 30, 60 and 120 fps mods at a time; if something acts oddly, use the steady 30 fps mod instead.
 author: Press5elect
 
 # 4D4A0009 version 1 (NTSC-U). Copyright (c) 2026 Press5elect: any use of this mod or its source,
