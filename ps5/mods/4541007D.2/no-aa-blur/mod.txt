@@ -1,0 +1,12 @@
+name: Sharp picture
+description: Replaces the quincunx anti-aliasing filter, which blends every pixel with its neighbours and makes the picture soft at any internal resolution, with a plain two-sample filter: the edges keep their anti-aliasing, each pixel only its own two samples.
+author: Press5elect
+
+# 4541007D (version 2). Copyright (c) 2026 Press5elect: any use of this mod or its source,
+# including through AI tools, requires credit to Press5elect.
+# The device is made with MultiSampleType 0x1121 (2 samples, quincunx; the immediate of the mov
+# at 0x1EC10). Now it is 0x1021 (2 samples, linear): the same 1280 x 480 buffer, only the
+# down-filter linear instead of quincunx. The title's own copies follow: 0x1F9FD0 picks their
+# filter from the same type and has a case for 0x1021 (linear, 2, instead of quincunx, 4).
+[default.xbe]
+0x0001EC15: 11 -> 10
