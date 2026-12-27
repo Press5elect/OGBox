@@ -11,6 +11,8 @@ Fixed
 - Small things on the ground, such as planks, could flicker between their own colour and the fog's. (#72)
 - With shaders compiled in the background, scenery could vanish for a moment and a plain colour show in its
   place, although nothing new had come into view. This happens less often now. (#72)
+- Characters had no shadow, and scenery could not hide them, in a game that draws its rooms as finished
+  pictures.
 
 ## 1.1.6
 
