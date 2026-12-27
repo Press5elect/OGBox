@@ -67,6 +67,14 @@ Press5elect), applied after `0019`:
   settle loop log their times (`wsi/videoout: ... ms`). Nothing else changes. (Test build GT also
   skipped the configure when OGBox started itself again with the output still at 119.88 Hz: the
   console's log showed the output back at 59.94 Hz at every start, so that was taken out.)
+- `0027-ps5-completed-not-ahead-of-the-gpu.patch`: the marker the GPU writes is read before the last
+  submitted number. Read after it, with another thread submitting in between, "completed" could run
+  2^32 ahead for good, and no wait waited any more (Cemu-PS5's 0039). Always on.
+- `0028-ps5-waits-end-soon-after-the-gpu.patch`: a wait past 1.5 ms sleeps a sixteenth of the time
+  waited, 50 us to 1 ms, where it slept 1 ms each time (Cemu-PS5's 0005). `RADV_PS5_WAIT_SLEEP_US`
+  is the longest sleep.
+- `0029-ps5-agc-on-its-own-thread.patch`: `sceAgcDriverSubmitDcb` is called by a thread of its own
+  (Cemu-PS5's 0031). `RADV_PS5_SUBMIT_THREAD=0` calls it in place.
 
 Crux2's `0023-ps5-top-down-direct-memory.patch` is not taken: it changes the same allocation code
 as `0018` and does not apply over it. Crux2's `0020` is OGBox's `0019` (the same content).
