@@ -112,6 +112,19 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
   - Its sound tests add nothing to the nine findings above; three of them are confirmed by its console measurements (24-bit samples top-aligned, the DLS2 curve, a straight scratch node ignoring its base word).
 - Same as ours: Insignia's DNS address, a disc's first region (North America, Japan, Europe), the refurbishment record, disc and disk reads answered late.
 
+## `4B4E001F.1`: 60 fps mod (waits for the owner's test; not pushed)
+
+Asked for: the title at 60 fps with everything at its normal speed. The mod is `ps5/mods/4B4E001F.1/60fps/mod.txt`, a local commit above this one and in the ZIP the owner has. It is pushed when the owner has tested it, on 1.1.7; no build is needed.
+
+- **How the title keeps time**: one fixed step a picture, no skipping. `0x157C30` returns the rate (int at `0x269778`), `0x157C40` its inverse; about 625 places ask, so most of the game follows the rate by itself. The present interval is `0xFB92F0`; the animation clock (`0xB134E8`, set at `0x33F03`) and the monsters' step (`0x2A6B04`-`0C`) are separate.
+- **What didn't follow**: timers counted in pictures (doubled), fixed steps a picture (halved), damping (square root), blends (1 - sqrt(1 - t)), a rate's own steps (a quarter), every Nth picture (every 2Nth). The monsters' wobble and spring `0x27A70` (38 callers) is rewritten in place and still returns the new position. The companion's speed (`+0x158`) is halved where it is used.
+- **Room for code**: only the `int3` padding between functions. Functions that seem to have no callers are not free: `0x1822F0` is reached through a table and crashed the start.
+- **Films**: the loop shows a picture only when the film has a new one. 136 and 135 pictures in 5 s, without and with the mod.
+- **Checked on the PC, 30 against 60 over equal game time**: forest and apartment (standing, walking, stopping: positions within a few units, nothing in memory left at double speed but counters that are compared with the rate), title and difficulty menus, new game's texts and camera moves up to the bedroom.
+- **Not run on the PC, only read and calculated**: monsters, combat, the companion, cars in the street, sway in look-out scenes, menu key repeat, most in-game cutscenes. The two savestates have none of them near.
+- **Left alone, unsure**: `0x680C0`, `0x683D7`, `0x69292` (a factor from 1 to 2 that seems to change on hits), `0x148890` (a slow fade), `0xA6BBD`, chances drawn once a picture.
+- A savestate made without the mod keeps the old code: test from a fresh start or a memory card save.
+
 ## Build JO: performance: `4541007D.2` waiting for the GPU, and what Cemu-PS5 has for OGBox (core `wg-iy` `44dd5558d3`, pushed; Mesa patches `0027`-`0029`; OGBox `a6acce5`)
 
 ZIP sha256 `eb95db6e39d4095eb0b3aeb9b5c8dd88dafe1a5f1d1be81976cdd5d009f35ef3`, identity `cc78013fa57e0c8c`, version 1.1.7, in `dist/test-JO/`. Against JN's ZIP `eboot.bin`, the changelog, the import list and the two licence files with the component revisions differ; new are the three `4541007D.2` mods already on `main` (348 entries, the startup video in). Console build clean (0 errors); 16 PC groups exit 0.
@@ -1345,6 +1358,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 
 ## Open tasks
 
+- **`4B4E001F.1` at 60 fps**: the mod is made and waits for the owner's test (section "`4B4E001F.1`: 60 fps mod"). Savestates near monsters and with the companion would let it be measured on the PC.
 - **Release 1.1.7 is published** (the owner, 2026-12-27): tag `v1.1.7` on `df88583feddd`, the ZIP and its `.sha256` only. Read back: the downloaded ZIP is ours byte for byte, the release check passes on it, the body is `docs/releases/v1.1.7.md` as committed, no game named; #69 and #72 are closed. The commit on `main` is `df88583feddd` (on `b9975e9`, one commit, merged into the work branch; **pushed to `main`**), core `tiers20` = `44dd5558d3` (pushed). `dist/release-v1.1.7/OGBox-v1.1.7.zip` was built from it, clean: identity `1ffe23697192c7fe`, SHA-256 `e5921ed0e1fae4abc31443425bfa9f9daef387f8dd47f650a12249864133283f`, 348 entries, the release check passes. Notes: `docs/releases/v1.1.7.md`.
 - **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
 - **Build JG is confirmed** by the owner.
