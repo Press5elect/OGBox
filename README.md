@@ -7,7 +7,15 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.1.6:**
+**What's new in 1.1.7:**
+- Games that reuse their own picture run faster, most of all at high internal resolutions.
+- Fixed: lights shining through walls, missing character shadows, flickering objects on the ground, a
+  black bar beside the picture, a smeared edge above the original resolution, and a freeze when a
+  cutscene was skipped.
+- New mods: 30 and 60 fps, widescreen and a sharp picture for `4541007D.2`; 30, 60 and 120 fps for
+  `4D4A0009.1`.
+
+**From 1.1.6:**
 - Games no longer stay at "Starting the game" with the display at 60 Hz, the default setting.
 - Either stick can be inverted left and right too, not only up and down.
 
@@ -20,8 +28,8 @@ and it was called PSHakuX up to version 0.1.5.
 - Picture and sound closer to the console: video colours, fog, blending, sound streams and loops.
 - `4D53006D`'s focus mode, `55530041`'s menu fade and `43430010`'s flicker fixed.
 
-**Latest release: [v1.1.6](https://github.com/Press5elect/OGBox/releases/tag/v1.1.6).** Download
-`OGBox-v1.1.6.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.1.7](https://github.com/Press5elect/OGBox/releases/tag/v1.1.7).** Download
+`OGBox-v1.1.7.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -37,7 +45,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.1.6 is the twenty-fifth public release, after a long run of
+This is **experimental** software. 1.1.7 is the twenty-sixth public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 

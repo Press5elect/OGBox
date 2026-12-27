@@ -6,6 +6,10 @@ installation, the build's versions and checksum) are its page in this folder: se
 
 ## 1.1.7
 
+Added
+- Mods for `4541007D.2`: a steady 30 fps, 60 fps, widescreen 16:9 and a sharp picture.
+- Mods for `4D4A0009.1`: a steady 30 fps, 60 fps and 120 fps.
+
 Fixed
 - A game could freeze for good when Start skipped a cutscene: its search for free memory never ended. (#69)
 - Small things on the ground, such as planks, could flicker between their own colour and the fog's. (#72)
@@ -15,6 +19,12 @@ Fixed
 - A game's picture could sit at the left of the screen, with a black bar at its right.
 - Characters had no shadow, and scenery could not hide them, in a game that draws its rooms as finished
   pictures.
+- A game that copies its picture many times a frame through memory it also uses for depth ran slowly at high
+  internal resolutions.
+- The same game waited for the graphics processor twice in every frame, at any resolution.
+- Above the original resolution, a smeared band could show along the right and bottom edges of the picture.
+- Reading a picture back into memory above the original resolution takes one step, not up to thousands.
+- Waits for the graphics processor end sooner after it is done, and could, very rarely, stop waiting at all.
 
 ## 1.1.6
 
