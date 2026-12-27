@@ -17,6 +17,10 @@ Fixed
   pictures.
 - A game that copies its picture many times a frame through memory it also uses for depth ran slowly at high
   internal resolutions.
+- The same game waited for the graphics processor twice in every frame, at any resolution.
+- Above the original resolution, a smeared band could show along the right and bottom edges of the picture.
+- Reading a picture back into memory above the original resolution takes one step, not up to thousands.
+- Waits for the graphics processor end sooner after it is done, and could, very rarely, stop waiting at all.
 
 ## 1.1.6
 
