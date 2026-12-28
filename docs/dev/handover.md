@@ -161,12 +161,15 @@ is not used on 14.xx, so the title is placed at random at each start. The takeov
 - **Two more logs from that console (`398b0281`, `3994adee`, 2026-12-28): the game runs, the hard disk refuses it.** `5345000A` boots (97 kernel
   calls), then creating `Partition1/UDATA/5345000a/TitleMeta.xbx` in `/data/ogbox/hdd` fails with EACCES and the title asks for the dashboard
   (reason 1), the same in both runs. The folders on the way open; the emulator's own journal in the same hard disk folder is written. Placement,
-  helper and GPU are fine: this is not a firmware 14 fault as far as the logs show. Why it is refused isn't in them (owner and rights weren't
-  logged): the folder or a file of that name may come from a copy or another user of the console. No other log so far has this refusal.
-  **Core branch `wg-rights`** (one commit on `wg-aslr` `f16a902a1a`, local, not pushed, in no build): after EACCES under the hard disk's root the
-  rights of the folder and the file are opened (0777, 0666), the open is tried once more, and owner, rights and the process's user are logged
-  (`native/kernel/io_hostfd.h` `host_allow`; test `tests/native/linux/hostfd.c`, run as an ordinary user). It can't help where chmod is refused as well.
-  To try without a build: rename `/data/ogbox/hdd` over FTP and start the game; OGBox makes a new one.
+  helper and GPU are fine: this is not a firmware 14 fault as far as the logs show. The tester copied nothing: OGBox made the folders. The core
+  made them 0775 and files 0664, less the umask (the cache folders are 0777 since 0.0.9, these never were), so only the user that made them
+  writes there. OGBox is one user of the console with its helper and another without, and this tester's first log (1.1.6) is of a start
+  without it. So most likely a start without the helper made them; not proven, owner and rights aren't in the logs.
+  **Core branch `wg-rights`** (`35f91f3b0a`, `ae4b8a83dd` on `wg-aslr` `f16a902a1a`, local, not pushed, in no build): what the core makes on the hard
+  disk is 0777 and 0666, past the umask (the EEPROM's file too); after EACCES the rights of the folder and the file are opened and the open is
+  tried once more, with owner, rights and the process's user logged (`host_mkdir`, `host_allow`; test `tests/native/linux/hostfd.c`, run as an
+  ordinary user; a game's start with umask 077). Folders already refused are helped only where the console lets OGBox change them.
+  To try without a build: chmod 777 on `/data/ogbox/hdd` with all in it, or rename it over FTP: OGBox makes a new one.
 - **Before that log, only a 14.xx console could show:** whether sceKernelVirtualQuery lists the module's segments there,
   whether the relaunch gets new addresses (kstuff's behaviour, not measured), and that games run.
 - **Not explained:** a photo from another start shows a SIGSEGV at `0xfd000140` (an NV2A register) from
