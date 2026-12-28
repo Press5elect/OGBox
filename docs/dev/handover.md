@@ -116,6 +116,20 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
 
 **On `main` since 2026-12-28** as one commit, without `4B4E001F.1`'s mod; hakux-native `wg-aslr` itself is not pushed (`ps5.patch` holds its change).
 
+**Build JR** (replaces JQ; OGBox `1d19740` = local branch `test-JR`; its fixes are `69aa807`, pushed; core `wg-rights` `e40259ca63`, pushed): ZIP sha256
+`a6fa736535b28db3f7c5da8367d646c6d57e444d7b06100dfafce49e6a14cfb9`, identity `4f0715f1fbb6ce8c`, version 1.1.8, in `dist/test-JR/`. Not run on any console yet. New against JQ:
+- the hard disk's folders and files open to all, a refused one opened and tried again (below);
+- leaving a game in the middle of its save lets it go on, without the controller, until the save is whole, 10 s at most (`leaveAfterWrites`,
+  `pshx_core_saving`, core `nc_io_saving`: a file on E: written and open, quiet for less than 2 s, or any write there in the last 0.5 s);
+  before, a pause between two of a save's writes counted as done. The rule is tested on the PC, the exit itself only on a console;
+- a log kept in memory is written when a game leaves by itself in its first 60 s;
+- the two payloads' startup code (`crt-firmware-14.patch`, `crt/rtld.c`): closing the libraries read the list's next entry from the one just
+  freed (a use after free, reproduced on the PC with the old code, gone with the new);
+- `4B4E001F.1`'s mod in its sixth version (JQ: the fourth).
+Console build 0 errors, 16 PC groups exit 0, `cpu_native_test` passes, 351 entries with the startup video, no new import.
+To check on a console: `5345000A` on the 14.10 console starts (else the log's `refused:` lines); a game left right after it began to save; both helpers still answer
+(`elevation ok`, fast writes `in use`); the mod.
+
 **Build JQ** (replaces JP; OGBox `8db9c56` = local branch `test-JQ`, not pushed): JP + the two payloads' fix below. ZIP sha256 `682f4d1b4e1ddb1aa602d0e3311cdbb8a882879a0e5b66c60b6e323f588fe203`, identity `8a4b161da9efcae7`, version 1.1.8, in `dist/test-JQ/`. Against JP only `eboot.bin`, the two payloads, the changelog and the two component lists differ. Console build 0 errors, 16 PC groups exit 0. Not run on any console yet.
 
 JP: ZIP sha256 `50afac2e1512d07169bb00ad74b559ef3a302b3e33db6ebd557f4c318e1e0fda`, identity `6d9505ed3ca51c06`, version 1.1.8, in `dist/test-JP/`. New against JO: the fix below and `4B4E001F.1`'s 60 fps mod (fourth version). 351 entries, the startup video in, console build 0 errors, 16 PC groups exit 0. Not run on any console yet.
@@ -165,7 +179,7 @@ is not used on 14.xx, so the title is placed at random at each start. The takeov
   made them 0775 and files 0664, less the umask (the cache folders are 0777 since 0.0.9, these never were), so only the user that made them
   writes there. OGBox is one user of the console with its helper and another without, and this tester's first log (1.1.6) is of a start
   without it. So most likely a start without the helper made them; not proven, owner and rights aren't in the logs.
-  **Core branch `wg-rights`** (`35f91f3b0a`, `ae4b8a83dd` on `wg-aslr` `f16a902a1a`, local, not pushed, in no build): what the core makes on the hard
+  **Core branch `wg-rights`** (`35f91f3b0a`, `ae4b8a83dd` on `wg-aslr` `f16a902a1a`, in build JR): what the core makes on the hard
   disk is 0777 and 0666, past the umask (the EEPROM's file too); after EACCES the rights of the folder and the file are opened and the open is
   tried once more, with owner, rights and the process's user logged (`host_mkdir`, `host_allow`; test `tests/native/linux/hostfd.c`, run as an
   ordinary user; a game's start with umask 077). Folders already refused are helped only where the console lets OGBox change them.
@@ -193,7 +207,7 @@ is not used on 14.xx, so the title is placed at random at each start. The takeov
 
 ## `4B4E001F.1`: 60 fps mod (waits for the owner's test; not pushed)
 
-Asked for: the title at 60 fps with everything at its normal speed. The mod is `ps5/mods/4B4E001F.1/60fps/mod.txt`, a local commit above this one. **The sixth version is the current one**; test build JQ still carries the fourth, so the owner gets the mod as a folder of its own. It is pushed when the owner has tested it; no build is needed.
+Asked for: the title at 60 fps with everything at its normal speed. The mod is `ps5/mods/4B4E001F.1/60fps/mod.txt`, a local commit above this one. **The sixth version is the current one**; test build JR carries it. It is pushed when the owner has tested it.
 
 - **How the title keeps time**: one fixed step a picture, no skipping. `0x157C30` returns the rate (int at `0x269778`), `0x157C40` its inverse; about 625 places ask, so most of the game follows the rate by itself. The present interval is `0xFB92F0`; the animation clock (`0xB134E8`, set at `0x33F03`) and the monsters' step (`0x2A6B04`-`0C`) are separate.
 - **What didn't follow**: timers counted in pictures (doubled), fixed steps a picture (halved), damping (square root), blends (1 - sqrt(1 - t)), a rate's own steps (a quarter), every Nth picture (every 2Nth). The monsters' wobble and spring `0x27A70` (38 callers) is rewritten in place and still returns the new position. The companion's speed (`+0x158`) is halved where it is used.
@@ -1464,7 +1478,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 
 ## Open tasks
 
-- **Firmware 14.xx: games don't start** (**on `main`** since 2026-12-28, the owner's word, a tester has since said a 1.1.8 test build works on 14.23, without a log; logs from 14.10 show a game starting there; version 1.1.8, no release; without `4B4E001F.1`'s mod, which the owner tests longer): both fixes in build JQ (section "Build JP"). On 14.10 a game starts, but leaves because its save folder can't be written (section "Build JP"): waits for the tester's try with a new hard disk folder; core branch `wg-rights` holds a remedy for the next build.
+- **Firmware 14.xx: games don't start** (**on `main`** since 2026-12-28, the owner's word, a tester has since said a 1.1.8 test build works on 14.23, without a log; logs from 14.10 show a game starting there; version 1.1.8, no release; without `4B4E001F.1`'s mod, which the owner tests longer): both fixes in build JQ (section "Build JP"). On 14.10 a game starts, but leaves because its save folder can't be written (section "Build JP"): waits for the tester's result with build JR, or with a new hard disk folder.
 - **`4B4E001F.1` at 60 fps**: the mod's sixth version (camera, Henry's path, the dogs' attacks and dodges) waits for the owner's test (section "`4B4E001F.1`: 60 fps mod"). A savestate with the companion would let that part be measured on the PC.
 - **Release 1.1.7 is published** (the owner, 2026-12-27): tag `v1.1.7` on `df88583feddd`, the ZIP and its `.sha256` only. Read back: the downloaded ZIP is ours byte for byte, the release check passes on it, the body is `docs/releases/v1.1.7.md` as committed, no game named; #69 and #72 are closed. The commit on `main` is `df88583feddd` (on `b9975e9`, one commit, merged into the work branch; **pushed to `main`**), core `tiers20` = `44dd5558d3` (pushed). `dist/release-v1.1.7/OGBox-v1.1.7.zip` was built from it, clean: identity `1ffe23697192c7fe`, SHA-256 `e5921ed0e1fae4abc31443425bfa9f9daef387f8dd47f650a12249864133283f`, 348 entries, the release check passes. Notes: `docs/releases/v1.1.7.md`.
 - **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
