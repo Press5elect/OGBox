@@ -11,6 +11,12 @@ Fixed
   OGBox at random addresses there, which could be in the middle of the Xbox's memory.
 - Firmware 14.00 to 14.42: OGBox could not leave its sandbox (USB drives, all of `/data`) or use fast writes: its
   two helpers did not know these firmware versions and ended at once.
+- A game could leave at once ("The game left"): its save folder was open only to the user of the console that
+  had made it, and OGBox is another user with its helper than without. What the emulated hard disk holds is open
+  to all now; where a folder or file is refused, OGBox opens it and tries again.
+- Leaving a game in the middle of its save waits until the save is whole (10 seconds at most).
+- The boot log is kept when a game leaves within its first minute.
+- OGBox's two helpers could end with a memory fault as they closed.
 
 ## 1.1.7
 

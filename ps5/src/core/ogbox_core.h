@@ -227,6 +227,9 @@ typedef struct PshxWrites {
     char closing[64], cache_file[64];
 } PshxWrites;
 bool pshx_core_writes(PshxWrites *w);
+/* OGBox 1.1.8: the game runs and is in the middle of its save on the Xbox's hard disk (paused, it was as
+ * the pause began): an exit lets it go on until this says no. */
+bool pshx_core_saving(void);
 
 /* OGBox 1.0.4: how far the start has come, for the loading screen (from the core's own state, as
  * read by its other threads): the HLE GPU taken up by the game (gpu: its push-buffer mode started,

@@ -499,6 +499,7 @@ static void *vcpu_thread(void *arg)
     }
     pshakux_log("core: booted; entering the guest (native CPU, cs 0x33)");
     set_state(PSHX_CORE_RUNNING);
+    const double ran_from = pshakux_uptime();
     nc_core_run(&g_core);
     /* OGBox 1.0.9 (test build GU): Settings > Advanced > "Switch programs without restarting" (NC_XBE_INPLACE=1): the
      * game's next XBE boots in this process. The screen mode (120 Hz), the Vulkan devices and the last
@@ -526,6 +527,7 @@ static void *vcpu_thread(void *arg)
     }
     pshakux_log("core: back from the guest");
     const NcKernel *k = &g_core.kernel;
+    const double ran = pshakux_uptime() - ran_from;
     snprintf(g_message, sizeof(g_message), "%s",
              k->quit ? "The game left (to the dashboard, a reboot or a shutdown)."
              : k->relaunch ? "The game started another XBE: the title starts again with it."
@@ -548,6 +550,13 @@ static void *vcpu_thread(void *arg)
                      fault_write ? "writing" : "reading", fault_va);
             pshakux_log_keep(why);
         }
+    }
+    /* OGBox 1.1.8: a game that leaves in its first minute didn't come up (5345000A, whose save folder the
+     * console refused): the log says why, and kept in memory it was lost */
+    if (k->quit && ran < 60.0 && pshakux_log_in_memory()) {
+        char why[80];
+        snprintf(why, sizeof(why), "the game left %.1f s after its start", ran);
+        pshakux_log_keep(why);
     }
     set_state(k->stop && !k->quit && !k->relaunch ? PSHX_CORE_FAILED : PSHX_CORE_STOPPED);
     pshakux_thread_gone();
@@ -1068,9 +1077,25 @@ bool pshx_core_widescreen(void)
     return g_widescreen;
 }
 
+/* OGBox 1.1.8: since when the game is paused (0: it runs), and when it went on in the middle of a save (its
+ * last write counts from there: it stood still). The front end's thread only. */
+static uint64_t g_paused_ns, g_resumed_ns;
+
 void pshx_core_pause(bool on)
 {
+    if (on && !g_paused_ns) {
+        g_paused_ns = display_now_ns();
+    } else if (!on && g_paused_ns) {
+        g_resumed_ns = nc_io_saving(g_paused_ns, g_resumed_ns) ? display_now_ns() : 0;
+        g_paused_ns = 0;
+    }
     nc_pause_set(on);
+}
+
+bool pshx_core_saving(void)
+{
+    return pshx_core_state() == PSHX_CORE_RUNNING &&
+           nc_io_saving(g_paused_ns ? g_paused_ns : display_now_ns(), g_resumed_ns);
 }
 
 bool pshx_core_arcade(void)
