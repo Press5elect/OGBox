@@ -4,7 +4,11 @@ its main() on any other: the title then waits for an answer that never comes. Fr
 (ps5-payload-dev/sdk, GPL-3.0-or-later, Copyright (C) John Törnblom and its contributors):
   a7685ce, b32801f, 6dfb63e, d981b98, dfcd88c: the kernel's addresses on 14.00 to 14.42
   d9c9519: a loader may leave payload_args->payloadout out
-Used by ps5/tools/build-payload-sdk.sh. Nothing changes on 13.60 and earlier.
+Used by ps5/tools/build-payload-sdk.sh.
+
+OGBox's own (crt/rtld.c): as a payload ends, its libraries are closed along a list whose entry each
+closing frees; the next one was read from the freed entry. Read before now, and the list's ends kept
+right as an entry goes. On every firmware.
 
 --- a/crt/crt.c
 +++ b/crt/crt.c
@@ -101,3 +105,29 @@ Used by ps5/tools/build-payload-sdk.sh. Nothing changes on 13.60 and earlier.
  	  
    default:
      return -ENOSYS;
+--- a/crt/rtld.c
++++ b/crt/rtld.c
+@@ -360,6 +360,12 @@
+     if(it->next) {
+       it->next->prev = it->prev;
+     }
++    if(ctx->children.head == it) {
++      ctx->children.head = it->next;
++    }
++    if(ctx->children.tail == it) {
++      ctx->children.tail = it->prev;
++    }
+ 
+     free(it);
+ 
+@@ -490,7 +496,9 @@
+     return 0;
+   }
+ 
+-  for(rtld_lib_seq_t* it=ctx->children.tail; it; it=it->prev) {
++  // (closing a child frees its entry)
++  for(rtld_lib_seq_t* it=ctx->children.tail, *prev; it; it=prev) {
++    prev = it->prev;
+     if((err=__rtld_lib_close(it->lib))) {
+       return err;
+     }

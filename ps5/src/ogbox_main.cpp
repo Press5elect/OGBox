@@ -1360,6 +1360,7 @@ public:
 		uint64_t cacheFirst{ 0 };    // the cache drives' bytes held when it began (the bar's start)
 		bool cacheLeft{ false };     // CIRCLE: the cache drives' unwritten bytes left (the game copies them again)
 		double syncAlone{ -1.0 };    // 1.0.4: since when only the save sync is left (30 s: the exit goes on)
+		bool saving{ false };        // 1.1.8: the game goes on until its save is whole (10 s at most)
 	} leave;
 	// a small list of choices over a screen (a confirmation, a place, an action)
 	struct Popup {
@@ -2145,20 +2146,31 @@ public:
 	 * (a save among them) and its files' syncs and closes always, a save sync to a share or USB drive
 	 * to the end of the save it is copying, the cache drives' held bytes unless CIRCLE leaves them
 	 * (the game finds those files missing and copies them again). */
+	/* 1.1.8: a game left in the middle of its save (some of the save's writes not asked for yet: nothing
+	 * was on its way to the disk) kept half a save. It goes on, without the controller, until the save is
+	 * whole, then stands still for the rest. */
 	void leaveAfterWrites(const char *what, std::function<void()> then, const char *title = "")
 	{
 		if (leave.active) {
 			return;
 		}
+		const bool saving = !library && pshx_core_saving();
 		PshxWrites w;
 		const bool writing = pshx_core_writes(&w);
 		const bool syncing = ogbox::saveSyncRunning();
-		if (!writing && !syncing) {
+		if (!writing && !syncing && !saving) {
 			then();
 			return;
 		}
 		relaunchAsked = true;   // no second exit meanwhile (the guest's own reboot among them)
-		if (pshx_core_state() != PSHX_CORE_IDLE) {
+		if (saving) {
+			const PshxPad none{};
+			for (int player = 0; player < PAD_PLAYERS; player++) {
+				pshx_core_set_pad(static_cast<unsigned>(player), &none);
+			}
+			pshx_core_pause(false);
+			pshakux_log("ogbox: %s: the game is in the middle of its save: it goes on until that is done", what);
+		} else if (pshx_core_state() != PSHX_CORE_IDLE) {
 			pshx_core_pause(true);
 		}
 		if (syncing) {
@@ -2171,6 +2183,7 @@ public:
 		leave.title = title;
 		leave.since = leave.lastLog = now_seconds();
 		leave.cacheFirst = w.cache_bytes;
+		leave.saving = saving;
 		pshakux_log("ogbox: %s: waiting for the disk first (the game's writes %u, syncs and closes %u, the cache "
 			"drives %.1f MiB held%s)", what, w.writes, w.closes, static_cast<double>(w.cache_bytes) / 1048576.0,
 			syncing ? ", a save sync" : "");
@@ -2195,6 +2208,9 @@ public:
 			}
 			parts.push_back(part);
 		}
+		if (leave.saving && parts.empty()) {
+			parts.push_back("The game is finishing its save");
+		}
 		if (syncing) {
 			parts.push_back("Your saves: the copy under way finishing");
 		}
@@ -2207,7 +2223,7 @@ public:
 			}
 			parts.push_back(part);
 		}
-		const bool cacheOnly = !w.writes && !w.closes && !syncing && w.cache_bytes;
+		const bool cacheOnly = !w.writes && !w.closes && !syncing && !leave.saving && w.cache_bytes;
 		v->title = leave.title.empty() ? "Saving before " + leave.what : leave.title;
 		v->detail.clear();
 		for (size_t i = 0; i < parts.size(); i++) {
@@ -2224,6 +2240,19 @@ public:
 	{
 		if (!leave.active) {
 			return;
+		}
+		if (leave.saving) {
+			const double t = now_seconds() - leave.since;
+			const bool still = pshx_core_saving();
+			if (still && t < 10.0) {
+				return;
+			}
+			leave.saving = false;
+			if (pshx_core_state() != PSHX_CORE_IDLE) {
+				pshx_core_pause(true);
+			}
+			pshakux_log("ogbox: %s: the game's save %s after %.1f s", leave.what.c_str(),
+				still ? "still being written: left" : "done", t);
 		}
 		PshxWrites w;
 		pshx_core_writes(&w);
@@ -2264,7 +2293,7 @@ public:
 	{
 		PshxWrites w;
 		pshx_core_writes(&w);
-		const bool cacheOnly = !w.writes && !w.closes && !ogbox::saveSyncRunning() && w.cache_bytes;
+		const bool cacheOnly = !w.writes && !w.closes && !leave.saving && !ogbox::saveSyncRunning() && w.cache_bytes;
 		if ((pressed & PAD_CIRCLE) && cacheOnly && !leave.cacheLeft) {
 			leave.cacheLeft = true;
 			pshakux_log("ogbox: %s: the cache drives' last %.1f MiB left (CIRCLE)", leave.what.c_str(),

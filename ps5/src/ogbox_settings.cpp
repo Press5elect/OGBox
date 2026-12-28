@@ -590,7 +590,7 @@ std::vector<Option> makeOptions()
 	/* 0.0.7: the boot log kept in memory, written only when something goes wrong (ps5_bootlog.cpp) */
 	o.push_back({ "log_mode", Section::Performance, "Boot log",
 		"Only when something goes wrong: the log is kept in memory and written to ogbox-boot.log only after a crash, a "
-		"failed game, 15 s without a new frame, or the quick menu's Save the Log (no writing to the drive otherwise). "
+		"failed game, a game that leaves in its first minute, 15 s without a new frame, or the quick menu's Save the Log (no writing to the drive otherwise). "
 		"Always written: every line goes to the file as it happens. Takes effect at the next start of OGBox.",
 		{ { "problems", "Only when something goes wrong" }, { "always", "Always written" } }, "problems", false });
 	/* 1.0.4: Settings > Advanced > Diagnostics: two of the core's A/B switches for a test run (coreArgs: the
