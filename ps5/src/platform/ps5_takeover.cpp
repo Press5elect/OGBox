@@ -61,6 +61,8 @@ int sceKernelVirtualQuery(const void* address, int flags, void* info, size_t siz
 const unsigned pshakux_libc_entries[] = {0x10, 0x30, 0x40, 0x50, 0x100, 0x200, 0x210, 0x220, 0x230};
 const unsigned pshakux_libc_entry_count = sizeof(pshakux_libc_entries) / sizeof(pshakux_libc_entries[0]);
 
+extern "C" bool nc_vmhost_gap_fits(uint64_t lo, uint64_t hi) __attribute__((weak));   // native/cpu/vmhost.c
+
 namespace
 {
 
@@ -71,6 +73,8 @@ constexpr uint64_t kLibcDataLo = 0xcc000ull;
 constexpr uint64_t kShadowBytes = kLibcImage - kLibcDataLo; // 0x4c000
 
 int g_done;
+int g_placement; // pshakux_takeover_placement
+uint64_t g_gap_lo, g_gap_hi;
 char g_reason[160] = "not tried yet";
 void (*g_exit_hook)(const char*);
 
@@ -672,6 +676,48 @@ bool Flag(const char* name)
 	return stat(path, &st) == 0;
 }
 
+// 1.1.8: libc.prx is not at 0x80000000: what of the title's is below 4 GiB, and whether the guest's
+// memory can go around it.
+void Placement()
+{
+	uint64_t lo = ~0ull, hi = 0;
+	const int n = ReadRegions();
+	for (int i = 0; i < n; i++)
+	{
+		const Region& g = g_regions[i];
+		if (g.start >= 0x100000000ull || g.end <= 0x10000ull)
+			continue;
+		pshakux_log("placement: 0x%llx-0x%llx p%x f%x \"%s\"", static_cast<unsigned long long>(g.start),
+			static_cast<unsigned long long>(g.end), g.prot, g.flags, Place(g.start, &g));
+		lo = g.start < lo ? g.start : lo;
+		hi = g.end > hi ? g.end : hi;
+	}
+	// (the module list's word for it too, should the query not show an execute-only segment)
+	for (int s = 0; s < g_libc_nsegs; s++)
+	{
+		const ModSeg& m = g_libc_segs[s];
+		if (m.address >= 0x100000000ull)
+			continue;
+		lo = m.address < lo ? m.address : lo;
+		hi = m.address + m.size > hi ? m.address + m.size : hi;
+	}
+	if (hi == 0)
+	{
+		g_placement = 1;
+		pshakux_log("placement: nothing of the title's is below 4 GiB: all of it is the guest's");
+		return;
+	}
+	if (!nc_vmhost_gap_fits)
+		return; // (a build without the native CPU: its memory isn't at the guest's addresses)
+	g_placement = nc_vmhost_gap_fits(lo & ~0xffffull, (hi + 0xffffull) & ~0xffffull) ? 1 : 2;
+	g_gap_lo = lo;
+	g_gap_hi = hi;
+	pshakux_log("placement: 0x%llx-0x%llx is the title's: %s", static_cast<unsigned long long>(lo),
+		static_cast<unsigned long long>(hi),
+		g_placement == 1 ? "the Xbox doesn't use it, the guest's memory goes around it" :
+						   "the Xbox needs it: another start is needed");
+}
+
 int Prepare()
 {
 	volatile int here = 0;
@@ -691,7 +737,10 @@ int Prepare()
 	if (g_libc_at != kHoleLo)
 	{
 		if (g_libc_at)
+		{
+			Placement();
 			SetReason("libc.prx is not at 0x80000000 (0x%llx)", static_cast<unsigned long long>(g_libc_at));
+		}
 		else
 			SetReason("libc.prx is not in the module list");
 		return 0;
@@ -817,6 +866,10 @@ extern "C" int pshakux_takeover_prepare(void)
 		pshakux_log("takeover: done: libc.prx's users point into the eboot; the core maps the guest's window over "
 					"0x80000000 when it starts (the kernel image at 0x80010000), with stubs at libc.prx's old entries");
 	}
+	else if (g_placement == 1)
+	{
+		pshakux_log("takeover: not needed: %s", g_reason);
+	}
 	else
 	{
 		pshakux_log("takeover: NOT done: %s. The 0.1.3 layout stays: the guest's kernel area past libc.prx "
@@ -829,6 +882,49 @@ extern "C" int pshakux_takeover_prepare(void)
 extern "C" int pshakux_takeover_done(void)
 {
 	return g_done;
+}
+
+extern "C" int pshakux_takeover_placement(unsigned long long* lo, unsigned long long* hi)
+{
+	*lo = g_gap_lo;
+	*hi = g_gap_hi;
+	return g_placement;
+}
+
+extern "C" void pshakux_place_again(void)
+{
+	if (g_placement != 2)
+		return;
+	// the arguments as they came, "--placed" and how often in a row this was done first
+	static const char kPlaced[] = "--placed";
+	const char* args[32];
+	char count[16];
+	int n = 0, tries = 0;
+	args[n++] = kPlaced;
+	args[n++] = count;
+	for (int i = 0; i < pshakux_argc() && n < 30; i++)
+	{
+		const char* a = pshakux_argv(i);
+		if (!a || std::strcmp(a, PSHAKUX_RELAUNCHED) == 0)
+			continue;
+		if (std::strcmp(a, kPlaced) == 0)
+		{
+			const char* v = pshakux_argv(++i);
+			tries = v ? std::atoi(v) : 0;
+			continue;
+		}
+		args[n++] = a;
+	}
+	args[n] = nullptr;
+	if (tries >= 12)
+	{
+		pshakux_log("placement: %d starts in a row put something where the Xbox needs its memory: games can't start "
+					"this time", tries);
+		return;
+	}
+	std::snprintf(count, sizeof(count), "%d", tries + 1);
+	pshakux_log("placement: starting again for other addresses (%d of at most 12)", tries + 1);
+	pshakux_relaunch(args);
 }
 
 extern "C" const char* pshakux_takeover_reason(void)

@@ -288,6 +288,12 @@ static void before_exit(const char *why)
 static void choose_window(void)
 {
 #if defined(NC_CPU_NATIVE)
+    unsigned long long gap_lo = 0, gap_hi = 0;
+    if (pshakux_takeover_placement(&gap_lo, &gap_hi) == 1 && nc_vmhost_set_host_gap(gap_lo, gap_hi)) {
+        pshakux_log("core: libc.prx is not at 0x80000000 (0x%llx-0x%llx below 4 GiB): the guest's window is whole, the "
+                    "kernel's area at 0x%08x as on the Xbox", gap_lo, gap_hi, (unsigned)NC_KERNEL_VA);
+        return;
+    }
     if (!pshakux_takeover_done()) {
         if (!nc_window_hole_end) {
             /* built with no hole (PSHAKUX_WINDOW_HOLE_END=0): without the takeover the window's map

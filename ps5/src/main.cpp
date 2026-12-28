@@ -453,6 +453,7 @@ int main(int argc, char **argv)
 		}
 	}
 	platform_init(PS5_TITLE_NAME);
+	pshakux_place_again();   // 1.1.8: libc.prx where the Xbox needs its memory: other addresses
 	ogbox::configureDisplay();   // 0.0.7: 120 Hz / variable refresh, before the display opens
 	// The samples report on std::cout and std::cerr: both reach klog
 	std::cout.rdbuf(std::cerr.rdbuf());

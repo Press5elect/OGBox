@@ -311,6 +311,8 @@ bool readArguments(BootConfig &config)
 		} else if (arg == "--game" && next) {
 			config.gameKey = next;
 			i++;
+		} else if (arg == "--placed" && next) {
+			i++;   // 1.1.8: started again for other addresses (ps5_takeover.cpp counts them)
 		} else if (arg == "--relaunch") {
 			config.options.push_back("relaunch");
 		} else if (arg == "--back") {
