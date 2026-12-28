@@ -119,8 +119,8 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
 JP: ZIP sha256 `50afac2e1512d07169bb00ad74b559ef3a302b3e33db6ebd557f4c318e1e0fda`, identity `6d9505ed3ca51c06`, version 1.1.8, in `dist/test-JP/`. New against JO: the fix below and `4B4E001F.1`'s 60 fps mod (fourth version). 351 entries, the startup video in, console build 0 errors, 16 PC groups exit 0. Not run on any console yet.
 
 **The log's `firmware:` number is not the console's:** the owner's console is on 12.40 and its log says
-13.090. The numbers below (12.59, 13.09, 14.09) are the logs' own; the reporter's true firmware is to be
-asked. That both faults showed in that log fits 14.xx.
+13.090. The numbers below (12.59, 13.09, 14.09) are the logs' own; the reporter's console
+is on 14.10 (told 2026-12-28): both fixes cover it.
 
 A user's log that says firmware 14.09 (OGBox 1.1.6, `5345000A.1`): `libc.prx` at `0xa4708000`, eboot at
 `0x3056964000`. All 76 logs from 12.59 and 13.09 have them at `0x80000000` and `0x3000400000`. The
