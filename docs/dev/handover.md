@@ -157,8 +157,16 @@ is not used on 14.xx, so the title is placed at random at each start. The takeov
   beta 13b, their kstuff build not seen): a game does start and ends at once with OGBox's "The game left" message, and the log was empty.
   Both fit the code: that message (`hakux_core.c`) means the game itself asked for the dashboard, a reboot or a shutdown, so its code ran; and a log
   kept in memory isn't written for that, unless an access violation came less than 10 s before. The tester then set the log to always
-  written, but the file sent holds only a start of OGBox. Needed: the log of the game's own start (the core writes the reason for the dashboard
-  since 1.1.5). A known cause of leaving at once is an Xbox hard disk folder that can't be used; not shown here.
+  written.
+- **Two more logs from that console (`398b0281`, `3994adee`, 2026-12-28): the game runs, the hard disk refuses it.** `5345000A` boots (97 kernel
+  calls), then creating `Partition1/UDATA/5345000a/TitleMeta.xbx` in `/data/ogbox/hdd` fails with EACCES and the title asks for the dashboard
+  (reason 1), the same in both runs. The folders on the way open; the emulator's own journal in the same hard disk folder is written. Placement,
+  helper and GPU are fine: this is not a firmware 14 fault as far as the logs show. Why it is refused isn't in them (owner and rights weren't
+  logged): the folder or a file of that name may come from a copy or another user of the console. No other log so far has this refusal.
+  **Core branch `wg-rights`** (one commit on `wg-aslr` `f16a902a1a`, local, not pushed, in no build): after EACCES under the hard disk's root the
+  rights of the folder and the file are opened (0777, 0666), the open is tried once more, and owner, rights and the process's user are logged
+  (`native/kernel/io_hostfd.h` `host_allow`; test `tests/native/linux/hostfd.c`, run as an ordinary user). It can't help where chmod is refused as well.
+  To try without a build: rename `/data/ogbox/hdd` over FTP and start the game; OGBox makes a new one.
 - **Before that log, only a 14.xx console could show:** whether sceKernelVirtualQuery lists the module's segments there,
   whether the relaunch gets new addresses (kstuff's behaviour, not measured), and that games run.
 - **Not explained:** a photo from another start shows a SIGSEGV at `0xfd000140` (an NV2A register) from
@@ -1453,7 +1461,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 
 ## Open tasks
 
-- **Firmware 14.xx: games don't start** (**on `main`** since 2026-12-28, the owner's word, a tester has since said a 1.1.8 test build works on 14.23, without a log; a log from 14.10 shows OGBox starting there, no game yet; version 1.1.8, no release; without `4B4E001F.1`'s mod, which the owner tests longer): both fixes in build JQ (section "Build JP"). Waits for whether a game runs on 14.10, and what ended the session in that log (section "Build JP").
+- **Firmware 14.xx: games don't start** (**on `main`** since 2026-12-28, the owner's word, a tester has since said a 1.1.8 test build works on 14.23, without a log; logs from 14.10 show a game starting there; version 1.1.8, no release; without `4B4E001F.1`'s mod, which the owner tests longer): both fixes in build JQ (section "Build JP"). On 14.10 a game starts, but leaves because its save folder can't be written (section "Build JP"): waits for the tester's try with a new hard disk folder; core branch `wg-rights` holds a remedy for the next build.
 - **`4B4E001F.1` at 60 fps**: the mod's sixth version (camera, Henry's path, the dogs' attacks and dodges) waits for the owner's test (section "`4B4E001F.1`: 60 fps mod"). A savestate with the companion would let that part be measured on the PC.
 - **Release 1.1.7 is published** (the owner, 2026-12-27): tag `v1.1.7` on `df88583feddd`, the ZIP and its `.sha256` only. Read back: the downloaded ZIP is ours byte for byte, the release check passes on it, the body is `docs/releases/v1.1.7.md` as committed, no game named; #69 and #72 are closed. The commit on `main` is `df88583feddd` (on `b9975e9`, one commit, merged into the work branch; **pushed to `main`**), core `tiers20` = `44dd5558d3` (pushed). `dist/release-v1.1.7/OGBox-v1.1.7.zip` was built from it, clean: identity `1ffe23697192c7fe`, SHA-256 `e5921ed0e1fae4abc31443425bfa9f9daef387f8dd47f650a12249864133283f`, 348 entries, the release check passes. Notes: `docs/releases/v1.1.7.md`.
 - **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
