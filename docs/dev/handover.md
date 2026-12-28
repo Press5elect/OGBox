@@ -114,6 +114,8 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
 
 ## Build JP: firmware 14.00 and later, games don't start (core `wg-aslr` `f16a902a1a`, not pushed; OGBox `ee2261d` = local branch `test-JP`, not pushed)
 
+**On `main` since 2026-12-28** as one commit, without `4B4E001F.1`'s mod; hakux-native `wg-aslr` itself is not pushed (`ps5.patch` holds its change).
+
 **Build JQ** (replaces JP; OGBox `8db9c56` = local branch `test-JQ`, not pushed): JP + the two payloads' fix below. ZIP sha256 `682f4d1b4e1ddb1aa602d0e3311cdbb8a882879a0e5b66c60b6e323f588fe203`, identity `8a4b161da9efcae7`, version 1.1.8, in `dist/test-JQ/`. Against JP only `eboot.bin`, the two payloads, the changelog and the two component lists differ. Console build 0 errors, 16 PC groups exit 0. Not run on any console yet.
 
 JP: ZIP sha256 `50afac2e1512d07169bb00ad74b559ef3a302b3e33db6ebd557f4c318e1e0fda`, identity `6d9505ed3ca51c06`, version 1.1.8, in `dist/test-JP/`. New against JO: the fix below and `4B4E001F.1`'s 60 fps mod (fourth version). 351 entries, the startup video in, console build 0 errors, 16 PC groups exit 0. Not run on any console yet.
@@ -1423,7 +1425,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 
 ## Open tasks
 
-- **Firmware 14.xx: games don't start**: both fixes in build JQ (section "Build JP"). Waits for a log from a 14.xx console: its `placement:` lines, and whether a game runs.
+- **Firmware 14.xx: games don't start** (**on `main`** since 2026-12-28, the owner's word, ahead of the reporter's test; version 1.1.8, no release; without `4B4E001F.1`'s mod, which the owner tests longer): both fixes in build JQ (section "Build JP"). Waits for a log from a 14.xx console: its `placement:` lines, and whether a game runs.
 - **`4B4E001F.1` at 60 fps**: the mod's fourth version (street and head-up display) waits for the owner's test (section "`4B4E001F.1`: 60 fps mod"). A savestate with the companion would let that part be measured on the PC.
 - **Release 1.1.7 is published** (the owner, 2026-12-27): tag `v1.1.7` on `df88583feddd`, the ZIP and its `.sha256` only. Read back: the downloaded ZIP is ours byte for byte, the release check passes on it, the body is `docs/releases/v1.1.7.md` as committed, no game named; #69 and #72 are closed. The commit on `main` is `df88583feddd` (on `b9975e9`, one commit, merged into the work branch; **pushed to `main`**), core `tiers20` = `44dd5558d3` (pushed). `dist/release-v1.1.7/OGBox-v1.1.7.zip` was built from it, clean: identity `1ffe23697192c7fe`, SHA-256 `e5921ed0e1fae4abc31443425bfa9f9daef387f8dd47f650a12249864133283f`, 348 entries, the release check passes. Notes: `docs/releases/v1.1.7.md`.
 - **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
