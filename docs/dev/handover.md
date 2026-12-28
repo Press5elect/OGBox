@@ -147,6 +147,13 @@ is not used on 14.xx, so the title is placed at random at each start. The takeov
   addresses for 14.00 to 14.42, built in by `ps5/tools/build-payload-sdk.sh`; the title's SDK stays as
   pinned. Upstream's later startup code also searches for the IOMMU and quits when it isn't found: left out.
   Sizes, functions and libraries compared; `broker` tests pass; not run on a console.
+- **kstuff-ng (EchoStretch), read 2026-12-28:** `f4d9463` (2026-12-27, on main, after v1.06, in no release yet)
+  turns address randomisation off on 14.00 to 14.42 by another way; v1.06 and earlier leave it on. Its pull request names no
+  console it was tested on. With it libc.prx should be at 0x80000000 again and OGBox takes the takeover's
+  path, never run on 14.xx. Its build script gives the same reason as ours for payloads ending before
+  `main()` on a firmware the SDK doesn't know. Its open issue 142 (14.23, v1.06): the console powers off when homebrew
+  starts, this title and another one named; no log, no answer, so nothing points at OGBox alone.
+- **ShadowMountPlus, read the same day:** firmware 14.00 to 14.42 from 1.7beta13a; nothing on addresses.
 - SwanStationPS5 was read for this: it asks for no fixed addresses, so it has nothing for this case; its
   elevation goes the same way as ours.
 
