@@ -153,9 +153,12 @@ is not used on 14.xx, so the title is placed at random at each start. The takeov
   addresses (libc.prx at `0xce8a0000`, `0xe159c000`, then `0x19e51c000`: nothing below 4 GiB after two more starts, 2 s in
   all); `elevation ok` three times; GPU, display, sound, network and the startup video run. No game was started. The log stops
   after `alive: t=2432 ms`, during the video: the next such line was due 2 s later. No crash report and no `ends: status`, which
-  OGBox writes when it closes itself: it was ended from outside, or the console went down. Not known which.
-  kstuff-ng's issue 142 has a report of the second kind (14.23, v1.06, this title and another); an answer there of 2026-12-28:
-  rebuilding the database and clearing the software cache helped.
+  OGBox writes when it closes itself. The tester said later the same day (elfldr from the same fork as the 14.23 tester's, ShadowMountPlus
+  beta 13b, their kstuff build not seen): a game does start and ends at once with OGBox's "The game left" message, and the log was empty.
+  Both fit the code: that message (`hakux_core.c`) means the game itself asked for the dashboard, a reboot or a shutdown, so its code ran; and a log
+  kept in memory isn't written for that, unless an access violation came less than 10 s before. The tester then set the log to always
+  written, but the file sent holds only a start of OGBox. Needed: the log of the game's own start (the core writes the reason for the dashboard
+  since 1.1.5). A known cause of leaving at once is an Xbox hard disk folder that can't be used; not shown here.
 - **Before that log, only a 14.xx console could show:** whether sceKernelVirtualQuery lists the module's segments there,
   whether the relaunch gets new addresses (kstuff's behaviour, not measured), and that games run.
 - **Not explained:** a photo from another start shows a SIGSEGV at `0xfd000140` (an NV2A register) from
