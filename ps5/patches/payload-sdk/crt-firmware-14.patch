@@ -1,0 +1,103 @@
+The payload SDK's startup code (crt) for OGBox's two payloads, sandbox-elevator.elf and
+write-broker.elf. The pinned SDK is v0.42, which knows firmware up to 13.60 and ends a payload before
+its main() on any other: the title then waits for an answer that never comes. From upstream
+(ps5-payload-dev/sdk, GPL-3.0-or-later, Copyright (C) John Törnblom and its contributors):
+  a7685ce, b32801f, 6dfb63e, d981b98, dfcd88c: the kernel's addresses on 14.00 to 14.42
+  d9c9519: a loader may leave payload_args->payloadout out
+Used by ps5/tools/build-payload-sdk.sh. Nothing changes on 13.60 and earlier.
+
+--- a/crt/crt.c
++++ b/crt/crt.c
+@@ -131,7 +131,10 @@
+   }
+ 
+   // run the actual payload
+-  *payload_args->payloadout = main(argc, argv, environ);
++  err = main(argc, argv, environ);
++  if(payload_args->payloadout) {
++    *payload_args->payloadout = err;
++  }
+ 
+   // run .fini destructors
+   if((err=__rtld_lib_fini(lib))) {
+@@ -153,15 +156,20 @@
+ static int
+ payload_terminate(void) {
+   void (*exit)(int) = 0;
++  int exit_code = 0;
+ 
+   // we are running inside a hijacked process, just return
+   if(kernel_dynlib_dlsym(-1, 0x2001, "sceKernelDlsym")) {
+-    return 0;
++    return exit_code;
++  }
++
++  if(payload_args->payloadout) {
++    exit_code = *payload_args->payloadout;
+   }
+ 
+   // resolve and run exit
+   if(KERNEL_DLSYM(0x2, exit)) {
+-    exit(*payload_args->payloadout);
++    exit(exit_code);
+   }
+ 
+   // should not happend
+@@ -176,7 +184,9 @@
+  **/
+ void
+ payload_exit(int exit_code) {
+-  *payload_args->payloadout = exit_code;
++  if(payload_args->payloadout) {
++    *payload_args->payloadout = exit_code;
++  }
+   __builtin_longjmp(jmpbuf, 1);
+ }
+ 
+@@ -205,14 +215,19 @@
+   payload_args = args;
+ 
+   // init payload runtime
+-  if((*args->payloadout=payload_init(args))) {
++  if((err=payload_init(args))) {
++    if(args->payloadout) {
++      *args->payloadout = err;
++    }
+     return payload_terminate();
+   }
+ 
+   // run payload
+   if(!__builtin_setjmp(jmpbuf)) {
+     if((err=payload_run())) {
+-      *payload_args->payloadout = err;
++      if(args->payloadout) {
++	*args->payloadout = err;
++      }
+     }
+   }
+ 
+--- a/crt/kernel.c
++++ b/crt/kernel.c
+@@ -487,6 +487,22 @@
+     KERNEL_OFFSET_VMSPACE_P_ROOT    = 0x1d0;
+     KERNEL_OFFSET_VMSPACE_VM_PMAP   = 0x2e8;
+     break;
++
++  case 0x14000000:
++  case 0x14100000:
++  case 0x14200000:
++  case 0x14220000:
++  case 0x14230000:
++  case 0x14400000:
++  case 0x14420000:
++    KERNEL_ADDRESS_TEXT_BASE        = KERNEL_ADDRESS_DATA_BASE - 0x0CE0000;
++    KERNEL_ADDRESS_ALLPROC          = KERNEL_ADDRESS_DATA_BASE + 0x28D9EA0;
++    KERNEL_ADDRESS_SECURITY_FLAGS   = KERNEL_ADDRESS_DATA_BASE + 0x0DA4064;
++    KERNEL_ADDRESS_ROOTVNODE        = KERNEL_ADDRESS_DATA_BASE + 0x315B510;
++    KERNEL_ADDRESS_BUS_DATA_DEVICES = KERNEL_ADDRESS_DATA_BASE + 0x20A8878;
++    KERNEL_OFFSET_VMSPACE_P_ROOT    = 0x1d0;
++    KERNEL_OFFSET_VMSPACE_VM_PMAP   = 0x2e8;
++    break;
+ 	  
+   default:
+     return -ENOSYS;

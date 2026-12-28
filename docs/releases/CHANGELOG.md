@@ -9,6 +9,8 @@ installation, the build's versions and checksum) are its page in this folder: se
 Fixed
 - Firmware 14.00 and later: games did not start ("The emulated console couldn't be set up"). The console loads
   OGBox at random addresses there, which could be in the middle of the Xbox's memory.
+- Firmware 14.00 to 14.42: OGBox could not leave its sandbox (USB drives, all of `/data`) or use fast writes: its
+  two helpers did not know these firmware versions and ended at once.
 
 ## 1.1.7
 
