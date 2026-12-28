@@ -112,7 +112,9 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
   - Its sound tests add nothing to the nine findings above; three of them are confirmed by its console measurements (24-bit samples top-aligned, the DLS2 curve, a straight scratch node ignoring its base word).
 - Same as ours: Insignia's DNS address, a disc's first region (North America, Japan, Europe), the refurbishment record, disc and disk reads answered late.
 
-## Firmware 14.00 and later: games don't start (core `wg-aslr` `f16a902a1a`, not pushed; OGBox local, not pushed; no build made)
+## Build JP: firmware 14.00 and later, games don't start (core `wg-aslr` `f16a902a1a`, not pushed; OGBox `ee2261d` = local branch `test-JP`, not pushed)
+
+ZIP sha256 `50afac2e1512d07169bb00ad74b559ef3a302b3e33db6ebd557f4c318e1e0fda`, identity `6d9505ed3ca51c06`, version 1.1.8, in `dist/test-JP/`. New against JO: the fix below and `4B4E001F.1`'s 60 fps mod (fourth version). 351 entries, the startup video in, console build 0 errors, 16 PC groups exit 0. Not run on any console yet.
 
 A user's log from firmware 14.09 (OGBox 1.1.6, `5345000A.1`): `libc.prx` at `0xa4708000`, eboot at
 `0x3056964000`. All 76 logs from 12.59 and 13.09 have them at `0x80000000` and `0x3000400000`. The
@@ -480,6 +482,7 @@ The owner asked for Chihiro support as upstream xbased does it. Upstream: crazyr
 
 | Tag | What | Question |
 | --- | --- | --- |
+| JP (version 1.1.8; ZIP sha256 starts `50afac2e1512d071`, identity `6d9505ed3ca51c06`; replaces JO) | JO + games on firmware 14.xx, where the title's addresses are random, and `4B4E001F.1`'s 60 fps mod (section "Build JP"). OGBox `ee2261d`, core `wg-aslr` `f16a902a1a`. | On 14.xx: do games start, also over several starts of OGBox; on older firmware: everything as before |
 | JO (version 1.1.7; ZIP sha256 starts `eb95db6e39d4095e`, identity `cc78013fa57e0c8c`; branch `claude/quirky-clarke-cb739s`; replaces JN) | JN + `4541007D.2`'s two waits for the GPU a frame gone, scaled readback in one pass, the smeared edge above 1x, and three driver fixes from Cemu-PS5 (section "Build JO"). OGBox `a6acce5`, core `wg-iy` `44dd5558d3`, RTE `d2eada5023`, Mesa `f330fc55405`. Console build clean. | `4541007D.2` at 4x: frame rate, right and bottom edges, glow; other titles: no new freeze, stutter or fault |
 | JN (version 1.1.7; ZIP sha256 starts `0f195bbfed6ac757`, identity `49eaf4e8397fd9e2`; branch `claude/quirky-clarke-cb739s`; replaces JM) | JM + `4541007D.2` faster at high resolutions, its sharp picture mod, and `4D4A0009.1`'s 30 and 120 fps mods (section "Build JN"). OGBox `f940679`, core `wg-iy` `d9deb92d37`, RTE `d2eada5023`. Console build clean. | `4541007D.2` at 4x, with and without the mod; the shadows of `43430001` |
 | JM (version 1.1.7; ZIP sha256 starts `45f52bd7fc097078`, identity `33dabb0589ceae47`; branch `claude/quirky-clarke-cb739s`; replaces JL) | JL + `4541007D.2`'s lights hidden by walls: a D24 shadow buffer's reference depth past 1e7 (section "Build JM"). OGBox `0ac37c7`, core `wg-iy` `1a62fe11c5`, RTE `d2eada5023`. Console build clean. | **Answered: the lights are fixed**; on `main`. Not answered: other titles' D24 shadows |
@@ -1397,7 +1400,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 
 ## Open tasks
 
-- **Firmware 14.xx: games don't start**: fix written, not built (section "Firmware 14.00 and later"). Needs a test build and a log from a 14.xx console.
+- **Firmware 14.xx: games don't start**: fix in build JP (section "Build JP"). Waits for a log from a 14.xx console: its `placement:` lines, and whether a game runs.
 - **`4B4E001F.1` at 60 fps**: the mod's fourth version (street and head-up display) waits for the owner's test (section "`4B4E001F.1`: 60 fps mod"). A savestate with the companion would let that part be measured on the PC.
 - **Release 1.1.7 is published** (the owner, 2026-12-27): tag `v1.1.7` on `df88583feddd`, the ZIP and its `.sha256` only. Read back: the downloaded ZIP is ours byte for byte, the release check passes on it, the body is `docs/releases/v1.1.7.md` as committed, no game named; #69 and #72 are closed. The commit on `main` is `df88583feddd` (on `b9975e9`, one commit, merged into the work branch; **pushed to `main`**), core `tiers20` = `44dd5558d3` (pushed). `dist/release-v1.1.7/OGBox-v1.1.7.zip` was built from it, clean: identity `1ffe23697192c7fe`, SHA-256 `e5921ed0e1fae4abc31443425bfa9f9daef387f8dd47f650a12249864133283f`, 348 entries, the release check passes. Notes: `docs/releases/v1.1.7.md`.
 - **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
