@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.1.7.
+This record is current to OGBox 1.1.8.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's, `tiers16` for 1.1.3's, `tiers17` for 1.1.4's, `tiers18` for 1.1.5's, `tiers19` for 1.1.6's and `tiers20` for 1.1.7's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's, `tiers16` for 1.1.3's, `tiers17` for 1.1.4's, `tiers18` for 1.1.5's, `tiers19` for 1.1.6's, `tiers20` for 1.1.7's and `tiers21` for 1.1.8's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -57,7 +57,8 @@ The following components contain OGBox's own PS5 implementation work, written by
   - a cache drive's writes held in memory and written behind the game (`native/kernel/wback.c` in
     hakuX-native);
   - what is still on its way to the disk (`nc_io_pending` in hakuX-native, `pshx_core_writes` in
-    `ps5/src/core/hakux_core.c`), and the safe exit that waits for it with a bar
+    `ps5/src/core/hakux_core.c`), whether the game is in the middle of its save (1.1.8:
+    `nc_io_saving`, `pshx_core_saving`), and the safe exit that waits for it with a bar
     (`ogbox_main.cpp`);
   - save states' files sharing one descriptor a file (`native/kernel/io.c`);
   - the data folder's USB drive recommendation (`ps5/src/ogbox_storage.cpp`).
@@ -212,6 +213,9 @@ The following components contain OGBox's own PS5 implementation work, written by
   sampled as a texture, and vertex arrays read from a target's pixels, copied by the GPU with no wait
   (`hw/xbox/hle/pb/pbdraw.c`), a scaled target's readback in one pass (`hw/xbox/hle/vk/zread.c`), and
   parts of scaled targets kept inside their edges (`hw/xbox/hle/shader/psh.c`).
+- **Firmware 14** (1.1.8), in hakuX-native `tiers21` and the patch: the guest's memory goes around
+  the title's libraries where the console loads them at random addresses (`native/cpu/vmhost.c`,
+  `ps5/src/platform/ps5_takeover.cpp`).
 - **Three fixes in RADV's PS5 winsys** (1.1.7): `ps5/patches/mesa-27/0027` to `0029`, from Cemu-PS5
   (also by Press5elect): the GPU's marker read first, waits that end soon after the GPU does, and AGC
   called from a thread of its own.
