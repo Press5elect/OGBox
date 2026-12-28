@@ -112,6 +112,35 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
   - Its sound tests add nothing to the nine findings above; three of them are confirmed by its console measurements (24-bit samples top-aligned, the DLS2 curve, a straight scratch node ignoring its base word).
 - Same as ours: Insignia's DNS address, a disc's first region (North America, Japan, Europe), the refurbishment record, disc and disk reads answered late.
 
+## Firmware 14.00 and later: games don't start (core `wg-aslr` `f16a902a1a`, not pushed; OGBox local, not pushed; no build made)
+
+A user's log from firmware 14.09 (OGBox 1.1.6, `5345000A.1`): `libc.prx` at `0xa4708000`, eboot at
+`0x3056964000`. All 76 logs from 12.59 and 13.09 have them at `0x80000000` and `0x3000400000`. The
+source of kstuff-ng for 14.xx says why: its debug-register trap that turns address randomisation off
+is not used on 14.xx, so the title is placed at random at each start. The takeover (libc.prx at
+0x80000000) was then not done, and the reservation of the guest's upper 2 GiB failed on the module.
+
+- **Fallback layout is no way out:** with the window's hole kept (kernel's area at 0x80120000) a title
+  built with the XDK dies at once on the PC (it reads the kernel's header at 0x80010000).
+- **Core:** `nc_vmhost_set_host_gap(lo, hi)`: no hole, nothing taken over, a third reserved range; the
+  gap must be in 0x88000000-0xC0000000 and off the Chihiro's boards (`nc_vmhost_gap_fits`).
+  `guest_pc` doesn't take the gap for guest code. Linux test switch: `NC_HOST_GAP=lo-hi`.
+- **OGBox:** `ps5_takeover.cpp` `Placement()` lists the title's mappings below 4 GiB (log lines
+  `placement:`). None, or all where the Xbox needs nothing: the guest's memory goes around them.
+  Else `pshakux_place_again()` starts the title again (`--placed N`, at most 12 in a row).
+  libc.prx at 0x80000000: as before.
+- **Checked on the PC:** with a mapping at the log's address, `4B4E001F.1` fails to set up without the
+  gap and runs with it (2834 flips); a gap over the Chihiro's boards is refused; `cpu_native_test`
+  passes; the changed files compile with the console build's commands; front end type-checks.
+- **Only a 14.xx console can show:** whether sceKernelVirtualQuery lists the module's segments there,
+  whether the relaunch gets new addresses (kstuff's behaviour, not measured), and that games run.
+- **Not explained:** a photo from another start shows a SIGSEGV at `0xfd000140` (an NV2A register) from
+  guest code, so that start got its memory; that run's log is missing. Also in the log: the loader on
+  9021 accepts the elevation helper but never answers, and the write broker is reset (errno 54); OGBox
+  goes on inside the sandbox.
+- SwanStationPS5 was read for this: it asks for no fixed addresses, so it has nothing for this case; its
+  elevation goes the same way as ours.
+
 ## `4B4E001F.1`: 60 fps mod (waits for the owner's test; not pushed)
 
 Asked for: the title at 60 fps with everything at its normal speed. The mod is `ps5/mods/4B4E001F.1/60fps/mod.txt`, a local commit above this one and in the ZIP the owner has. It is pushed when the owner has tested it, on 1.1.7; no build is needed.
@@ -1368,6 +1397,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 
 ## Open tasks
 
+- **Firmware 14.xx: games don't start**: fix written, not built (section "Firmware 14.00 and later"). Needs a test build and a log from a 14.xx console.
 - **`4B4E001F.1` at 60 fps**: the mod's fourth version (street and head-up display) waits for the owner's test (section "`4B4E001F.1`: 60 fps mod"). A savestate with the companion would let that part be measured on the PC.
 - **Release 1.1.7 is published** (the owner, 2026-12-27): tag `v1.1.7` on `df88583feddd`, the ZIP and its `.sha256` only. Read back: the downloaded ZIP is ours byte for byte, the release check passes on it, the body is `docs/releases/v1.1.7.md` as committed, no game named; #69 and #72 are closed. The commit on `main` is `df88583feddd` (on `b9975e9`, one commit, merged into the work branch; **pushed to `main`**), core `tiers20` = `44dd5558d3` (pushed). `dist/release-v1.1.7/OGBox-v1.1.7.zip` was built from it, clean: identity `1ffe23697192c7fe`, SHA-256 `e5921ed0e1fae4abc31443425bfa9f9daef387f8dd47f650a12249864133283f`, 348 entries, the release check passes. Notes: `docs/releases/v1.1.7.md`.
 - **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
