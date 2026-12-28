@@ -124,7 +124,7 @@ JP: ZIP sha256 `50afac2e1512d07169bb00ad74b559ef3a302b3e33db6ebd557f4c318e1e0fda
 13.090. The numbers below (12.59, 13.09, 14.09) are the logs' own; the reporter's console
 is on 14.10 (told 2026-12-28): both fixes cover it. **A 1.1.8 test build works on
 14.23, by a tester's word (2026-12-28), no log:** one game started and played so far, with kstuff-ng v1.06 and with
-v1.05 of eymenhuda's fork. Whether it was JP or JQ was not said, nor how many starts. 14.10 itself has no result yet.
+v1.05 of eymenhuda's fork. Whether it was JP or JQ was not said, nor how many starts. 14.10: see the log below.
 Not seen in a log: where libc.prx was, `elevation ok`, fast writes `in use`.
 
 A user's log that says firmware 14.09 (OGBox 1.1.6, `5345000A.1`): `libc.prx` at `0xa4708000`, eboot at
@@ -149,7 +149,14 @@ is not used on 14.xx, so the title is placed at random at each start. The takeov
   rebuilt helper answers (`elevation ok`), the rebuilt broker is in use; two runs of `4B4E001F.1` with the
   60 fps mod, no crash. 60 fps but for one scene of about 20 s in the second run: at 6x with 4x MSAA the GPU was up to
   92% busy and the picture shown changed every 50 ms while the counter said 57 to 60; then a film (30 a second).
-- **Only a 14.xx console can show:** whether sceKernelVirtualQuery lists the module's segments there,
+- **JQ on a console with 14.10 (log `b2db4484`, 2026-12-28; the log says 14.090):** the module's segments are listed; each start gets new
+  addresses (libc.prx at `0xce8a0000`, `0xe159c000`, then `0x19e51c000`: nothing below 4 GiB after two more starts, 2 s in
+  all); `elevation ok` three times; GPU, display, sound, network and the startup video run. No game was started. The log stops
+  after `alive: t=2432 ms`, during the video: the next such line was due 2 s later. No crash report and no `ends: status`, which
+  OGBox writes when it closes itself: it was ended from outside, or the console went down. Not known which.
+  kstuff-ng's issue 142 has a report of the second kind (14.23, v1.06, this title and another); an answer there of 2026-12-28:
+  rebuilding the database and clearing the software cache helped.
+- **Before that log, only a 14.xx console could show:** whether sceKernelVirtualQuery lists the module's segments there,
   whether the relaunch gets new addresses (kstuff's behaviour, not measured), and that games run.
 - **Not explained:** a photo from another start shows a SIGSEGV at `0xfd000140` (an NV2A register) from
   guest code, so that start got its memory; that run's log is missing.
@@ -172,7 +179,7 @@ is not used on 14.xx, so the title is placed at random at each start. The takeov
 
 ## `4B4E001F.1`: 60 fps mod (waits for the owner's test; not pushed)
 
-Asked for: the title at 60 fps with everything at its normal speed. The mod is `ps5/mods/4B4E001F.1/60fps/mod.txt`, a local commit above this one. **The fifth version is the current one**; test build JQ still carries the fourth, so the owner gets the mod as a folder of its own. It is pushed when the owner has tested it; no build is needed.
+Asked for: the title at 60 fps with everything at its normal speed. The mod is `ps5/mods/4B4E001F.1/60fps/mod.txt`, a local commit above this one. **The sixth version is the current one**; test build JQ still carries the fourth, so the owner gets the mod as a folder of its own. It is pushed when the owner has tested it; no build is needed.
 
 - **How the title keeps time**: one fixed step a picture, no skipping. `0x157C30` returns the rate (int at `0x269778`), `0x157C40` its inverse; about 625 places ask, so most of the game follows the rate by itself. The present interval is `0xFB92F0`; the animation clock (`0xB134E8`, set at `0x33F03`) and the monsters' step (`0x2A6B04`-`0C`) are separate.
 - **What didn't follow**: timers counted in pictures (doubled), fixed steps a picture (halved), damping (square root), blends (1 - sqrt(1 - t)), a rate's own steps (a quarter), every Nth picture (every 2Nth). The monsters' wobble and spring `0x27A70` (38 callers) is rewritten in place and still returns the new position. The companion's speed (`+0x158`) is halved where it is used.
@@ -187,6 +194,14 @@ Asked for: the title at 60 fps with everything at its normal speed. The mod is `
   - **Head-up display and menus**: almost everything there counts pictures. A counter now goes on only every second picture (`test`/`and` with the picture counter `0xFA0224`), so all the values it is compared with stay as they are: health meter (pulse and shake `0x10FA3C`, `0x10FCDF`; slide `0x14F5C1`), selection brackets (`0x10EC36`), item text box, item list and its arrows, and others from `0x110B75` to `0x127742`. The eye icon's pulse (`0xF79D3`) has half its step instead. Fade-outs whose fade-ins were already right: `0x119E75`, `0x12323D`, `0x123AAD`, `0x1200B0`. Map scrolling `0x11DB3C`-`0x11DCF2`.
   - Compared picture by picture at 30 and 60: eye icon, item bar, brackets, item text, health meter, pause, options, notes. Only read: map scrolling, the results screen's particles (`0x129723`), the item list opened from the notes. The counters in the results screen (`0xCA7FE0`), the map and the item icons (`0xCA3624`) are compared with the rate and are right without a change.
   - A fan or other animation that already runs in a savestate made without the mod keeps its old step until the room is entered again.
+- **Sixth version** (516 patch lines). The 30 fps original is the reference: both rates start from one savestate, with all patches in
+  before the first picture, the random numbers frozen, and timers and running clips converted; then every picture is compared. Found and fixed:
+  the camera's pull into its zone (`0x103715`, 30 % a picture) and its climbing speed (`0x100A86`, distance / picture time, used squared): it swung
+  about twice as far while Henry walked, and his path bent with it (view angle after 2 s 0.307 at 30, 0.272 before, 0.305 now);
+  the dogs' stride and turn per clip section (`0x9026C`, `0x904DC`, twice as fast), how far they can turn in a picture (`0x907E0`), their footstep
+  sound (twice a step); a random push of another creature (`0x884A0`). Henry's walk, run, turns, aiming, pistol and charge and the camera
+  are within about 5 % of 30 fps (a half-pushed stick: 12 %), the dogs' actions start within a picture. A dodge along a wall can catch on a corner at 60 (1 of 6 tries; in the
+  open it is right within 2 %). Not compared: Henry bitten or knocked down, blows landing on a dog. Disc started from cold up to the new game's text.
 - **Fifth version** (498 patch lines), after comparing with the PC port's frame rate unlocker by pezie (no licence: only read for which parts of the game need care, none of its code used). Henry's state was recorded every picture at 30 and 60 with the same buttons:
   - **Blows with a weapon** were wrong in the fourth version: the moment a swing can hit opened 0.42 s after its start instead of 0.24 s and lasted 0.03 to 0.3 s instead of 0.16 s. The action's time is read in 22 places as a clip position at 30 a second (`0x136BDD` to `0x1434CE`), and `0x13AEA6` takes the rate. Now 0.22 s and 0.16 s.
   - **Walking with a raised weapon** hardly moved him: the stick's value is scaled by 30 over the rate (`0x12F6D4`), so limits compared with it are halved (`0x130E4A`, `0x1365F6`, `0x13B6CA`, `0x1333E7`), and the step made from it is doubled again (`0x133BD8`). Now 273 units a second in both.
@@ -1435,8 +1450,8 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 
 ## Open tasks
 
-- **Firmware 14.xx: games don't start** (**on `main`** since 2026-12-28, the owner's word, a tester has since said a 1.1.8 test build works on 14.23, without a log; nothing yet from 14.10; version 1.1.8, no release; without `4B4E001F.1`'s mod, which the owner tests longer): both fixes in build JQ (section "Build JP"). Waits for a log from a 14.xx console: its `placement:` lines, and whether a game runs.
-- **`4B4E001F.1` at 60 fps**: the mod's fifth version (blows, walking with a raised weapon, fades) waits for the owner's test (section "`4B4E001F.1`: 60 fps mod"). A savestate with the companion would let that part be measured on the PC.
+- **Firmware 14.xx: games don't start** (**on `main`** since 2026-12-28, the owner's word, a tester has since said a 1.1.8 test build works on 14.23, without a log; a log from 14.10 shows OGBox starting there, no game yet; version 1.1.8, no release; without `4B4E001F.1`'s mod, which the owner tests longer): both fixes in build JQ (section "Build JP"). Waits for whether a game runs on 14.10, and what ended the session in that log (section "Build JP").
+- **`4B4E001F.1` at 60 fps**: the mod's sixth version (camera, Henry's path, the dogs' attacks and dodges) waits for the owner's test (section "`4B4E001F.1`: 60 fps mod"). A savestate with the companion would let that part be measured on the PC.
 - **Release 1.1.7 is published** (the owner, 2026-12-27): tag `v1.1.7` on `df88583feddd`, the ZIP and its `.sha256` only. Read back: the downloaded ZIP is ours byte for byte, the release check passes on it, the body is `docs/releases/v1.1.7.md` as committed, no game named; #69 and #72 are closed. The commit on `main` is `df88583feddd` (on `b9975e9`, one commit, merged into the work branch; **pushed to `main`**), core `tiers20` = `44dd5558d3` (pushed). `dist/release-v1.1.7/OGBox-v1.1.7.zip` was built from it, clean: identity `1ffe23697192c7fe`, SHA-256 `e5921ed0e1fae4abc31443425bfa9f9daef387f8dd47f650a12249864133283f`, 348 entries, the release check passes. Notes: `docs/releases/v1.1.7.md`.
 - **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
 - **Build JG is confirmed** by the owner.
