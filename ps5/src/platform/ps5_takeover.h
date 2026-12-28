@@ -35,6 +35,17 @@ int pshakux_takeover_prepare(void);
 /// 1 when pshakux_takeover_prepare succeeded.
 int pshakux_takeover_done(void);
 
+/// 1.1.8: the console put the title at random addresses (firmware 14.00 on, where kstuff doesn't
+/// turn that off), so libc.prx is not at 0x80000000 and nothing has to be taken over. 0: it is at
+/// 0x80000000, the takeover's case. 1: the guest's window can be whole but for [*lo, *hi), where the
+/// title's module is (0, 0: nothing of the title's is below 4 GiB). 2: something is where the Xbox
+/// needs its memory: only another start, at other addresses, helps (pshakux_place_again).
+int pshakux_takeover_placement(unsigned long long* lo, unsigned long long* hi);
+
+/// With a placement of 2: starts the title again with the same arguments, at most 12 times in a
+/// row. Returns when it doesn't (placement 0 or 1, the limit, or the console refused).
+void pshakux_place_again(void);
+
 /// Why it was not done (empty when it was).
 const char* pshakux_takeover_reason(void);
 

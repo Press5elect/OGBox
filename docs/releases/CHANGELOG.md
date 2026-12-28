@@ -4,6 +4,12 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.8
+
+Fixed
+- Firmware 14.00 and later: games did not start ("The emulated console couldn't be set up"). The console loads
+  OGBox at random addresses there, which could be in the middle of the Xbox's memory.
+
 ## 1.1.7
 
 Added

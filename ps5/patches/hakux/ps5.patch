@@ -730,6 +730,7 @@ native core's work tree (oldest first; author: subject):
   1a62fe11c5 Claude: psh: a D24 shadow buffer compares with r's own r / q, not cut at 1e7 (4541007D)
   d9deb92d37 Claude: pb: colour words reach a depth buffer at its first use, not its bind (4541007D)
   44dd5558d3 Claude: pb, vk: targets' images reach each other and vertex arrays on the GPU
+  f16a902a1a Claude: vmhost: the guest's memory around a module at a random address
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -42785,10 +42786,10 @@ index 4bab37d21f33284fec257dae3647f097920f331d..1dff56427129df2df36b53aec9ce879c
  /* A SIGBUS (si_code code) in translated guest code: an atomic access the host
 diff --git a/native/cpu/cpu_native.c b/native/cpu/cpu_native.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..3191a3d6e62cee9fd34a5fd15348edf67200bfd2
+index 0000000000000000000000000000000000000000..06562342b4d81ef9aea56117c4d2ca0458e0a3df
 --- /dev/null
 +++ b/native/cpu/cpu_native.c
-@@ -0,0 +1,2272 @@
+@@ -0,0 +1,2275 @@
 +/*
 + * hakuX native core — the guest CPU on an x86-64 host: the title's code runs
 + * natively in 32-bit compatibility mode (cpu.h, cpu_native.h).
@@ -44942,6 +44943,9 @@ index 0000000000000000000000000000000000000000..3191a3d6e62cee9fd34a5fd15348edf6
 +    if (pc - 0x80000000ull < NC_VMHOST_LOW_PAGE && nc_vmhost_window_low_active()) {
 +        return false;
 +    }
++    if (nc_vmhost_in_gap(pc)) {
++        return false;       /* the host's module, among the guest's addresses */
++    }
 +    return pc && pc < (1ull << 32);
 +}
 +
@@ -45818,10 +45822,10 @@ index 0000000000000000000000000000000000000000..0c3c8a338757757c901ca949161d58b8
 +#endif
 diff --git a/native/cpu/vmhost.c b/native/cpu/vmhost.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..1c541bdd6bd6776a8ef6d9b486be3a81678a02e6
+index 0000000000000000000000000000000000000000..d278e95fb5da3c2a41c1f7cf5f0605b9355dc2e2
 --- /dev/null
 +++ b/native/cpu/vmhost.c
-@@ -0,0 +1,969 @@
+@@ -0,0 +1,1032 @@
 +/*
 + * hakuX native core — native CPU backend: the host side of guest memory
 + * (vmhost.h). Linux: memfd_create and mmap. The PS5: the platform layer's
@@ -45888,6 +45892,10 @@ index 0000000000000000000000000000000000000000..1c541bdd6bd6776a8ef6d9b486be3a81
 + * the host says otherwise (nc_vmhost_set_window_hole). */
 +uint32_t nc_window_hole_end = NC_WINDOW_HOLE_END;
 +static bool g_reserved;
++/* What the host keeps between the window and the guest's upper areas
++ * (nc_vmhost_set_host_gap); 0, 0: nothing. */
++static uint64_t g_gap_lo, g_gap_hi;
++static bool g_nothing_taken;
 +
 +void nc_vmhost_set_window_hole(uint32_t end)
 +{
@@ -45899,19 +45907,59 @@ index 0000000000000000000000000000000000000000..1c541bdd6bd6776a8ef6d9b486be3a81
 +    nc_window_hole_end = end;
 +}
 +
++bool nc_vmhost_set_host_gap(uint64_t lo, uint64_t hi)
++{
++    if (g_reserved) {
++        return false;
++    }
++    if (hi > lo) {
++        lo &= ~0xFFFFull;
++        hi = (hi + 0xFFFFull) & ~0xFFFFull;
++        if (!nc_vmhost_gap_fits(lo, hi)) {
++            return false;
++        }
++    } else {
++        lo = hi = 0;
++    }
++    g_gap_lo = lo;
++    g_gap_hi = hi;
++    g_nothing_taken = true;
++    nc_window_hole_end = 0;
++    return true;
++}
++
++bool nc_vmhost_gap_fits(uint64_t lo, uint64_t hi)
++{
++    /* past 128 MiB of RAM in the window, below the page tables' self-map at
++     * 0xC0000000; not where a Chihiro's boards answer */
++    if (lo < 0x88000000ull || hi > 0xC0000000ull) {
++        return false;
++    }
++    return !(lo < 0x92000000ull && hi > 0x90000000ull) && !(lo < 0xA0010000ull && hi > 0xA0000000ull);
++}
++
++bool nc_vmhost_in_gap(uint64_t a)
++{
++    return a >= g_gap_lo && a < g_gap_hi;
++}
++
 +/* The guest's ranges: user space from 0x10000 (below it stays the host's
 + * null guard), and everything from the contiguous window up, its unmappable
 + * start excepted (read at run time: the hole is the host's to set). The
 + * device range (0xFD000000 up) is reserved like the rest and never mapped:
 + * every access faults and is emulated. */
-+#define RANGES 2
++#define RANGES 3
 +static void range(int i, uint64_t *lo, uint64_t *hi)
 +{
 +    if (i == 0) {
 +        *lo = 0x00010000ull;
 +        *hi = 0x80000000ull;
-+    } else {
++    } else if (i == 1) {
 +        *lo = nc_window_hole_end ? nc_window_hole_end : 0x80000000ull;
++        *hi = g_gap_hi ? g_gap_lo : 0x100000000ull;
++    } else {
++        /* past the host's gap (empty without one) */
++        *lo = g_gap_hi ? g_gap_hi : 0x100000000ull;
 +        *hi = 0x100000000ull;
 +    }
 +}
@@ -45928,7 +45976,7 @@ index 0000000000000000000000000000000000000000..1c541bdd6bd6776a8ef6d9b486be3a81
 +#define TAKEN_END 0x80200000ull
 +static bool taken(void)
 +{
-+    return nc_window_hole_end == 0;
++    return nc_window_hole_end == 0 && !g_nothing_taken;
 +}
 +#else
 +#define TAKEN_END 0x80000000ull
@@ -46566,6 +46614,19 @@ index 0000000000000000000000000000000000000000..1c541bdd6bd6776a8ef6d9b486be3a81
 +        nc_log("hakuX-native", "vm: the window's hole from the environment: %08x", nc_window_hole_end);
 +    }
 +#endif
++#if !defined(__PROSPERO__)
++    /* (Linux, for tests too: NC_HOST_GAP=lo-hi, hex.) */
++    unsigned long long glo, ghi;
++    env = getenv("NC_HOST_GAP");
++    if (env && sscanf(env, "%llx-%llx", &glo, &ghi) == 2 && !nc_vmhost_set_host_gap(glo, ghi)) {
++        nc_log("hakuX-native", "vm: the gap %s doesn't fit", env);
++        return false;
++    }
++#endif
++    if (g_gap_hi) {
++        nc_log("hakuX-native", "vm: %08llx-%08llx is the host's: the guest's memory goes around it",
++               (unsigned long long)g_gap_lo, (unsigned long long)g_gap_hi);
++    }
 +    if (nc_window_hole_end && (nc_window_hole_end < 0x80000000u || (nc_window_hole_end & 0xFFFFu))) {
 +        nc_log("hakuX-native", "vm: the window's hole %08x is not a 64 KiB boundary past 0x80000000",
 +               nc_window_hole_end);
@@ -46581,6 +46642,9 @@ index 0000000000000000000000000000000000000000..1c541bdd6bd6776a8ef6d9b486be3a81
 +        if (i == 1 && taken()) {
 +            lo = TAKEN_END;
 +        }
++        if (lo >= hi) {
++            continue;
++        }
 +        if (in_hole(lo, hi) || occupied(lo, hi)) {
 +            nc_log("hakuX-native", "vm: can't reserve guest %08llx-%08llx", (unsigned long long)lo,
 +                   (unsigned long long)hi);
@@ -46592,6 +46656,9 @@ index 0000000000000000000000000000000000000000..1c541bdd6bd6776a8ef6d9b486be3a81
 +        range(i, &lo, &hi);
 +        if (i == 1 && taken()) {
 +            lo = TAKEN_END;
++        }
++        if (lo >= hi) {
++            continue;
 +        }
 +        const size_t len = (size_t)(hi - lo);
 +#if defined(__PROSPERO__)
@@ -46793,10 +46860,10 @@ index 0000000000000000000000000000000000000000..1c541bdd6bd6776a8ef6d9b486be3a81
 +}
 diff --git a/native/cpu/vmhost.h b/native/cpu/vmhost.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..b829b294981995301fa267cbbfca3eefb622740b
+index 0000000000000000000000000000000000000000..0acfa6a0bd2b3e0908628639264e63776265a560
 --- /dev/null
 +++ b/native/cpu/vmhost.h
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,136 @@
 +/*
 + * hakuX native core — native CPU backend: the host side of guest memory.
 + *
@@ -46836,6 +46903,18 @@ index 0000000000000000000000000000000000000000..b829b294981995301fa267cbbfca3eef
 + * MAP_EXCL), in a map of its own. Linux reads NC_WINDOW_HOLE_END (hex) from
 + * the environment, for tests of either layout. */
 +void nc_vmhost_set_window_hole(uint32_t end);
++
++/* A console that loads the title at random addresses (the PS5 from firmware
++ * 14.00 on, where kstuff doesn't turn that off): the title's libc.prx is not
++ * at 0x80000000. The window then has no hole and nothing is taken back: all
++ * of it is reserved and mapped as on a host of our own, but for [lo, hi)
++ * (rounded out to 64 KiB), where the module is and which the guest never
++ * uses (nc_vmhost_gap_fits). lo = hi = 0: the module is outside the guest's
++ * 4 GiB. Before nc_vm_init; false when too late or when it doesn't fit. */
++bool nc_vmhost_set_host_gap(uint64_t lo, uint64_t hi);
++/* Whether the guest can do without [lo, hi). */
++bool nc_vmhost_gap_fits(uint64_t lo, uint64_t hi);
++bool nc_vmhost_in_gap(uint64_t a);
 +
 +/* The host's code entries in the window's first host page: a host that took
 + * the window's start back from a module whose entries other host code still
