@@ -118,7 +118,11 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
 
 JP: ZIP sha256 `50afac2e1512d07169bb00ad74b559ef3a302b3e33db6ebd557f4c318e1e0fda`, identity `6d9505ed3ca51c06`, version 1.1.8, in `dist/test-JP/`. New against JO: the fix below and `4B4E001F.1`'s 60 fps mod (fourth version). 351 entries, the startup video in, console build 0 errors, 16 PC groups exit 0. Not run on any console yet.
 
-A user's log from firmware 14.09 (OGBox 1.1.6, `5345000A.1`): `libc.prx` at `0xa4708000`, eboot at
+**The log's `firmware:` number is not the console's:** the owner's console is on 12.40 and its log says
+13.090. The numbers below (12.59, 13.09, 14.09) are the logs' own; the reporter's true firmware is to be
+asked. That both faults showed in that log fits 14.xx.
+
+A user's log that says firmware 14.09 (OGBox 1.1.6, `5345000A.1`): `libc.prx` at `0xa4708000`, eboot at
 `0x3056964000`. All 76 logs from 12.59 and 13.09 have them at `0x80000000` and `0x3000400000`. The
 source of kstuff-ng for 14.xx says why: its debug-register trap that turns address randomisation off
 is not used on 14.xx, so the title is placed at random at each start. The takeover (libc.prx at
@@ -136,6 +140,10 @@ is not used on 14.xx, so the title is placed at random at each start. The takeov
 - **Checked on the PC:** with a mapping at the log's address, `4B4E001F.1` fails to set up without the
   gap and runs with it (2834 flips); a gap over the Chihiro's boards is refused; `cpu_native_test`
   passes; the changed files compile with the console build's commands; front end type-checks.
+- **JQ on the owner's console (12.40, log `bcffecba`):** libc.prx at 0x80000000, takeover done, as before; the
+  rebuilt helper answers (`elevation ok`), the rebuilt broker is in use; two runs of `4B4E001F.1` with the
+  60 fps mod, no crash. 60 fps but for one scene of about 20 s in the second run: at 6x with 4x MSAA the GPU was up to
+  92% busy and the picture shown changed every 50 ms while the counter said 57 to 60; then a film (30 a second).
 - **Only a 14.xx console can show:** whether sceKernelVirtualQuery lists the module's segments there,
   whether the relaunch gets new addresses (kstuff's behaviour, not measured), and that games run.
 - **Not explained:** a photo from another start shows a SIGSEGV at `0xfd000140` (an NV2A register) from
