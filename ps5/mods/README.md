@@ -92,6 +92,8 @@ disc). OGBox checks what it can against the disc before a mod or a cheat can be 
   limit 1/16, fourth roots, counts every fourth frame), its movies' ms a vblank halved (Press5elect).
 - `4D530051.2/orphan-free-fix`: Conker: Live and Reloaded (v2), a game fix: a texture release that no
   heap owns is skipped instead of crashing the game (Press5elect).
+- `5345000A.1/stale-buffer-fix`: Jet Set Radio Future (USA), a game fix: a character's file buffer is freed
+  once, not twice, so a mission's end no longer reads memory freed by mistake (Press5elect).
 - `4E4D0009.3/60fps`: Breakdown (USA, v3), 60 fps: the game's frame interval 1 vblank instead of 2 (Press5elect).
 - `4E4D0009.3/120fps`: Breakdown (USA, v3), 120 fps for a 120 Hz screen: play at 1 vblank, menus at 2 (60 fps), the
   frame time's floor half a 60 Hz vblank, its movies' ms a vblank halved, held-button repeat, rumble and a HUD

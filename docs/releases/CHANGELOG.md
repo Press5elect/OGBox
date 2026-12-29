@@ -4,6 +4,12 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.9
+
+Fixed
+- 5345000A (USA): a crash as a mission or a talk ended (#76). A character's file buffer was freed twice, the second
+  time under the mission's own data. An automatic game fix.
+
 ## 1.1.8
 
 Fixed
