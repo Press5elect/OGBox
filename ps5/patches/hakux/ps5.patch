@@ -739,6 +739,7 @@ native core's work tree (oldest first; author: subject):
   ddcb882f30 Claude: pb: swizzled targets over one another reach each other on the GPU (4D53000D,
              4D5300D1)
   b941f738f3 Claude: vk: the shader caches' files written behind the game by one thread
+  1d14dcea9c Claude: vk: a pipeline's vertex and pixel shaders made at the same time
 
 diff --git a/LICENSE b/LICENSE
 index 06cea40eade3a66d839308f5dd4485b78eb5c473..f466fdcb9985cc8be9fbdf4652ad2fe0bc633e25 100644
@@ -19676,7 +19677,7 @@ index 401eec498d02cd0c125e111d41180fe9abb37e05..339eaeefa9fa6617823fa3e6c52f7058
   * and submitted its last read of: the render thread may write it again (the
   * one queue puts the write after the read). */
 diff --git a/hw/xbox/hle/vk/draw.c b/hw/xbox/hle/vk/draw.c
-index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff8814ca50 100644
+index b72476d61628d9ded95d4d3ac5371168570f590c..c2c93d6751ca0cc6cc82ab2c6aca036d5355882b 100644
 --- a/hw/xbox/hle/vk/draw.c
 +++ b/hw/xbox/hle/vk/draw.c
 @@ -14,6 +14,10 @@
@@ -22349,10 +22350,14 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      hle_log("hakuX-hle-back", "target copy %u: %ux%u fmt %d (slot %u)", g_nsnap, rt->w, rt->h,
              (int)rt->fmt, slot);
      return (int)g_nsnap++;
-@@ -1562,6 +3401,36 @@ void hle_draw_snap_end(void)
+@@ -1560,8 +3399,38 @@ void hle_draw_snap_end(void)
+     g_snap_cur = -1;
+ }
  
- /* A texture object that becomes a render-target surface: its texels now
-  * live in the surface image, so the uploaded copy goes. */
+-/* A texture object that becomes a render-target surface: its texels now
+- * live in the surface image, so the uploaded copy goes. */
++/* A texture object that becomes a render-target surface: its texels now
++ * live in the surface image, so the uploaded copy goes. */
 +/* OGBox (the guest's XBE switch in process): every texture and surface slot forgotten and, the GPU
 + * idle (cmd_title_reset's flush), destroyed at once; the last state sent goes too */
 +void hle_draw_forget_all(void)
@@ -23027,7 +23032,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      return p;
  }
  
-@@ -2014,28 +4312,123 @@ static bool dyn_kept(VkDynamicState d)
+@@ -2014,28 +4312,140 @@ static bool dyn_kept(VkDynamicState d)
      }
  }
  
@@ -23122,6 +23127,23 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
 - * pipeline from the driver's cache, HLE_PB_COMPILE when either would compile. */
 + * pipeline from the driver's cache, HLE_PB_COMPILE when either would compile.
 + * HLE_PB_UNSUPPORTED for a recorded key this device's features can't build. */
++/* A stage's module, made beside the other's (hle_half_start) */
++typedef struct ModuleHalf {
++    HleShaderStage stage;
++    const char *src;
++    bool cache_only, compile;
++    VkShaderModule m;
++    double ms;
++} ModuleHalf;
++
++static void module_half(void *arg)
++{
++    ModuleHalf *h = arg;
++    const int64_t t0 = g_get_monotonic_time();
++    h->m = module(h->stage, h->src, h->cache_only, &h->compile);
++    h->ms = (g_get_monotonic_time() - t0) / 1000.0;
++}
++
  static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t nslots,
                                    bool cache_only, VkPipeline *out)
  {
@@ -23155,7 +23177,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      unsigned unsup = 0;
      if (k->psh ? !hle_psh_glsl(&k->pk, fsrc, SRC_MAX, &unsup)
                 : !hle_ff_ps_glsl(&k->ps, fsrc, SRC_MAX)) {
-@@ -2043,6 +4436,14 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
+@@ -2043,6 +4453,14 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
                  k->psh ? "combiners" : "stages", k->vs.fvf, (unsigned long long)k->vsh);
          return HLE_PB_FAILED;
      }
@@ -23170,7 +23192,32 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      if (g_hle_glsl_fixed && !hle_glsl_fixed_slots(fsrc, SRC_MAX)) {
          hle_log("hakuX-hle-pipe", "pixel shader: too long for the draw set's places");
          return HLE_PB_FAILED;
-@@ -2089,10 +4490,17 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
+@@ -2063,9 +4481,21 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
+     }
+     int64_t t0 = g_get_monotonic_time();
+     bool compile = false;
+-    VkShaderModule vm = module(HLE_SHADER_VERTEX, vsrc, cache_only, &compile);
+-    VkShaderModule fm = vm ? module(HLE_SHADER_FRAGMENT, fsrc, cache_only, &compile)
+-                           : VK_NULL_HANDLE;
++    ModuleHalf vh = { .stage = HLE_SHADER_VERTEX, .src = vsrc, .cache_only = cache_only };
++    ModuleHalf fh = { .stage = HLE_SHADER_FRAGMENT, .src = fsrc, .cache_only = cache_only };
++    if (cache_only) {
++        module_half(&vh);
++        if (vh.m) {
++            module_half(&fh);
++        }
++    } else {
++        HleHalf half;               /* the two halves at the same time */
++        hle_half_start(&half, module_half, &vh);
++        module_half(&fh);
++        hle_half_wait(&half);
++    }
++    compile = vh.compile || fh.compile;
++    VkShaderModule vm = vh.m, fm = fh.m;
+     int64_t t1 = g_get_monotonic_time();
+     VkPipeline p = VK_NULL_HANDLE;
+     VkResult vr = VK_SUCCESS;
+@@ -2089,10 +4519,17 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
              .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
              /* without depthClamp the vertex shader clamps (HLE_ZCLAMP_GLSL) */
              .depthClampEnable = (k->vsh ? k->vk.zclamp : k->vs.zclamp) && g_hvk.caps.depth_clamp,
@@ -23190,7 +23237,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
          VkPipelineDepthStencilStateCreateInfo ds = {
              .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
              /* all dynamic, but Turnip keys on the static masks: with zero
-@@ -2103,13 +4511,19 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
+@@ -2103,13 +4540,19 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
              .back = { VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP,
                        VK_COMPARE_OP_ALWAYS, 0xFF, 0xFF, 0 } };
          VkPipelineColorBlendAttachmentState ba = {
@@ -23211,7 +23258,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
              .attachmentCount = k->cfmt ? 1 : 0, .pAttachments = &ba };
          VkDynamicState dyn[] = {
              VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE,
-@@ -2121,6 +4535,7 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
+@@ -2121,6 +4564,7 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
              VK_DYNAMIC_STATE_BLEND_CONSTANTS, VK_DYNAMIC_STATE_VERTEX_INPUT_EXT,
              VK_DYNAMIC_STATE_DEPTH_BIAS, VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE,
              VK_DYNAMIC_STATE_PRIMITIVE_RESTART_ENABLE,  /* strip batches (batch.c) */
@@ -23219,7 +23266,21 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
          };
          VkPipelineDynamicStateCreateInfo dy = {
              .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-@@ -2228,7 +4643,8 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
+@@ -2212,11 +4656,11 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
+         return HLE_PB_COMPILE;          /* not logged: built now or by the workers */
+     }
+     hle_log("hakuX-hle-pipe", "pipeline %016llx fvf=0x%x vsh=%016llx in=%x %s=%u %s in %.1f ms "
+-            "(spirv %.1f)%s",
++            "(spirv %.1f: vertex %.1f, pixel %.1f)%s",
+             (unsigned long long)key_hash(k, g_key_bytes), k->vs.fvf, (unsigned long long)k->vsh,
+             k->vk.in_mask, k->psh ? "combiners" : "stages",
+             k->psh ? k->pk.count & 0xFF : k->ps.nstages, p ? "ok" : "FAILED",
+-            (g_get_monotonic_time() - t0) / 1000.0, (t1 - t0) / 1000.0,
++            (g_get_monotonic_time() - t0) / 1000.0, (t1 - t0) / 1000.0, vh.ms, fh.ms,
+             cache_only ? " from the cache" : "");
+     if (!p) {
+         if (tok && !vm) {
+@@ -2228,7 +4672,8 @@ static HlePbResult pipeline_build(const void *key, const uint32_t *tok, uint32_t
                          tok[4 * i + 1], tok[4 * i + 2], tok[4 * i + 3]);
              }
          }
@@ -23229,7 +23290,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      }
      *out = p;
      return HLE_PB_OK;
-@@ -2267,13 +4683,17 @@ static void prebuild_add(uint64_t h, VkPipeline p)
+@@ -2267,13 +4712,17 @@ static void prebuild_add(uint64_t h, VkPipeline p)
  
  void hle_draw_prebuild(void)
  {
@@ -23247,7 +23308,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
  }
  
  /* ---- draw ---------------------------------------------------------------------- */
-@@ -2305,6 +4725,14 @@ static VkStencilOp stencil_op(uint32_t o)
+@@ -2305,6 +4754,14 @@ static VkStencilOp stencil_op(uint32_t o)
      }
  }
  
@@ -23262,7 +23323,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
  static VkCompareOp cmp_op(uint32_t f)
  {
      return (f >= 0x200 && f <= 0x207) ? (VkCompareOp)(f - 0x200) : VK_COMPARE_OP_ALWAYS;
-@@ -2353,44 +4781,288 @@ static uint32_t fvf_attrs(uint32_t fvf, VkVertexInputAttributeDescription2EXT *a
+@@ -2353,44 +4810,288 @@ static uint32_t fvf_attrs(uint32_t fvf, VkVertexInputAttributeDescription2EXT *a
              off = woff + nw * 4;
          }
      }
@@ -23580,7 +23641,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
  }
  
  /* Surfaces sampled as textures, each told once (the first 64 ids below 8192) */
-@@ -2413,26 +5085,27 @@ static unsigned g_rt_told;
+@@ -2413,26 +5114,27 @@ static unsigned g_rt_told;
   * area it was drawn over, the rest read past its edges as the stage
   * addresses them (reported for Sega GT 2002's car skins, twelve 64 x 64
   * targets a frame, read by texel). */
@@ -23615,7 +23676,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      }
      uint32_t id = c->tex[st];
      if (id && !tx && id < 8192 && g_rt_told < 64 && !(g_rt_seen[id >> 3] >> (id & 7) & 1)) {
-@@ -2477,7 +5150,8 @@ static uint32_t lin_rect(const HleCmdDraw *c, const HleCmdState *s, unsigned st)
+@@ -2477,7 +5179,8 @@ static uint32_t lin_rect(const HleCmdDraw *c, const HleCmdState *s, unsigned st)
  }
  
  /* Vertex-buffer support of f, else of its four-component form (one more
@@ -23625,7 +23686,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
  static VkFormat vfmt(VkFormat f, VkFormat wide)
  {
      VkFormat c[2] = { f, wide };
-@@ -2501,7 +5175,7 @@ static VkFormat vfmt(VkFormat f, VkFormat wide)
+@@ -2501,7 +5204,7 @@ static VkFormat vfmt(VkFormat f, VkFormat wide)
  /* NV2A attribute format byte -> vertex input format. Programs fetch S32K as
   * integers (kind 1) and CMP as one packed dword (kind 2) and convert in the
   * shader; the FF generators take floats (SSCALED) and a CMP normal. */
@@ -23634,7 +23695,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
  {
  #define F4(a, b, c, d) { VK_FORMAT_##a, VK_FORMAT_##b, VK_FORMAT_##c, VK_FORMAT_##d }
      static const VkFormat k_f[4] = F4(R32_SFLOAT, R32G32_SFLOAT, R32G32B32_SFLOAT,
-@@ -2515,6 +5189,8 @@ static VkFormat vat_format(uint8_t fmt, bool prog, unsigned *kind)
+@@ -2515,6 +5218,8 @@ static VkFormat vat_format(uint8_t fmt, bool prog, unsigned *kind)
  #undef F4
      unsigned n = hle_vat_count(fmt);
      *kind = 0;
@@ -23643,7 +23704,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      if (!n || n > 4) {
          return VK_FORMAT_UNDEFINED;
      }
-@@ -2527,15 +5203,23 @@ static VkFormat vat_format(uint8_t fmt, bool prog, unsigned *kind)
+@@ -2527,15 +5232,23 @@ static VkFormat vat_format(uint8_t fmt, bool prog, unsigned *kind)
          }
          /* fallthrough */
      case HLE_VAT_UB_OGL:
@@ -23671,7 +23732,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      case HLE_VAT_CMP:                   /* 16-bit halves: often only 2-byte aligned */
          *kind = 2;
          return vfmt(VK_FORMAT_R16G16_UINT, VK_FORMAT_UNDEFINED);
-@@ -2545,7 +5229,7 @@ static VkFormat vat_format(uint8_t fmt, bool prog, unsigned *kind)
+@@ -2545,7 +5258,7 @@ static VkFormat vat_format(uint8_t fmt, bool prog, unsigned *kind)
  }
  
  /* Declaration layout of a draw (HleCmdDraw.nbind > 0): attributes by
@@ -23680,7 +23741,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
   * attribute the FF shader reads has no usable format. The last one is
   * kept: draws mostly declare what the one before did (Blinx changes its
   * vertex input about once in 850), and building it for each was a tenth
-@@ -2554,20 +5238,21 @@ static struct {
+@@ -2554,20 +5267,21 @@ static struct {
      bool valid, prog, ok;
      uint32_t nbind, attr[HLE_DRAW_ATTRS];
      VkVertexInputAttributeDescription2EXT a[HLE_DRAW_ATTRS];
@@ -23706,7 +23767,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
          if (!prog && kind == 2 && loc != 1) {
              f = VK_FORMAT_UNDEFINED;    /* FF decodes CMP for its normal only */
          }
-@@ -2583,12 +5268,13 @@ static bool decl_build(const HleCmdDraw *c, bool prog, VkVertexInputAttributeDes
+@@ -2583,12 +5297,13 @@ static bool decl_build(const HleCmdDraw *c, bool prog, VkVertexInputAttributeDes
          *in |= 1u << loc;
          *ints |= (kind == 1 ? 1u : 0) << loc;
          *cmps |= (kind == 2 ? 1u : 0) << loc;
@@ -23721,7 +23782,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
  {
      if (!g_decl.valid || g_decl.prog != prog || g_decl.nbind != c->nbind ||
          memcmp(g_decl.attr, c->attr, sizeof(g_decl.attr))) {
-@@ -2597,13 +5283,14 @@ static bool decl_attrs(const HleCmdDraw *c, bool prog, VkVertexInputAttributeDes
+@@ -2597,13 +5312,14 @@ static bool decl_attrs(const HleCmdDraw *c, bool prog, VkVertexInputAttributeDes
          g_decl.nbind = c->nbind;
          memcpy(g_decl.attr, c->attr, sizeof(g_decl.attr));
          g_decl.ok = decl_build(c, prog, g_decl.a, &g_decl.na, &g_decl.in, &g_decl.ints,
@@ -23737,7 +23798,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      return g_decl.ok;
  }
  
-@@ -2750,12 +5437,31 @@ static struct {
+@@ -2750,12 +5466,31 @@ static struct {
              uint32_t pipe, state;
              uint32_t xf[24];        /* c0..c3 and c58/c59 as recorded (focus log) */
              uint8_t prog;
@@ -23769,7 +23830,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
  static uint32_t probe_hash(const uint8_t *p, size_t n)
  {
      uint32_t h = 2166136261u;
-@@ -2800,6 +5506,9 @@ static void probe_log(uint64_t swap)
+@@ -2800,6 +5535,9 @@ static void probe_log(uint64_t swap)
                        f->d[i].submit != f->d[0].submit ? "*" : "",
                        f->d[i].ihash & 0xFFFF, f->d[i].vhash & 0xFFFF, f->d[i].khash & 0xFFFF,
                        f->d[i].pipe & 0xFFFF, f->d[i].state & 0xFFFF);
@@ -23779,7 +23840,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      }
      m += snprintf(line + m, sizeof(line) - m, " total=%llu vp:", (unsigned long long)total);
      for (unsigned j = 0; j < nvp && m < (int)sizeof(line) - 160; j++) {
-@@ -2814,7 +5523,7 @@ static void probe_log(uint64_t swap)
+@@ -2814,7 +5552,7 @@ static void probe_log(uint64_t swap)
          uint32_t seen[PROBE_PROGS] = { 0 };
          for (uint32_t i = 0; i < f->n; i++) {
              unsigned p = f->d[i].prog;
@@ -23788,7 +23849,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
                  continue;
              }
              m = snprintf(line, sizeof(line), "focus swap %llu prog %u draw %d samples %llu "
-@@ -2854,7 +5563,11 @@ static int probe_begin(VkCommandBuffer cb, const HleCmdDraw *c, uint32_t vfirst,
+@@ -2854,7 +5592,11 @@ static int probe_begin(VkCommandBuffer cb, const HleCmdDraw *c, uint32_t vfirst,
      while (prog < g_probe.nvsh && g_probe.vsh[prog] != c->vsh) {
          prog++;
      }
@@ -23801,7 +23862,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
          hle_back_vis_query_open() || !g_hvk.caps.host_query_reset) {
          return -1;
      }
-@@ -2886,6 +5599,7 @@ static int probe_begin(VkCommandBuffer cb, const HleCmdDraw *c, uint32_t vfirst,
+@@ -2886,6 +5628,7 @@ static int probe_begin(VkCommandBuffer cb, const HleCmdDraw *c, uint32_t vfirst,
      f->d[i].bind0 = c->nbind ? c->bind_off[0] : c->vb_off;
      f->d[i].submit = hle_back_submits();
      f->d[i].prog = (uint8_t)prog;
@@ -23809,7 +23870,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      f->d[i].pipe = (uint32_t)(pipe ^ pipe >> 32);
      f->d[i].state = rec_state_hash();
      {   /* the constant file as recorded: c58/c59 and a hash of all 192 */
-@@ -3051,8 +5765,15 @@ static void psframe_log(const HleCmdDraw *c, const HleCmdState *s, const HlePshK
+@@ -3051,8 +5794,15 @@ static void psframe_log(const HleCmdDraw *c, const HleCmdState *s, const HlePshK
              memcpy(f + 4, &s->tss[st][TSS_BUMPENVLSCALE], 8);
              hle_log("hakuX-hle-pipe", "  bump st%u: %g %g %g %g l %g %g", st, f[0], f[1],
                      f[2], f[3], f[4], f[5]);
@@ -23825,7 +23886,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      if (s->rs[RS_FOGENABLE]) {
          float fs, fe, fd;
          memcpy(&fs, &s->rs[RS_FOGSTART], 4);
-@@ -3149,14 +5870,14 @@ static void psframe_log(const HleCmdDraw *c, const HleCmdState *s, const HlePshK
+@@ -3149,14 +5899,14 @@ static void psframe_log(const HleCmdDraw *c, const HleCmdState *s, const HlePshK
              continue;
          }
          hle_log("hakuX-hle-pipe", "  t%u %s xfmt=0x%x %ux%ux%u%s lv=%u f=%u%s addr=%u,%u,%u "
@@ -23842,7 +23903,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      }
  }
  
-@@ -3196,6 +5917,7 @@ static struct {
+@@ -3196,6 +5946,7 @@ static struct {
      VkRect2D sc;
      HleFfPush pc;
      uint32_t cull, ff, topo, zt, zw, zop, bias_en, stn, sop[4], smask, swmask, sref;
@@ -23850,7 +23911,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      uint32_t sraw[4];               /* the registers sop was translated from */
      float bias[2], bc[4];
      bool bc_lost;                   /* a pipeline without colour zeroed the driver's
-@@ -3246,10 +5968,13 @@ static void fixed_bind(VkCommandBuffer cb, HleFfPush *pc)
+@@ -3246,10 +5997,13 @@ static void fixed_bind(VkCommandBuffer cb, HleFfPush *pc)
      FixedKey k;
      memset(&k, 0, sizeof(k));
      for (unsigned s = 0; s < HLE_FF_STAGES; s++) {
@@ -23866,7 +23927,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      }
      VkDescriptorSet set = fixed_set(&k);
      if (set && (!g_rec.valid || g_rec.set0 != set)) {
-@@ -3332,8 +6057,142 @@ static uint32_t first_vertex(uint32_t n, const uint32_t *stride, VkDeviceSize *o
+@@ -3332,8 +6086,142 @@ static uint32_t first_vertex(uint32_t n, const uint32_t *stride, VkDeviceSize *o
      return (uint32_t)q;
  }
  
@@ -24011,7 +24072,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
  {
      if (!g_dr.ready || !g_dr.st_valid) {
          drop(DROP_STATE, c, rt_id, ds_id);
-@@ -3345,6 +6204,49 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3345,6 +6233,49 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          drop(DROP_TARGET, c, rt_id, ds_id);
          return;
      }
@@ -24061,7 +24122,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      {   /* debug: HAKUX_HLE_SKIPVSH=<hash>[/<count>[/<alphatest>]][,...], those
           * programs' draws (with that index count, alpha test on/off) are dropped;
           * the property debug.hakux.skipvsh (same syntax, "0" = none) replaces
-@@ -3422,8 +6324,8 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3422,8 +6353,8 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
      k.vs.fvf = c->fvf;
      bool prog = c->vsh != 0;
      VkVertexInputAttributeDescription2EXT ad[HLE_DRAW_ATTRS];
@@ -24072,7 +24133,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
          g_dr.layout_skips++;
          drop(DROP_DECL, c, rt_id, ds_id);
          return;
-@@ -3464,30 +6366,87 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3464,30 +6395,87 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          fs->resultarg = t[TSS_RESULTARG];
          uint32_t lin = 0;
          /* fixed-function shadow buffers: not yet (white, as before) */
@@ -24166,7 +24227,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
          k.pk.fbfetch = hle_draw_fb_stages(c, rt_id);
          k.pk.alpha_test = s->rs[RS_ALPHATESTENABLE] != 0;
          k.pk.alpha_func = s->rs[RS_ALPHAFUNC] >= 0x200 ? (s->rs[RS_ALPHAFUNC] - 0x200) & 7 : 7;
-@@ -3495,16 +6454,132 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3495,16 +6483,132 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          k.pk.fog = s->rs[RS_FOGENABLE] ? (s->rs[RS_FOGTABLEMODE] & 3) + 1 : 0;
          k.pk.fog_abs = (s->rs[RS_FOGTABLEMODE] >> 8) & 1;
          k.pk.specular = s->rs[RS_SPECULARENABLE] != 0;
@@ -24301,7 +24362,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
              }
          }
          for (unsigned st = 0; st < 4; st++) {
-@@ -3519,12 +6594,30 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3519,12 +6623,30 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
                  k.pk.vol |= 1u << st;
              } else if (m == HLE_PST_PROJECT3D && flat && !((k.pk.shadow >> st) & 1)) {
                  k.pk.tex_modes -= (HLE_PST_PROJECT3D - HLE_PST_PROJECT2D) << (5 * st);
@@ -24336,7 +24397,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
              const unsigned m = (k.pk.tex_modes >> (5 * st)) & 0x1F;
              const bool v = (k.pk.vol >> st) & 1;
              const bool samp2d = m == HLE_PST_DOT_ST || m == HLE_PST_BRDF || m == HLE_PST_DOT_ZW ||
-@@ -3533,13 +6626,36 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3533,13 +6655,36 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
                                    m == HLE_PST_BUMPENVMAP_LUM) && !v) ||
                                  ((m == HLE_PST_DPNDNT_AR || m == HLE_PST_DPNDNT_GB) && !st);
              if (samp2d && !((k.pk.shadow >> st) & 1) && !((k.pk.fbfetch >> st) & 1) &&
@@ -24375,7 +24436,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
          if (k.pk.shadow) {
              uint32_t f = s->rs[RS_SHADOWFUNC];
              static int lit = -1;                /* debug: HAKUX_HLE_SHADOWLIT, always lit */
-@@ -3549,6 +6665,10 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3549,6 +6694,10 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
              /* D3DCMP_* (0x200 + n), or SET_SHADOW_COMPARE_FUNC's word as
               * pushed: the NV2A keeps its low 3 bits */
              k.pk.shadow |= (lit ? 7 : f & 7) << 4;
@@ -24386,7 +24447,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
              static unsigned s_logged;
              if (s_logged < 4) {
                  s_logged++;
-@@ -3557,6 +6677,34 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3557,6 +6706,34 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
                          k.pk.tex_modes, c->tex[0], c->tex[1], c->tex[2], c->tex[3]);
              }
          }
@@ -24421,7 +24482,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
          static int psdbg = -1;
          if (psdbg < 0) {
              const char *e = getenv("HAKUX_HLE_PSDBG");     /* debug: HlePshKey.debug */
-@@ -3599,6 +6747,10 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3599,6 +6776,10 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
                  mt[0] = half2(t[TSS_BUMPENVMAT00], t[TSS_BUMPENVMAT00 + 1]);
                  mt[1] = half2(t[TSS_BUMPENVMAT00 + 2], t[TSS_BUMPENVMAT00 + 3]);
                  pc.bumpl[st - 1] = half2(t[TSS_BUMPENVLSCALE], t[TSS_BUMPENVLSCALE + 1]);
@@ -24432,7 +24493,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
              }
          }
          psframe_log(c, s, &k.pk, rt_id, pc.psc);
-@@ -3679,7 +6831,7 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3679,7 +6860,7 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          if (c->ff_ubo != HLE_DRAW_NO_UBO) {
              /* point lists: the size from the block (scaled by distance for
               * transformed vertices with POINTSCALEENABLE) */
@@ -24441,7 +24502,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
                  k.vs.points = !rhw && s->rs[RS_POINTSCALEENABLE] ? 2 : 1;
              }
              if (!rhw) {
-@@ -3704,8 +6856,9 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3704,8 +6885,9 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          k.vk.in_mask = in;
          k.vk.int_mask = ints;
          k.vk.cmp_mask = cmps;
@@ -24452,7 +24513,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
          k.vk.fog_table = s->rs[RS_FOGENABLE] && (s->rs[RS_FOGTABLEMODE] & 3) != 0;
      }
      if (!s->psh) {
-@@ -3713,21 +6866,72 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3713,21 +6895,72 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          k.ps.alpha_func = s->rs[RS_ALPHAFUNC] >= 0x200 ? (s->rs[RS_ALPHAFUNC] - 0x200) & 7 : 7;
          k.ps.specular = s->rs[RS_SPECULARENABLE] != 0;
          k.ps.fog = s->rs[RS_FOGENABLE] ? (s->rs[RS_FOGTABLEMODE] & 3) + 1 : 0;
@@ -24533,7 +24594,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      if (k.blend_en && (k.op == 0xF005 || k.op == 0xF006)) {
          unsigned sb = signed_blend(s);
          if (sb && rt && (rt->aspect & VK_IMAGE_ASPECT_COLOR_BIT)) {
-@@ -3744,23 +6948,24 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3744,23 +6977,24 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
              k.op = k.op == 0xF005 ? 0x800B : 0x8006;
          }
      }
@@ -24568,7 +24629,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      if (dbgf & 16) {
          k.pk.fog = 0;
          k.ps.fog = 0;
-@@ -3779,18 +6984,100 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3779,18 +7013,100 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
       * them instead of clipping the primitive (MechAssault 2's sky, drawn past
       * the far plane, was black): the rasterizer's depth clamp */
      bool zclamp = ds && s->rs[RS_ZENABLE] != 0 && s->zclamp;
@@ -24673,7 +24734,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      }
      /* Polygon offset (decals over coplanar surfaces): NV2A adds the offset in
       * depth-buffer units and the slope factor times the polygon's depth slope,
-@@ -3801,19 +7088,41 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3801,19 +7117,41 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
      float zslope, zofs;
      memcpy(&zslope, &s->rs[RS_ZSLOPESCALE], 4);
      memcpy(&zofs, &s->rs[RS_ZOFFSET], 4);
@@ -24720,7 +24781,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
          bias = true;
      }
      /* EQUAL passes that do not write need that depth bit for bit (Halo's
-@@ -3825,7 +7134,7 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3825,7 +7163,7 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
       * either way and still fails hidden surfaces; the shader discards what
       * is further in front (hle_draw_zeq, bound by back.c). Only on the drivers
       * with HLE_QUIRK_EQ_DEPTH_STEP; debug.hakux.eqtol=0 turns it off (live). */
@@ -24729,7 +24790,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
                    s->rs[RS_ZFUNC] == 0x202 && hle_quirk(HLE_QUIRK_EQ_DEPTH_STEP) && !g_eqtol_off;
      if (eq_tol) {
          zslope = bias ? zslope : 0.0f;
-@@ -3845,7 +7154,8 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3845,7 +7183,8 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          zofs *= f;
          zslope *= f;
      }
@@ -24739,7 +24800,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
          memcpy(&pc.psc[18], bias ? &zofs : &(float){ 0.0f }, 4);
          memcpy(&pc.psc[19], bias ? &zslope : &(float){ 0.0f }, 4);
          bias = false;
-@@ -3859,7 +7169,9 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3859,7 +7198,9 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
      if (dbgf & 32) {
          cull = 0;                       /* debug: culling off */
      }
@@ -24750,7 +24811,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
                             cull == ff ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT;
      const uint32_t ffv = ff == 0x901 ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;
      const uint32_t zwv = zt && s->rs[RS_ZWRITEENABLE];
-@@ -3875,6 +7187,12 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3875,6 +7216,12 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
                       !(dbgf & 1);
      const uint32_t sraw[4] = { s->rs[RS_STENCILFAIL], s->rs[RS_STENCILPASS],
                                 s->rs[RS_STENCILZFAIL], s->rs[RS_STENCILFUNC] };
@@ -24763,7 +24824,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      if (!g_hvk.caps.eds1) {
          DsKey *d = &k.ds;
          d->topo = (uint8_t)c->prim;
-@@ -3950,22 +7268,28 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3950,22 +7297,28 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
      VkRect2D sc = full ? (VkRect2D){ { 0, 0 }, { sw, sh } } :
                           (VkRect2D){ { (int32_t)(vpc->x * rs), (int32_t)(vpc->y * rs) },
                                       { vpc->w * rs, vpc->h * rs } };
@@ -24798,7 +24859,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      if (!g_rec.valid || memcmp(&g_rec.vp, &v, sizeof(v))) {
          g_rec.vp = v;
          T.vkCmdSetViewport(cb, 0, 1, &v);
-@@ -3995,14 +7319,18 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -3995,14 +7348,18 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          pc.scr[2] = (vx + vw * 0.5f) / aax + vpc->offx;
          pc.scr[3] = (vy + vh * 0.5f) / aay + vpc->offy;
      }
@@ -24820,7 +24881,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      if (!g_hvk.caps.bindless) {
          fixed_bind(cb, &pc);            /* the textures a set of the draw's own */
      }
-@@ -4044,6 +7372,26 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -4044,6 +7401,26 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          T.vkCmdSetDepthCompareOp(cb, (VkCompareOp)g_rec.zop);
          g_dr.emits[EM_DYN]++;
      }
@@ -24847,7 +24908,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      if (REC_CHANGED(bias_en, bias) && eds2) {
          T.vkCmdSetDepthBiasEnable(cb, bias);
          g_dr.emits[EM_DYN]++;
-@@ -4107,11 +7455,11 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -4107,11 +7484,11 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          /* debug (debug.hakux.psframe): a fixed-function draw's raster state */
          hle_log("hakuX-hle-pipe", "ff draw n=%u prim=%u fvf=%x rt=%u %ux%u ds=%u sc=%d,%d %ux%u "
                  "vp=%g,%g scr=%g,%g,%g,%g cull=%x ff=%x zt=%d zw=%u zf=%x stn=%d "
@@ -24861,7 +24922,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
                  k.ps.alpha_test, c->tex[0], s->tss[0][TSS_COLOROP], s->tss[0][TSS_ALPHAKILL]);
      }
      uint32_t bc = s->rs[RS_BLENDCOLOR];
-@@ -4144,7 +7492,8 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -4144,7 +7521,8 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          nb = MIN(c->nbind, (uint32_t)HLE_DRAW_MAX_BIND);
          for (uint32_t i = 0; i < nb; i++) {
              strides[i] = c->bind_stride[i];
@@ -24871,7 +24932,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
              offs[i] = c->bind_off[i];
          }
      } else {
-@@ -4244,44 +7593,14 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -4244,44 +7622,14 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
          mp.prim = c->prim;
          mp.end = vfirst + c->count;
      }
@@ -24923,7 +24984,7 @@ index b72476d61628d9ded95d4d3ac5371168570f590c..8a70cb56288a032d7ba733ded58fe9ff
      }
      g_rec.valid = true;
      g_dr.draws++;
-@@ -4325,6 +7644,23 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
+@@ -4325,6 +7673,23 @@ void hle_draw_cmd_draw(const HleCmdDraw *c, VkCommandBuffer cb, uint32_t rt_id,
      }
  }
  
@@ -26423,7 +26484,7 @@ index 0b98e2102bf86abe66995f58de979604d0077375..735f3617d4645a66390e20026bff4758
 +
  #endif
 diff --git a/hw/xbox/hle/vk/pipeasync.c b/hw/xbox/hle/vk/pipeasync.c
-index fc7c384ebde869a822d0037662e0e357900ab2ee..e58d5452992ef5882baa56c3811d7b74939d209b 100644
+index fc7c384ebde869a822d0037662e0e357900ab2ee..5ab7de6204df817de63b1e5421fcd1d28b1fade4 100644
 --- a/hw/xbox/hle/vk/pipeasync.c
 +++ b/hw/xbox/hle/vk/pipeasync.c
 @@ -13,8 +13,12 @@
@@ -26481,7 +26542,110 @@ index fc7c384ebde869a822d0037662e0e357900ab2ee..e58d5452992ef5882baa56c3811d7b74
  bool hle_pipe_nocache(void)
  {
      return g_pa.nocache;
-@@ -410,13 +428,17 @@ void hle_pipe_title(uint32_t title_id, uint32_t timedate)
+@@ -159,10 +177,102 @@ static void lower_priority(void)
+ #endif
+ }
+ 
++/* ---- halves --------------------------------------------------------------------- */
++
++/* Whose thread this is: a frame waits for its builds (the render thread), or
++ * they are behind the game (the workers), or many at once (the prebuild) */
++enum { FOR_FRAME, FOR_LATER, FOR_ALL };
++static __thread int t_for;
++enum { HALF_WAITING, HALF_TAKEN, HALF_DONE };
++
++static struct {
++    pthread_mutex_t mu;
++    pthread_cond_t work, done;
++    HleHalf *head;
++    bool started;
++} g_half[2] = {                 /* by urgent: a thread each, of its callers' priority */
++    { .mu = PTHREAD_MUTEX_INITIALIZER, .work = PTHREAD_COND_INITIALIZER, .done = PTHREAD_COND_INITIALIZER },
++    { .mu = PTHREAD_MUTEX_INITIALIZER, .work = PTHREAD_COND_INITIALIZER, .done = PTHREAD_COND_INITIALIZER },
++};
++
++static void *half_thread(void *opaque)
++{
++    const int u = (int)(intptr_t)opaque;
++    if (!u) {
++        lower_priority();
++    }
++    pthread_mutex_lock(&g_half[u].mu);
++    for (;;) {
++        HleHalf *h = g_half[u].head;
++        if (!h) {
++            pthread_cond_wait(&g_half[u].work, &g_half[u].mu);
++            continue;
++        }
++        g_half[u].head = h->next;
++        h->state = HALF_TAKEN;
++        pthread_mutex_unlock(&g_half[u].mu);
++        h->fn(h->arg);
++        pthread_mutex_lock(&g_half[u].mu);
++        h->state = HALF_DONE;
++        pthread_cond_broadcast(&g_half[u].done);
++    }
++    return NULL;
++}
++
++void hle_half_start(HleHalf *h, void (*fn)(void *arg), void *arg)
++{
++    *h = (HleHalf){ .fn = fn, .arg = arg, .urgent = t_for == FOR_FRAME,
++                     .here = t_for == FOR_ALL };
++    if (h->here) {
++        return;                         /* done by hle_half_wait */
++    }
++    const int u = h->urgent;
++    pthread_mutex_lock(&g_half[u].mu);
++    if (!g_half[u].started) {
++        HleThread th;
++        hle_thread_create(&th, u ? "hle.half" : "hle.pipe", half_thread, (void *)(intptr_t)u,
++                          HLE_THREAD_DETACHED);
++        g_half[u].started = true;
++    }
++    HleHalf **at = &g_half[u].head;
++    while (*at) {
++        at = &(*at)->next;
++    }
++    *at = h;
++    h->state = HALF_WAITING;
++    pthread_cond_signal(&g_half[u].work);
++    pthread_mutex_unlock(&g_half[u].mu);
++}
++
++void hle_half_wait(HleHalf *h)
++{
++    if (h->here) {
++        h->fn(h->arg);
++        return;
++    }
++    const int u = h->urgent;
++    pthread_mutex_lock(&g_half[u].mu);
++    if (h->state == HALF_WAITING) {     /* not begun: here */
++        HleHalf **at = &g_half[u].head;
++        while (*at != h) {
++            at = &(*at)->next;
++        }
++        *at = h->next;
++        pthread_mutex_unlock(&g_half[u].mu);
++        h->fn(h->arg);
++        return;
++    }
++    while (h->state != HALF_DONE) {
++        pthread_cond_wait(&g_half[u].done, &g_half[u].mu);
++    }
++    pthread_mutex_unlock(&g_half[u].mu);
++}
++
+ /* For the process's life (the back end has no end) */
+ static void *worker(void *opaque)
+ {
+     lower_priority();
++    t_for = FOR_LATER;
+     hle_mutex_lock(&g_pa.mu);
+     for (;;) {
+         while (!g_pa.qn) {
+@@ -410,13 +520,17 @@ void hle_pipe_title(uint32_t title_id, uint32_t timedate)
          return;
      }
      g_autofree char *dir = g_strdup_printf("%shle_pipelines", hle_host_base_path());
@@ -26502,7 +26666,7 @@ index fc7c384ebde869a822d0037662e0e357900ab2ee..e58d5452992ef5882baa56c3811d7b74
  
      /* newest first, at most REC_KEEP: the prebuild's list and the compact file */
      qsort(g_pa.list, g_pa.nlist, sizeof(*g_pa.list), newest_first);
-@@ -442,13 +464,9 @@ void hle_pipe_title(uint32_t title_id, uint32_t timedate)
+@@ -442,13 +556,9 @@ void hle_pipe_title(uint32_t title_id, uint32_t timedate)
          RecPipe *r = &g_pa.list[i];
          put_pipe(&b, r->hash, r->stamp, r->vsh, r->key);
      }
@@ -26517,7 +26681,7 @@ index fc7c384ebde869a822d0037662e0e357900ab2ee..e58d5452992ef5882baa56c3811d7b74
  }
  
  void hle_pipe_record(uint64_t hash, const void *key, uint64_t vsh, const uint32_t *tok,
-@@ -457,11 +475,13 @@ void hle_pipe_record(uint64_t hash, const void *key, uint64_t vsh, const uint32_
+@@ -457,11 +567,13 @@ void hle_pipe_record(uint64_t hash, const void *key, uint64_t vsh, const uint32_
      if (!g_pa.path) {
          return;
      }
@@ -26531,7 +26695,7 @@ index fc7c384ebde869a822d0037662e0e357900ab2ee..e58d5452992ef5882baa56c3811d7b74
  }
  
  void hle_pipe_touch(uint64_t hash)
-@@ -471,9 +491,11 @@ void hle_pipe_touch(uint64_t hash)
+@@ -471,9 +583,11 @@ void hle_pipe_touch(uint64_t hash)
      }
      uint8_t t = REC_TOUCH;
      uint32_t stamp = now_stamp();
@@ -26543,7 +26707,7 @@ index fc7c384ebde869a822d0037662e0e357900ab2ee..e58d5452992ef5882baa56c3811d7b74
  }
  
  void hle_pipe_flush(bool now)
-@@ -487,12 +509,12 @@ void hle_pipe_flush(bool now)
+@@ -487,12 +601,12 @@ void hle_pipe_flush(bool now)
          return;                         /* a burst's records in one write */
      }
      last = t;
@@ -26561,7 +26725,15 @@ index fc7c384ebde869a822d0037662e0e357900ab2ee..e58d5452992ef5882baa56c3811d7b74
  }
  
  /* ---- the prebuild --------------------------------------------------------------- */
-@@ -536,18 +558,21 @@ void hle_pipe_prebuild(uint32_t max, void (*add)(uint64_t hash, VkPipeline p))
+@@ -500,6 +614,7 @@ void hle_pipe_flush(bool now)
+ static void *prebuild_worker(void *opaque)
+ {
+     uint32_t n = hle_atomic_read(&g_pa.pb_total);
++    t_for = FOR_ALL;
+     for (;;) {
+         uint32_t i = __atomic_fetch_add(&g_pa.pb_next, 1, __ATOMIC_SEQ_CST);
+         if (i >= n) {
+@@ -536,18 +651,21 @@ void hle_pipe_prebuild(uint32_t max, void (*add)(uint64_t hash, VkPipeline p))
      for (unsigned i = 0; i < nth; i++) {
          hle_thread_join(&th[i]);
      }
@@ -26586,7 +26758,7 @@ index fc7c384ebde869a822d0037662e0e357900ab2ee..e58d5452992ef5882baa56c3811d7b74
      hle_atomic_set(&g_pa.pb_done, 0);
  }
 diff --git a/hw/xbox/hle/vk/pipeasync.h b/hw/xbox/hle/vk/pipeasync.h
-index 8f18c412ad0e1ff419ccb6b48cfce187f5cb0580..fa144677ca0727014002ab4e7351acaa34d01857 100644
+index 8f18c412ad0e1ff419ccb6b48cfce187f5cb0580..e14e48f42f6169abcfcdcf5f99b5866f10c60e41 100644
 --- a/hw/xbox/hle/vk/pipeasync.h
 +++ b/hw/xbox/hle/vk/pipeasync.h
 @@ -19,7 +19,9 @@
@@ -26609,6 +26781,27 @@ index 8f18c412ad0e1ff419ccb6b48cfce187f5cb0580..fa144677ca0727014002ab4e7351acaa
  /* No disk caches this run: SPIR-V, the pipeline cache and the record are
   * neither read nor written (a first boot without deleting them). */
  bool hle_pipe_nocache(void);
+@@ -70,4 +74,20 @@ void hle_pipe_prebuild(uint32_t max, void (*add)(uint64_t hash, VkPipeline p));
+  * when none runs). */
+ void hle_pipe_progress(uint32_t *done, uint32_t *total);
+ 
++/* OGBox 1.1.9: half a pipeline's work done beside the caller's, on a thread
++ * at the caller's priority: hle_half_start, the caller's own half, then
++ * hle_half_wait, which does fn here if that thread hasn't begun it (so a
++ * busy one never holds the caller). h is the caller's until then. On the
++ * prebuild's threads, which keep the processors busy by themselves, fn is
++ * done in hle_half_wait. */
++typedef struct HleHalf {
++    void (*fn)(void *arg);
++    void *arg;
++    struct HleHalf *next;
++    int state;                  /* waiting, taken, done (pipeasync.c) */
++    bool urgent, here;          /* here: not given to a thread */
++} HleHalf;
++void hle_half_start(HleHalf *h, void (*fn)(void *arg), void *arg);
++void hle_half_wait(HleHalf *h);
++
+ #endif
 diff --git a/hw/xbox/hle/vk/quirks.c b/hw/xbox/hle/vk/quirks.c
 index bcf0df7712bff80247f291d39fdd6b10006fd3b7..4d2fb0bb7ec239c8c94d8e2960f72df577882fbc 100644
 --- a/hw/xbox/hle/vk/quirks.c
