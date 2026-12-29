@@ -2791,6 +2791,18 @@ public:
 			}
 		}
 		const std::string cache = ogbox::storagePath("cache");
+		/* 1.1.9: the same setting: the shader caches' files (written behind the game by the core) through a
+		 * broker of their own, started beside the core: a shader made before it answers is written by OGBox */
+		if (prefs.global("fast_writes") == "1") {
+			const std::string elf = std::string(pshakux_title_dir()) + "/write-broker.elf";
+			std::thread([elf, cache]() {
+				std::string why;
+				const bool on = ogbox::broker::StartShaderHelper(cache,
+					[elf](std::string &said) { return ogbox::broker::Launch(elf, said); }, why);
+				pshakux_log("ogbox: fast writes on the console's storage (helper): %s for the shader caches%s%s%s",
+					on ? "in use" : "not in use", on ? " (" : ": ", why.c_str(), on ? ")" : "");
+			}).detach();
+		}
 		PshxCoreConfig config{};
 		config.image = boot.image.c_str();
 		config.hdd_root = boot.hdd.c_str();

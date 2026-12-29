@@ -41,6 +41,7 @@
 #include "native/dev/dev.h"
 #include "native/dev/usb.h"
 #include "native/hle/hle_native.h"
+#include "hw/xbox/hle/vk/back.h"
 #include "hw/xbox/hle/pb/pbdraw.h"
 #include "native/kernel/kernel.h"
 #if defined(NC_CPU_NATIVE)
@@ -1223,6 +1224,10 @@ void pshx_core_quiesce(void)
     usleep(150000);
     const int r = hle_vk_exit_idle();
     pshakux_log("core: the emulated GPU's work done (%d)", r);
+    /* 1.1.9: the shader caches, written behind the game: what this run made, now */
+    const double t0 = pshakux_uptime();
+    hle_back_save_caches(3000);
+    pshakux_log("core: the shader caches saved in %.2f s", pshakux_uptime() - t0);
 }
 
 bool pshx_core_writes(PshxWrites *w)
