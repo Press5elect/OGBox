@@ -17,11 +17,13 @@
 extern "C"
 {
 #include "native/kernel/wback.h"
+#if __has_include("hw/xbox/hle/vk/cachewrite.h")
+#include "hw/xbox/hle/vk/cachewrite.h"
+#endif
 }
 
 namespace ogbox::broker
 {
-#if defined(NC_WB_REMOTE_VERSION)
 namespace
 {
 constexpr int kHelloMs = 8000;      // the loader starts the payload: its first answer
@@ -36,6 +38,7 @@ struct Helper
 	explicit Helper(int fd) : client(fd) {}
 };
 
+#if defined(NC_WB_REMOTE_VERSION)
 int OpenCall(void* ctx, const char* path, uint32_t* handle, uint64_t* ino)
 {
 	auto* h = static_cast<Helper*>(ctx);
@@ -90,7 +93,39 @@ void DoneCall(void* ctx)
 {
 	static_cast<Helper*>(ctx)->client.Finish(kFinishMs);
 }
+#endif
+
+// A broker started and greeted (why: its own line), or nullptr with why. One for the run: the core
+// uses it until the title ends (or until it fails).
+Helper* Connect(const HelperConnector& connect, std::string& why, const std::string& localRoot)
+{
+	std::string launched;
+	const int fd = connect(launched);
+	if (fd < 0)
+	{
+		why = "the broker could not be started: " + launched;
+		return nullptr;
+	}
+	auto* h = new Helper(fd);
+	h->strip = localRoot;
+	h->client.timeout_ms = kReplyMs;
+	std::string text;
+	uint32_t version = 0;
+	const int e = h->client.Hello(text, version, kHelloMs);
+	if (e != 0 || version != ::broker::kVersion)
+	{
+		why = e != 0 ? "the broker didn't answer (" + (e < 0 ? h->client.Error() : std::string(std::strerror(e))) + ")"
+			: "the broker is of another version (" + std::to_string(version) + ")";
+		delete h;
+		return nullptr;
+	}
+	std::snprintf(h->name, sizeof(h->name), "%s", text.c_str());
+	why = launched + "; " + text;
+	return h;
+}
 } // namespace
+
+#if defined(NC_WB_REMOTE_VERSION)
 
 bool StartCacheHelper(const std::string& hddRoot, HelperConnector connect, std::string& why, const std::string& localRoot)
 {
@@ -105,28 +140,9 @@ bool StartCacheHelper(const std::string& hddRoot, HelperConnector connect, std::
 		why = "the Xbox hard disk's path (" + hddRoot + ") isn't one the broker takes";
 		return false;
 	}
-	std::string launched;
-	const int fd = connect(launched);
-	if (fd < 0)
-	{
-		why = "the broker could not be started: " + launched;
+	Helper* h = Connect(connect, why, localRoot);
+	if (!h)
 		return false;
-	}
-	// one for the run: the core uses it until the title ends (or until it fails)
-	auto* h = new Helper(fd);
-	h->strip = localRoot;
-	h->client.timeout_ms = kReplyMs;
-	std::string text;
-	uint32_t version = 0;
-	const int e = h->client.Hello(text, version, kHelloMs);
-	if (e != 0 || version != ::broker::kVersion)
-	{
-		why = e != 0 ? "the broker didn't answer (" + (e < 0 ? h->client.Error() : std::string(std::strerror(e))) + ")"
-			: "the broker is of another version (" + std::to_string(version) + ")";
-		delete h;
-		return false;
-	}
-	std::snprintf(h->name, sizeof(h->name), "%s", text.c_str());
 	static NcWbRemote ops;
 	ops.version = NC_WB_REMOTE_VERSION;
 	ops.ctx = h;
@@ -138,13 +154,61 @@ bool StartCacheHelper(const std::string& hddRoot, HelperConnector connect, std::
 	ops.ping = PingCall;
 	ops.done = DoneCall;
 	nc_wb_set_remote(&ops);
-	why = launched + "; " + text;
 	return true;
 }
 #else
 bool StartCacheHelper(const std::string&, HelperConnector, std::string& why, const std::string&)
 {
 	why = "this build's core has no way to use it (native/kernel/wback.h has no nc_wb_set_remote)";
+	return false;
+}
+#endif
+
+#if defined(HLE_CACHE_REMOTE_VERSION)
+namespace
+{
+// The shader caches' files: the core's writer thread alone calls these, one at a time.
+int PutCall(void* ctx, const char* path, uint64_t off, bool cut, const void* data, size_t n)
+{
+	auto* h = static_cast<Helper*>(ctx);
+	std::string p = path;
+	if (!h->strip.empty() && p.compare(0, h->strip.size(), h->strip) == 0)
+		p.erase(0, h->strip.size());
+	if (!::broker::path_allowed(p.data(), p.size()))
+		return EACCES;
+	uint32_t handle = 0;
+	bool direct = false;
+	int e = h->client.Open(p, ::broker::open_write | ::broker::open_create | (cut ? ::broker::open_truncate : 0u), handle, direct);
+	if (e != 0)
+		return e;
+	uint64_t written = 0;
+	e = h->client.Write(handle, off, data, n, written);
+	if (e < 0)
+		return e;
+	const int c = h->client.Close(handle);
+	return e != 0 ? e : c != 0 ? c : written == n ? 0 : EIO;
+}
+} // namespace
+
+bool StartShaderHelper(const std::string& cacheRoot, HelperConnector connect, std::string& why, const std::string& localRoot)
+{
+	const std::string seen = cacheRoot.compare(0, localRoot.size(), localRoot) == 0 ? cacheRoot.substr(localRoot.size()) : cacheRoot;
+	if (seen.compare(0, 6, "/data/") != 0 || !::broker::path_allowed(seen.data(), seen.size()))
+	{
+		why = "the shader caches (" + cacheRoot + ") aren't on the console's storage (/data/): not needed there";
+		return false;
+	}
+	Helper* h = Connect(connect, why, localRoot);
+	if (!h)
+		return false;
+	const HleCacheRemote ops{HLE_CACHE_REMOTE_VERSION, h, h->name, PutCall, PingCall};
+	hle_cache_set_remote(&ops);
+	return true;
+}
+#else
+bool StartShaderHelper(const std::string&, HelperConnector, std::string& why, const std::string&)
+{
+	why = "this build's core has no way to use it";
 	return false;
 }
 #endif

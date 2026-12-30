@@ -24,6 +24,7 @@
 #include <fcntl.h>
 #include <mutex>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -35,6 +36,25 @@ constexpr size_t MAX_ANSWER = 16u << 20; // GitHub's releases page; the updater 
 std::string CaBundle()
 {
 	return std::string(pshakux_title_dir()) + "/cacert.pem";
+}
+
+/* 1.1.9: curl refused cacert.pem before it asked anything: why, once in the log (each cover would say it) */
+int NoCertificates(const std::string& ca)
+{
+	static std::once_flag said;
+	std::call_once(said, [&ca] {
+		const int fd = open(ca.c_str(), O_RDONLY | O_CLOEXEC);
+		const int error = errno;
+		struct stat st = {};
+		if (fd < 0)
+			pshakux_log("net: %s cannot be opened: %s; nothing can be downloaded", ca.c_str(), std::strerror(error));
+		else if (fstat(fd, &st) == 0)
+			pshakux_log("net: %s (%lld bytes) is damaged: no certificates could be read from it (copied as text?); nothing "
+				"can be downloaded", ca.c_str(), static_cast<long long>(st.st_size));
+		if (fd >= 0)
+			close(fd);
+	});
+	return PS5Update::NO_CERTIFICATES;
 }
 
 std::string UserAgent()
@@ -137,6 +157,8 @@ int HttpGet(const std::string& url, std::vector<uint8_t>& out, unsigned seconds)
 	long code = -1;
 	if (result == CURLE_OK)
 		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+	else if (result == CURLE_SSL_CACERT_BADFILE)
+		code = NoCertificates(ca);
 	else
 		pshakux_log("net: %s: %s", url.c_str(), curl_easy_strerror(result));
 	curl_slist_free_all(headers);
@@ -179,6 +201,8 @@ int HttpDownload(const std::string& url, const std::string& path, uint64_t limit
 	curl_easy_cleanup(curl);
 	const bool synced = fsync(to.fd) == 0 || errno == EINVAL;
 	close(to.fd);
+	if (result == CURLE_SSL_CACERT_BADFILE)
+		return NoCertificates(ca);
 	if (result != CURLE_OK || !synced)
 		return -1;
 	if (code == 200 && progress)

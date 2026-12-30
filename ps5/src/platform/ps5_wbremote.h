@@ -26,4 +26,9 @@ using HelperConnector = std::function<int(std::string& why)>;
 /// paths sent); "" on the console.
 bool StartCacheHelper(const std::string& hddRoot, HelperConnector connect, std::string& why,
 	const std::string& localRoot = std::string());
+
+/// 1.1.9: the same for the shader caches' files (hakux-native hw/xbox/hle/vk/cachewrite.h), a broker
+/// of their own: cacheRoot, the folder they are in. At any time, from any thread.
+bool StartShaderHelper(const std::string& cacheRoot, HelperConnector connect, std::string& why,
+	const std::string& localRoot = std::string());
 } // namespace ogbox::broker

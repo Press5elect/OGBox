@@ -2791,6 +2791,18 @@ public:
 			}
 		}
 		const std::string cache = ogbox::storagePath("cache");
+		/* 1.1.9: the same setting: the shader caches' files (written behind the game by the core) through a
+		 * broker of their own, started beside the core: a shader made before it answers is written by OGBox */
+		if (prefs.global("fast_writes") == "1") {
+			const std::string elf = std::string(pshakux_title_dir()) + "/write-broker.elf";
+			std::thread([elf, cache]() {
+				std::string why;
+				const bool on = ogbox::broker::StartShaderHelper(cache,
+					[elf](std::string &said) { return ogbox::broker::Launch(elf, said); }, why);
+				pshakux_log("ogbox: fast writes on the console's storage (helper): %s for the shader caches%s%s%s",
+					on ? "in use" : "not in use", on ? " (" : ": ", why.c_str(), on ? ")" : "");
+			}).detach();
+		}
 		PshxCoreConfig config{};
 		config.image = boot.image.c_str();
 		config.hdd_root = boot.hdd.c_str();
@@ -7684,6 +7696,9 @@ public:
 				openPopup("Going back did not work", st.error + "\nOGBox is as it was.", { "OK" }, nullptr);
 			} else if (updateWanted) {
 				openPopup("The update did not work", st.error + "\nOGBox is as it was.", { "OK" }, nullptr);
+			} else if (st.error == PS5Update::NO_CERTIFICATES_TEXT) {   // 1.1.9: said unasked too
+				openPopup("A file of OGBox is missing or damaged", st.error + "\nYour games, settings and saves are not "
+					"affected.", { "OK" }, nullptr);
 			} else if (updateByHand) {
 				showToast(st.error.empty() ? std::string("No release of OGBox was found.") : st.error);
 			}

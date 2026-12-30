@@ -415,6 +415,7 @@ void readMobcatIndex()
 	}
 	g_mcRead = true;
 	FILE *f = std::fopen((std::string(pshakux_title_dir()) + "/gamedata/covers-mobcat.txt").c_str(), "r");
+	const int openError = f ? 0 : errno;
 	if (f) {
 		char line[1024];
 		while (std::fgets(line, sizeof(line), f)) {
@@ -457,7 +458,10 @@ void readMobcatIndex()
 		}
 		std::fclose(f);
 	}
-	pshakux_log("covers: MobCat's index: %zu releases, %zu pictures", g_mcReleases.size(), g_mc.size());
+	/* 1.1.9: a title folder copied in part, or as text, had 0 releases and nothing to say why */
+	const std::string why = !f ? std::string(": gamedata/covers-mobcat.txt cannot be opened: ") + std::strerror(openError) :
+		g_mcReleases.empty() ? ": gamedata/covers-mobcat.txt is damaged (copied as text?)" : "";
+	pshakux_log("covers: MobCat's index: %zu releases, %zu pictures%s", g_mcReleases.size(), g_mc.size(), why.c_str());
 }
 
 /* a region letter of MobCat's (the certificate's bits: A 1, J 2, K 3, E 4, L 5, W 7) */
@@ -878,7 +882,7 @@ struct Covers::Impl {
 			std::string body;
 			if (mobcat(name)) {
 				status = fetchMobcat(name, bytes);
-				if (status == -1) {
+				if (status < 0) {
 					status = 0;
 				}
 			} else if (xbe(name)) {

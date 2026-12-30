@@ -6,7 +6,20 @@ installation, the build's versions and checksum) are its page in this folder: se
 
 ## 1.1.9
 
+Changed
+- When OGBox's file of certificates (`cacert.pem`) is missing or damaged, as after an FTP copy in text mode, OGBox
+  says so and what to do. It asked whether the console was online.
+- New shaders no longer hold the game up or leave objects out: a general stand-in draws at once until a shader's
+  exact version is ready. The common stand-ins are made at a game's first start.
+- Shaders are compiled in two halves, side by side, and the halves are used again. Their files are written behind the
+  game, through the write helper when Fast writes is on.
+
 Fixed
+- 4D5300D1 (USA): on its first start after an installation the save could fail to load and the game restart itself. A
+  file read could be refused while the cache drive was still being written.
+- 4D53000D: the halo around a highlighted character showed an older picture, or black.
+- 4D53000D and 4D5300D1: the glow made the game wait for the GPU several times a frame.
+- 4D5300D1: it could end with a fault when it managed its memory by pages itself (demand paging).
 - 5345000A (USA): a crash as a mission or a talk ended (#76). A character's file buffer was freed twice, the second
   time under the mission's own data. An automatic game fix.
 

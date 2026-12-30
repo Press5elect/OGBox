@@ -157,6 +157,7 @@ static const ThreadRole k_names[] = {
     {"apu.out", PSHAKUX_ROLE_SOUND, NULL},        /* 0.1.4: the APU's output to the console (ps5/hakux/apu/out_ps5.c) */
     {"hle.hitch", PSHAKUX_ROLE_HELPER, NULL},     /* the hitch monitor: it must see a busy vCPU */
     {"hle-sampler", PSHAKUX_ROLE_HELPER, NULL},   /* the perf sampler: the same */
+    {"hle.half", PSHAKUX_ROLE_HELPER, NULL},      /* half of a pipeline the render thread waits for */
     {"hle.pipe", PSHAKUX_ROLE_BACKGROUND, NULL},  /* pipeline compiles */
     {"hle.prebuild", PSHAKUX_ROLE_BACKGROUND, NULL}, /* cached pipelines built ahead */
     {"hle.pcache", PSHAKUX_ROLE_BACKGROUND, NULL}, /* the pipeline cache saved */

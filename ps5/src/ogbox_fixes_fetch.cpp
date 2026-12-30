@@ -281,7 +281,8 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 	const int status = get(base + "game-fixes.txt", body);
 	if (status != 200)
 	{
-		report.error = status < 0 ? "The network could not be reached." : "GitHub did not give the list of game fixes.";
+		report.error = status == PS5Update::NO_CERTIFICATES ? PS5Update::NO_CERTIFICATES_TEXT :
+			status < 0 ? "The network could not be reached." : "GitHub did not give the list of game fixes.";
 		fixes_log("fixes: the list: HTTP %d", status);
 		return false;
 	}
@@ -623,9 +624,11 @@ bool Cheats(const std::string& index, const std::string& raw, const std::string&
 				if (++offline >= 3 && !stop)   // (three in a row: the rest is not tried)
 				{
 					stop = true;
-					report.error = report.fetched ? "The network was lost: " + std::to_string(report.fetched) + " files were downloaded."
+					report.error = status == PS5Update::NO_CERTIFICATES ? std::string(PS5Update::NO_CERTIFICATES_TEXT) :
+						report.fetched ? "The network was lost: " + std::to_string(report.fetched) + " files were downloaded."
 												  : std::string("The network could not be reached: nothing was downloaded.");
-					fixes_log("cheats: the network could not be reached; stopped");
+					fixes_log(status == PS5Update::NO_CERTIFICATES ? "cheats: cacert.pem is missing or damaged; stopped" :
+						"cheats: the network could not be reached; stopped");
 				}
 				report.failed++;
 			}

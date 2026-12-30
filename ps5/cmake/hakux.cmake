@@ -218,7 +218,7 @@ add_library(hakux_hle OBJECT
 	${NC_HLE}/util/thread.c
 	${NC_HLE}/vk/back.c ${NC_HLE}/vk/display.c ${NC_HLE}/vk/batch.c ${NC_HLE}/vk/compat.c
 	${NC_HLE}/vk/draw.c ${NC_HLE}/vk/quirks.c ${NC_HLE}/vk/gamma.c ${NC_HLE}/vk/guest_ram.c
-	${NC_HLE}/vk/pcache.c ${NC_HLE}/vk/pipeasync.c ${NC_HLE}/vk/surf.c ${NC_HLE}/vk/timeline.c
+	${NC_HLE}/vk/cachewrite.c ${NC_HLE}/vk/pcache.c ${NC_HLE}/vk/pipeasync.c ${NC_HLE}/vk/surf.c ${NC_HLE}/vk/timeline.c
 	${NC_HLE}/vk/vkdev.c ${NC_HLE}/vk/zread.c
 	${PSHAKUX_HX}/hle/present_host.c
 	${NC_VSH}/nv2a_vsh_disassembler.c ${NC_VSH}/nv2a_vsh_cpu.c ${NC_VSH}/nv2a_vsh_emulator.c

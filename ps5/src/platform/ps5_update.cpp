@@ -865,6 +865,7 @@ void RunCheck(const Setup& use)
 	if (code != 200)
 	{
 		Finish(log, State::Failed,
+			code == NO_CERTIFICATES ? NO_CERTIFICATES_TEXT :
 			code < 0 ? "GitHub could not be reached. Is the console online?" : Format("GitHub answered %d.", code));
 		return;
 	}
@@ -1451,7 +1452,8 @@ void RunDownload(const Setup& use, const Release& release)
 		if (g_stop)
 			outcome = Outcome::Stopped;
 		else if (code != 200)
-			error = code < 0 ? "The download did not finish." : Format("The download's server answered %d.", code);
+			error = code == NO_CERTIFICATES ? NO_CERTIFICATES_TEXT :
+				code < 0 ? "The download did not finish." : Format("The download's server answered %d.", code);
 		else
 		{
 			chmod(zip_path.c_str(), 0666);

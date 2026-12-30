@@ -47,6 +47,8 @@ extern "C" void nc_log(const char* tag, const char* fmt, ...)
 		fprintf(stderr, "  [%s] %s\n", tag, line);
 }
 
+extern "C" void hle_cache_set_remote(const void*) {}   // the shader caches' (shadercache_test.cpp)
+
 static int g_fail = 0;
 static void Check(bool ok, const std::string& what)
 {
