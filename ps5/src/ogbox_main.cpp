@@ -100,6 +100,7 @@
 
 #include "platform.h"
 #include "platform/ps5_bootlog.h"
+#include "platform/ps5_drive.h"
 #include "platform/ps5_priority.h"
 #include "platform/ps5_relaunch.h"
 #include <unistd.h>
@@ -347,7 +348,7 @@ const char *stateName(int state)
 // ---- the game list (0.1.14) ------------------------------------------------------------------
 
 struct LibraryEntry {
-	enum Kind { Place, Folder, Image, Up, Quit, Settings, Dashboard, Hdd, AddShare } kind;   // 0.0.3: Hdd, AddShare (the home's cards)
+	enum Kind { Place, Folder, Image, Up, Quit, Settings, Dashboard, Hdd, AddShare, Drive } kind;   // 1.1.9: Drive: a disc drive with a disc in it   // 0.0.3: Hdd, AddShare (the home's cards)
 	std::string name;   // as shown
 	std::string path;   // what it opens
 	int64_t size{ 0 };
@@ -1789,6 +1790,138 @@ public:
 	}
 
 	/* Opens a folder ("" for the places), listing it on a thread of its own. */
+	/* 1.1.9: the discs in the disc drives (platform/ps5_drive.h), and what was read of each game's */
+	struct DriveInfos {
+		std::mutex mutex;
+		std::map<std::string, OgboxGameInfo> byPath;
+	};
+	std::shared_ptr<DriveInfos> driveInfos = std::make_shared<DriveInfos>();
+	std::vector<ogbox::drive::State> driveStates;
+	unsigned driveGeneration{ 0 };
+	bool driveWatch{ false };
+	/* Not offered in the menus yet: no drive is looked at and no disc is listed. To offer it: true here,
+	 * and a setting for it on the Game list's page. */
+	static constexpr bool kDiscDrives = false;
+
+	static bool driveGame(const std::shared_ptr<DriveInfos> &infos, const std::string &path, OgboxGameInfo &info)
+	{
+		std::lock_guard<std::mutex> lock(infos->mutex);
+		const auto it = infos->byPath.find(path);
+		if (it == infos->byPath.end()) {
+			return false;
+		}
+		info = it->second;
+		return true;
+	}
+
+	bool discInDrive(const std::string &path) const
+	{
+		return std::any_of(driveStates.begin(), driveStates.end(), [&](const ogbox::drive::State &s) { return s.path == path; });
+	}
+
+	/* The drives' watcher going while the game list is up (never while a game runs), and the list made
+	 * again when a disc came or went. */
+	void pollDrives()
+	{
+		if (!kDiscDrives) {
+			return;
+		}
+		const bool want = screen != Screen::Boot && startPath.empty();
+		if (want && !driveWatch) {
+			driveWatch = true;
+			auto infos = driveInfos;
+			ogbox::drive::startWatching([infos](const std::string &path) {
+				OgboxGameInfo info{};
+				{
+					std::lock_guard<std::mutex> disc(g_discInfoMutex);
+					ogbox_game_info(path.c_str(), &info);
+				}
+				if (!info.ok) {
+					return std::string();
+				}
+				/* its Redump name when its title ID is known (its cover and description go by it) */
+				const ogbox::DiscRecord *rec = info.title_id ? ogbox::GameDb::get().byTitle(info.title_id, std::string(), info.regions) : nullptr;
+				const std::string name = rec ? rec->name : info.title[0] ? std::string(info.title) : std::string("Xbox game");
+				std::lock_guard<std::mutex> lock(infos->mutex);
+				infos->byPath[ogbox::drive::discPath(ogbox::drive::deviceOf(path), name)] = info;
+				return name;
+			});
+		}
+		const unsigned g = ogbox::drive::generation();
+		if (g == driveGeneration || !startPath.empty()) {
+			return;
+		}
+		driveGeneration = g;
+		std::vector<ogbox::drive::State> now = ogbox::drive::drives();
+		for (const ogbox::drive::State &s : now) {
+			const bool had = std::any_of(driveStates.begin(), driveStates.end(), [&](const ogbox::drive::State &o) {
+				return o.device == s.device && o.path == s.path && o.note == s.note;
+			});
+			if (had) {
+				continue;
+			}
+			if (s.xbox) {
+				OgboxGameInfo info{};
+				if (driveGame(driveInfos, s.path, info)) {
+					coverTitles[baseName(s.path)] = { info.title_id, info.regions, info.version };
+				}
+				showToast("Disc: " + ogbox::shortName(baseName(s.path)));
+			} else if (!s.note.empty()) {
+				showToast("The disc in the drive can't be played (see its card).");
+			}
+		}
+		driveStates = std::move(now);
+		if (folder.empty() && !listing) {
+			const std::string keep = selected >= 0 && selected < static_cast<int>(entries.size())
+				? (entries[static_cast<size_t>(selected)].path.empty() ? entries[static_cast<size_t>(selected)].name
+					: entries[static_cast<size_t>(selected)].path)
+				: std::string();
+			openFolder(std::string(), keep);
+		}
+	}
+
+	/* The card of a drive with a disc in it. */
+	void openDriveCard(const std::string &device)
+	{
+		const auto it = std::find_if(driveStates.begin(), driveStates.end(), [&](const ogbox::drive::State &s) { return s.device == device; });
+		if (it == driveStates.end()) {
+			return;
+		}
+		const ogbox::drive::State s = *it;
+		const auto eject = [this](const std::string &dev) {
+			showToast("Ejecting the disc...");
+			auto news = driveNews;
+			std::thread([news, dev]() {
+				std::string error;
+				if (!ogbox::drive::eject(dev, error)) {
+					std::lock_guard<std::mutex> lock(news->mutex);
+					news->text = error;
+				}
+			}).detach();
+		};
+		if (s.xbox) {
+			openPopup(ogbox::shortName(baseName(s.path)), std::string("In ") + (s.own ? "the console's drive." : "the USB drive."),
+				{ "Open the game's page", "Eject the disc", "Go back" }, [this, s, eject](int i) {
+					if (i == 0) {
+						openGamePage({ LibraryEntry::Image, baseName(s.path), s.path, 0, std::string() });
+					} else if (i == 1) {
+						eject(s.device);
+					}
+				}, 0);
+			return;
+		}
+		openPopup(s.own ? "Disc in the console's drive" : "Disc in the USB drive", s.note, { "Eject the disc", "Go back" }, [s, eject](int i) {
+			if (i == 0) {
+				eject(s.device);
+			}
+		}, 1);
+	}
+	struct DriveNews {
+		std::mutex mutex;
+		std::string text;
+	};
+	std::shared_ptr<DriveNews> driveNews = std::make_shared<DriveNews>();
+
 	void openFolder(const std::string &path, const std::string &select = std::string())
 	{
 		folder = path;
@@ -1810,6 +1943,20 @@ public:
 					entries.push_back(place);
 				}
 			}
+			/* 1.1.9: a disc in a drive: its game first, and a card for the drive (in both tabs: which one a
+			 * drive belongs under isn't always plain) */
+			if (tab != TabNetwork) {
+				for (const ogbox::drive::State &s : driveStates) {
+					if (s.xbox) {
+						entries.push_back({ LibraryEntry::Image, baseName(s.path), s.path, 0,
+							s.own ? std::string("In the console's drive") : std::string("In the USB disc drive") });
+					}
+					if (s.xbox || !s.note.empty()) {
+						entries.push_back({ LibraryEntry::Drive, s.own ? "Disc drive" : "USB disc drive", s.device, 0,
+							s.xbox ? ogbox::shortName(baseName(s.path)) : std::string("Can't be played") });
+					}
+				}
+			}
 			/* 0.0.3: a tab's home: its places and what OGBox has as cards, the games played last
 			 * from its places along the covers' row */
 			if (tab == TabInternal) {
@@ -1820,7 +1967,7 @@ public:
 			}   // 0.0.6: no "Add a network share" card: the shares are Settings > Network and shares
 			for (const auto &played : ogbox::recentlyPlayed(60)) {
 				const std::string &game = played.second;
-				if (tabOfPath(game) != tab || !isDiscImage(baseName(game))) {
+				if (tabOfPath(game) != tab || !isDiscImage(baseName(game)) || ogbox::drive::isDiscPath(game)) {
 					continue;
 				}
 				struct stat st;
@@ -1992,6 +2139,9 @@ public:
 		case LibraryEntry::Hdd:
 			openHdd(0);
 			break;
+		case LibraryEntry::Drive:
+			openDriveCard(entry.path);
+			break;
 		case LibraryEntry::AddShare:
 			openSettings(std::string(), std::string());
 			openSettingsPage(SP_NETWORK);
@@ -2028,10 +2178,16 @@ public:
 				}, 1);
 			return;
 		}
+		if (ogbox::drive::isDiscPath(path) && !discInDrive(path)) {
+			showToast("The game's disc isn't in the drive.");
+			return;
+		}
 		std::string gameKey = key;
 		if (gameKey.empty() && path != "none") {
 			OgboxGameInfo info{};   // (the list's details not read yet: its disc's title ID now)
-			if (ogbox_game_info(path.c_str(), &info) && info.ok) {
+			if (driveGame(driveInfos, path, info)) {
+				gameKey = info.key;
+			} else if (ogbox_game_info(path.c_str(), &info) && info.ok) {
 				gameKey = info.key;
 			}
 		}
@@ -2535,7 +2691,18 @@ public:
 			}
 			return;
 		}
-		if (boot.image != "none") {
+		if (ogbox::drive::isDiscPath(boot.image)) {
+			/* 1.1.9: a disc in a drive (platform/ps5_drive.h), looked for before anything is set up */
+			const int fd = ogbox::drive::openDisc(boot.image);
+			if (fd < 0) {
+				const int error = errno;
+				pshakux_log("ogbox: %s: no disc to play in a drive: %s", boot.image.c_str(), std::strerror(error));
+				problem = "The game's disc can't be read: " + std::string(error == ENXIO ? "no disc was found in the drive" :
+					error == EINVAL ? "the disc in the drive isn't an Xbox disc this drive can read" : std::strerror(error)) + ".";
+				return;
+			}
+			ogbox::drive::closeDisc(fd);
+		} else if (boot.image != "none") {
 			struct stat st;
 			const bool virtualImage = ps5vfs_is_virtual(boot.image.c_str()) != 0;
 			if ((virtualImage ? ps5vfs_stat(boot.image.c_str(), &st) : stat(boot.image.c_str(), &st)) != 0) {
@@ -5668,6 +5835,17 @@ public:
 			scanTrainers();
 		}
 		collectListing();
+		pollDrives();
+		{
+			std::string text;
+			{
+				std::lock_guard<std::mutex> lock(driveNews->mutex);
+				text.swap(driveNews->text);
+			}
+			if (!text.empty()) {
+				showToast(text);
+			}
+		}
 		coverHousekeeping();
 		/* a save sync under way: asked to stop after the save it is copying, the start waiting for it with
 		 * the list drawing ("Starting..."; it waited inside saveSyncFinish, the screen frozen, as long as a
@@ -6153,10 +6331,13 @@ public:
 		detailsSince = now_seconds();
 		auto job = std::make_shared<Details>();
 		details = job;
-		std::thread([job, path]() {
+		auto infos = driveInfos;
+		std::thread([job, path, infos]() {
 			std::lock_guard<std::mutex> disc(g_discInfoMutex);
 			OgboxGameInfo info{};
-			ogbox_game_info(path.c_str(), &info);
+			if (!driveGame(infos, path, info)) {   // 1.1.9: (a drive's disc: read when it was put in)
+				ogbox_game_info(path.c_str(), &info);
+			}
 			if (info.ok) {
 				setUserPatches(info.key, ogbox::shortName(baseName(path)));   // the list's name, not the certificate's label
 			}
@@ -10451,6 +10632,11 @@ public:
 				c.title = "Xbox dashboard";
 				c.icon = ui::Icon::Dash;
 				c.accent = true;
+				break;
+			case LibraryEntry::Drive:
+				c.title = e.name;
+				c.sub = e.note;
+				c.icon = ui::Icon::Disc;
 				break;
 			case LibraryEntry::Hdd:
 				c.title = "Xbox hard disk";

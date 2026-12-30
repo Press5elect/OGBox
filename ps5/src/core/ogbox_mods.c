@@ -1169,13 +1169,15 @@ void ogbox_mods_prepare(int disc_fd, const char *work_dir)
 int ps5vfs_is_virtual(const char *path);
 int ps5vfs_disc_open(const char *path);
 void ps5vfs_disc_close(int fd);
+int ogbox_drive_path(const char *path);
 
 /* 0.0.3: a disc image opened, on a share or not; one split in parts (game.1.iso, game.2.iso, ...:
  * a FAT drive's 4 GiB limit, Repackinator's .1.cci) with its other parts, for hakuX's reader
  * (native/core/pack.h). */
 static int part_open(const char *path)
 {
-    return ps5vfs_is_virtual(path) ? ps5vfs_disc_open(path) : open(path, O_RDONLY | O_CLOEXEC);
+    /* 1.1.9: a disc drive's disc too ("/disc/cd1/...": ps5vfs_disc_open knows it) */
+    return ps5vfs_is_virtual(path) || ogbox_drive_path(path) ? ps5vfs_disc_open(path) : open(path, O_RDONLY | O_CLOEXEC);
 }
 
 /* 0.0.8: an extracted game's folder, on a share or not (native/core/folder.c): its files through
@@ -1211,6 +1213,9 @@ int ogbox_image_open(const char *image)
     const int fd = part_open(image);
     if (fd < 0) {
         return fd;
+    }
+    if (ogbox_drive_path(image)) {
+        return fd;          /* 1.1.9: (a game's name can end in ".1": no parts to look for) */
     }
     /* a Sega Chihiro game's GD-ROM (.cue .gdi .chd, its key from the MAME zip beside it) or its decrypted
      * FATX image (.bin): its volume read as the disc (an Xbox .chd is not one: read as before) */

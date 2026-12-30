@@ -31,6 +31,7 @@ run pad tests/pad/run-pad-tests.sh build/pad-tests
 run settings tests/settings/run-settings-tests.sh build/settings-tests
 run news tests/news/run-news-tests.sh build/news-tests
 run shares tests/shares/run-shares-tests.sh build/shares-tests
+run drive tests/drive/run-drive-tests.sh build/drive-tests
 run update tests/update/run-update-tests.sh build/update-tests
 run fixes tests/fixes/run-fixes-tests.sh build/fixes-tests
 run broker tests/broker/run-broker-tests.sh build/broker-tests

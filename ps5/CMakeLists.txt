@@ -110,6 +110,7 @@ add_library(pshakux_platform OBJECT
 	src/platform/ps5_crash.cpp
 	src/platform/ps5_build_stamp.cpp
 	src/platform/ps5_clock.c
+	src/platform/ps5_drive.cpp
 	src/platform/ps5_gpuwait.c
 	src/platform/ps5_log.c
 	src/platform/ps5_modules.cpp

@@ -1540,8 +1540,21 @@ extern "C" double ps5vfs_stalled_seconds(void)
   return static_cast<double>(NowMs() - s_read_progress_ms.load()) / 1000.0;
 }
 
+/* OGBox 1.1.9: the disc in a disc drive ("/disc/cd1/Name.iso"; ps5_drive.h) is read through the same
+ * wrapped pread and fstat, by a descriptor of its own. */
+extern "C" {
+int ogbox_drive_path(const char* path);
+int ogbox_drive_open(const char* path);
+int ogbox_drive_close(int fd);
+int ogbox_drive_has(int fd);
+ssize_t ogbox_drive_pread(int fd, void* out, size_t size, off_t offset);
+uint64_t ogbox_drive_size(int fd);
+}
+
 extern "C" int ps5vfs_disc_open(const char* path)
 {
+  if (ogbox_drive_path(path))
+    return ogbox_drive_open(path);
   FILE* const fp = ps5vfs_fopen(path, "rb");
   if (!fp)
     return -1;
@@ -1573,7 +1586,7 @@ extern "C" int ps5vfs_disc_open(const char* path)
  * ogbox_game_info) through the same descriptor, then gives it back here. */
 extern "C" void ps5vfs_disc_close(int fd)
 {
-  if (fd < 0)
+  if (fd < 0 || ogbox_drive_close(fd))
     return;
   /* The stream is closed after the slot is let go: its close can wait for its share (a read under
    * way on it, a server that does not answer), and another disc image's opening must not wait
@@ -1610,7 +1623,11 @@ extern "C" ssize_t __wrap_pread(int fd, void* buffer, size_t length, off_t offse
 {
   FILE* const fp = DiscStream(fd);
   if (!fp)
+  {
+    if (ogbox_drive_has(fd))
+      return offset < 0 ? (errno = EINVAL, -1) : ogbox_drive_pread(fd, buffer, length, offset);
     return __real_pread(fd, buffer, length, offset);
+  }
   VFile* const file = Find(fp);
   if (!file || offset < 0)
   {
@@ -1639,7 +1656,15 @@ extern "C" int __wrap_fstat(int fd, struct stat* st)
 {
   FILE* const fp = DiscStream(fd);
   if (!fp)
-    return __real_fstat(fd, st);
+  {
+    const int result = __real_fstat(fd, st);
+    if (result == 0 && ogbox_drive_has(fd))
+    {
+      st->st_mode = S_IFREG | 0444;
+      st->st_size = static_cast<off_t>(ogbox_drive_size(fd));
+    }
+    return result;
+  }
   VFile* const file = Find(fp);
   if (!file)
   {

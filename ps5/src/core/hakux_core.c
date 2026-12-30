@@ -348,6 +348,14 @@ static void make_hdd(const char *root)
     }
 }
 
+/* 1.1.9: a disc in a disc drive (platform/ps5_drive.h): what isn't in memory waits for the drive */
+int ogbox_drive_path(const char *path);
+int ogbox_drive_kept(int fd, uint64_t offset, uint32_t size);
+static bool disc_slow(int fd, uint64_t off, uint32_t len)
+{
+    return !ogbox_drive_kept(fd, off, len);
+}
+
 bool pshx_core_configure(const PshxCoreConfig *config)
 {
     pshakux_crash_set_note(crash_note);
@@ -468,6 +476,7 @@ bool pshx_core_configure(const PshxCoreConfig *config)
             }
         }
         pshakux_log("core: disc image %s", g_image);
+        nc_io_set_disc_slow(ogbox_drive_path(g_image) ? disc_slow : NULL);   /* 1.1.9: a disc drive's seeks */
         /* 0.1.19: hakuX's mods and cheats for this game (its mods/ folder, ogbox_mods.h) */
         ogbox_mods_prepare(g_disc_fd, config->data_root && config->data_root[0] ? config->data_root : "/data/ogbox");
     } else {

@@ -89,6 +89,7 @@
 #include "platform/ps5_update.h"
 #include "platform/ps5_update_net.h"
 #include "ogbox_fixes_fetch.h"   // OGBox 1.0.2: game fixes from GitHub at start
+#include "platform/ps5_drive.h"   // OGBox 1.1.9: Xbox discs in a disc drive
 #include "platform/ps5_broker.h"   // OGBox 1.0.4: the write broker and the storage write test
 #include "platform/ps5_wbremote.h" // OGBox 1.0.4: the cache drives' writes through it
 #include "VulkanTexture.h"

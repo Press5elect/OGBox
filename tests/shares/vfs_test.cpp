@@ -35,6 +35,7 @@ std::unique_ptr<Backend> CreateFTPBackend(unsigned, const char *, std::string *e
 // The title links with --wrap=pread --wrap=fstat; here the real ones are libc's.
 extern "C" ssize_t __real_pread(int fd, void *buffer, size_t length, off_t offset) { return pread(fd, buffer, length, offset); }
 extern "C" int __real_fstat(int fd, struct stat *st) { return fstat(fd, st); }
+extern "C" void pshakux_log(const char *, ...) {}   // (ps5_drive.cpp's)
 extern "C" ssize_t __wrap_pread(int fd, void *buffer, size_t length, off_t offset);
 
 namespace {

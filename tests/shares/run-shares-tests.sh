@@ -22,5 +22,5 @@ san=(-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-om
 	"$work/vfs_stub.o" -o "$work/shares_test"
 "$work/shares_test"
 "${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror "${san[@]}" -I "$root/ps5/src" "$here/vfs_test.cpp" \
-	"$root/ps5/src/platform/vfs/ps5_vfs.cpp" -lpthread -o "$work/vfs_test"
+	-I "$root/ps5/src/platform" "$root/ps5/src/platform/vfs/ps5_vfs.cpp" "$root/ps5/src/platform/ps5_drive.cpp" -lpthread -o "$work/vfs_test"
 "$work/vfs_test"
