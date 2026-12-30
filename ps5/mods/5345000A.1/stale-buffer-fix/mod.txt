@@ -1,0 +1,18 @@
+name: Mission end crash fix
+description: The game could crash when a mission or a talk ended, after a character whose voice was already in memory had been loaded. It freed the character's file buffer twice, and the second time took away memory the mission was using. It is now freed once.
+author: Press5elect
+gamefix: true
+
+# 5345000A v1 (USA). Copyright (c) 2026 Press5elect: any use of this mod
+# or its source, including through AI tools, requires credit to Press5elect.
+# The loader of one character (0x32C70) frees the buffer of the character's .dat file and leaves
+# its address in the file manager (+0x268); the loader of the current characters (0x320A0) clears
+# it. The sound files read next replace the address, but when both are in memory already none is
+# read. The next release of a character (0x332F0 at 0x33582, or 0x32790 at 0x32A1A) then frees that
+# address again, whatever has been put there since: here the entry table of the mission's paint
+# meshes, and the mission's end read it (an access violation at 0x1583F5, from 0x42E58).
+# The same bytes now free the buffer and clear the address, as 0x32306 does:
+#   push [esi+268h] / call 0x243B0 (frees its argument) / pop ecx
+#   mov [esi+268h],ebx (0) / mov dword [esi+25Ch],8   as before
+[default.xbe]
+0x00032F21: 8B 8E 68 02 00 00 68 00 80 00 00 53 51 E8 2A 2B 11 00 C7 86 5C 02 00 00 08 00 00 00 -> FF B6 68 02 00 00 E8 84 14 FF FF 59 89 9E 68 02 00 00 C7 86 5C 02 00 00 08 00 00 00

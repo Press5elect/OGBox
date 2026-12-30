@@ -798,6 +798,7 @@ static void TestCheck(const std::string& work, const std::string& app)
 		{403, "{\"message\": \"API rate limit exceeded\"}", State::Failed, "Try again later"},
 		{500, "", State::Failed, "500"},
 		{-1, "", State::Failed, "online"},
+		{NO_CERTIFICATES, "", State::Failed, "cacert.pem is missing or damaged"},
 		{200, "[{\"tag_name\": \"v1.2.0\", ", State::Failed, "could not be read"},
 		{200, "{\"tag_name\": \"v1.2.0\"}", State::Failed, "could not be read"},
 		{200, "not json at all", State::Failed, "could not be read"},

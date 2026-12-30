@@ -7696,6 +7696,9 @@ public:
 				openPopup("Going back did not work", st.error + "\nOGBox is as it was.", { "OK" }, nullptr);
 			} else if (updateWanted) {
 				openPopup("The update did not work", st.error + "\nOGBox is as it was.", { "OK" }, nullptr);
+			} else if (st.error == PS5Update::NO_CERTIFICATES_TEXT) {   // 1.1.9: said unasked too
+				openPopup("A file of OGBox is missing or damaged", st.error + "\nYour games, settings and saves are not "
+					"affected.", { "OK" }, nullptr);
 			} else if (updateByHand) {
 				showToast(st.error.empty() ? std::string("No release of OGBox was found.") : st.error);
 			}

@@ -97,6 +97,13 @@ struct Status
 	uint64_t previous_bytes = 0;
 };
 
+/// OGBox 1.1.9: what a GET returns when nothing was asked because cacert.pem (the certificates HTTPS
+/// is checked with) in the title's folder is missing or damaged, and what the user is told then.
+constexpr int NO_CERTIFICATES = -2;
+inline constexpr const char* NO_CERTIFICATES_TEXT =
+	"OGBox's file cacert.pem is missing or damaged: nothing can be downloaded. Copy OGBox's folder to the console "
+	"again (over FTP, in binary mode).";
+
 /// One HTTP(S) GET into memory. Returns the HTTP status code, or less than 0 when there was no
 /// answer. `seconds`: how long to wait at most.
 using HttpGet = std::function<int(const std::string& url, std::vector<uint8_t>& out, unsigned seconds)>;
