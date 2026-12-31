@@ -123,7 +123,7 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
 
 ## `55530041.2`: 70 fps in one scene with the 120 fps mod (core `wg-perf` `7599a69c1c`, not pushed; no build made, console figures still to come)
 
-The owner's savestate (the title update's XBE, night sea, about 1,800 draws a frame). The console's log:
+The owner's savestate (the title update's XBE, a ship's deck at night, about 1,800 draws a frame). The console's log:
 GPU 12 % busy, the push-buffer decoder (`hle-pb`) 14.7 ms a frame: that is the 70 fps. The title
 sends 50,000 packets and 2 MB of push buffer a frame, a vertex program loaded again for most draws.
 
@@ -142,7 +142,8 @@ The same ratio on the console would be about 7.6 ms, under the 8.3 that 120 fps 
 until a build runs there.
 
 Checked: old and new paths side by side in that scene, 17 million comparisons, no difference (first
-commit); frames identical to the bit in this title and in `4B4E001F` (its frame 251 too);
+commit); 45 frames in a row identical to the bit in this title, and frames 1 to 3 and 251 in
+`4B4E001F`;
 `tests/hle` and `tests/coh16k` pass, except two targets that don't build on this machine and
 `test_batch_wrap` (`vkCmdFillBuffer`, since `44dd5558d3`; a wrapped barrier always comes just
 before it, so harmless). The PC test groups wait for `ps5.patch` to be made from `wg-perf`.
@@ -154,6 +155,9 @@ To know for the next measurement:
   Compare uncapped frame rates.
 - A state loaded without the mod in the `mods=` manifest has the mod's patches taken back, and the
   title then holds itself to about 65 fps.
+- The first frame after this state is loaded lacks the deck and the characters (sky, water and HUD
+  only), with the old core as well; from the second on it is whole. Not looked into. Compare later
+  frames, and against the state's `.bmp`, the console's picture.
 - Tried, no gain, left out: prefetching the push buffer ahead of the decoder.
 
 On the console: load the state, note the frame rate, and look for flicker or wrong geometry in
