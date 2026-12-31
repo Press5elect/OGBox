@@ -424,11 +424,12 @@ std::vector<Option> makeOptions()
 	o.push_back({ "frame_pacing", Section::Performance, "Frame pacing",
 		"Helps the input lag of a game whose drawing can't keep up.", kOnOff, "0", true });
 	o.push_back({ "uncapped", Section::Performance, "Uncapped frame rate", "For debugging only.", kOnOff, "0", true });
-	// 0.0.2: off by default (the console draws everything); on, a draw whose shader isn't built yet is skipped
+	/* 1.1.9: on by default. From 0.0.2 it was off, as a draw whose shader wasn't built yet was left out: a
+	 * stand-in draws it now, or it is built at once */
 	o.push_back({ "async_shaders", Section::Performance, "Compile shaders in the background",
-		"The first time a game runs, expect hitches while this is off. On, the hitches are gone, but some textures or "
-		"loading screens might be missing.",
-		kOnOff, "0", true });
+		"New shaders are made while the game runs on, and a general one draws until each is ready. Off: the game "
+		"stops for every new shader, so expect hitches the first time a game runs.",
+		kOnOff, "1", true });
 	o.push_back({ "prebuild_shaders", Section::Performance, "Build cached shaders at start",
 		"Builds the shaders a game used before, before it starts.", kOnOff, "1", true });
 	/* OGBox 1.0.2: the game's own mix, its DSP program's (the GP's output: NC_APU_MON=gp), by default;
@@ -1206,9 +1207,8 @@ const std::vector<Preset> &presets()
 		{ "Original", "The picture as the Xbox made it, with nothing added: how OGBox comes.",
 			{ { "render_scale", "1" }, { "fxaa", "0" }, { "upscale", "bilinear" }, { "sharpen", "0" },
 				{ "dither", "xbox" }, { "aniso", "0" }, { "tex_upscale", "0" }, { "tex_pixelart", "0" }, { "shadow_pcf", "0" },
-				{ "ff_pixel_light", "0" }, { "ao", "0" }, { "async_shaders", "0" } } },
-		{ "Performance", "For heavy games: the lightest picture, scaled up by FSR1, and shaders made in the background "
-			"(fewer hitches; something may be missing on the screen for a moment).",
+				{ "ff_pixel_light", "0" }, { "ao", "0" }, { "async_shaders", "1" } } },
+		{ "Performance", "For heavy games: the lightest picture, scaled up by FSR1.",
 			{ { "render_scale", "1" }, { "fxaa", "0" }, { "upscale", "fsr" }, { "sharpen", "0" },
 				{ "dither", "xbox" }, { "aniso", "0" }, { "tex_upscale", "0" }, { "tex_pixelart", "0" }, { "shadow_pcf", "0" },
 				{ "ff_pixel_light", "0" }, { "ao", "0" }, { "async_shaders", "1" } } },

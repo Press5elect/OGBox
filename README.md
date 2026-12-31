@@ -181,7 +181,7 @@ resolution, anti-aliasing, sharpening and so on) is off until you turn it on.
 | Textures | as the Xbox | as the Xbox | upscaled 4x, anisotropic filtering 16x |
 | 16-bit dithering | as the Xbox | as the Xbox | scaled, too fine to see |
 | Lights and shadows | as the Xbox | as the Xbox | per-pixel lights, softer shadows |
-| Shaders in the background | off | on | on |
+| Shaders in the background | on | on | on |
 
 Every setting can still be changed afterwards. Aspect ratio, HDR, refresh rate, frame generation,
 brightness and sound are left alone.

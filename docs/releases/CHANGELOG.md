@@ -12,8 +12,9 @@ Added
 Changed
 - When OGBox's file of certificates (`cacert.pem`) is missing or damaged, as after an FTP copy in text mode, OGBox
   says so and what to do. It asked whether the console was online.
-- New shaders no longer hold the game up or leave objects out: a general stand-in draws at once until a shader's
-  exact version is ready. The common stand-ins are made at a game's first start.
+- Compile shaders in the background is on by default. New shaders hardly hold a game up any more, and nothing is
+  left out of the picture: a general stand-in draws at once until a shader's exact version is ready. The common
+  stand-ins are made once, for every game. Short stops are still possible the first time a game shows something.
 - Shaders are compiled in two halves, side by side, and the halves are used again. Their files are written behind the
   game, through the write helper when Fast writes is on.
 - 55530041: its first level holds 120 fps with the 120 fps mod at 4x. The game's drawing commands are read faster and
@@ -21,6 +22,9 @@ Changed
 - The game's drawing commands take less work for each draw, in every game.
 
 Fixed
+- With texture upscaling on, a game's picture came about two seconds late at every start and then ran too fast to
+  catch up. The upscaler's shaders are made beside the game now, and kept.
+- The first 10 to 15 seconds of a game's first start could be very slow with shaders compiled in the background.
 - With the GPU near its limit, up to half of the frames a game had finished were never shown.
 - 4D5300D1 (USA): on its first start after an installation the save could fail to load and the game restart itself. A
   file read could be refused while the cache drive was still being written.
