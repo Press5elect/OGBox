@@ -139,6 +139,15 @@ Identity `c36bd8d495aa68ba`, ZIP sha256 `c40c70a704ec782e00a945ef656be97b86fa18d
   frame. That the refusals are these two is read from the code and the `pixel new` links, the log doesn't name the reason.
   Next, on the owner's word: (1) a diagnostic build that keeps the stand-ins on the screen for some seconds, in
   `55530041.2` and in a title without the GPU's own depth; (2) stand-ins for fixed-function draws (idea: lit per vertex until the exact one is ready).
+- **JY with the shader cache moved away** (`cache/hle` renamed; the owner's two videos, the logs still to come):
+  - `55530041.2`: wrong for about 1.7 s (JX: 7 to 8): a white floor for 0.2 s, then sky and container missing, a
+    guard white for a moment; right and 120 fps after that.
+  - **`4D530039.1`, no `hle_draw_gpu_depth()` title: for about 2.5 s after the race loads the picture flashes, most of
+    it plain white, the rest with black rectangles that move every frame**, between right-looking frames; right after
+    that. So the fault is not the GPU's own depth alone. **1.1.9 is not to be released with this.**
+  - Not proven yet: that it is the stand-ins and not the linked halves (drawn too until the whole is made). The logs
+    tell which were linked in those seconds. If the stand-ins: off on the PS5 for 1.1.9, the halves stay.
+  - Ruled out with GPU-less RADV (navi10): scratch memory. All shaders of `55530041.2`'s start, 14 stand-ins with them, report scratch size 0.
 - **JX on the console** (4x, MSAA 4x, 120 fps mod; the owner's video and log): the goal is reached once the shaders
   are made: 119.9 fps, no refresh skipped, the title's work 41 to 50 % of the GPU (JW: 80 to 86 %). But in the
   first 7 to 8 s after the level loads (log 42 to 50 s) large parts are black or plain white at 22 to 50 fps.
