@@ -122,11 +122,15 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
   - Its sound tests add nothing to the nine findings above; three of them are confirmed by its console measurements (24-bit samples top-aligned, the DLS2 curve, a straight scratch node ignoring its base word).
 - Same as ours: Insignia's DNS address, a disc's first region (North America, Japan, Europe), the refurbishment record, disc and disk reads answered late.
 
-## Build JY: no MSAA in `55530041.2`; JX's black and white parts are NOT explained by it (core `wg-perf` `4b680f93ba`, pushed; the build = local branch `test-JY`; waits for the owner's test)
+## Build JY: no MSAA in `55530041.2`; JX's black and white parts are NOT explained by it (core `wg-perf` `4b680f93ba`, pushed; the build = local branch `test-JY`; tested: right picture, 120 held)
 
 Identity `c36bd8d495aa68ba`, ZIP sha256 `c40c70a704ec782e00a945ef656be97b86fa18d126461a2f40ac5e919034d0e8`, in `dist/test-JY/`. Against JX's ZIP only
 `eboot.bin` and the two licence files with revisions differ. All 17 PC groups pass, none skipped.
 
+- **JY on the console** (log, 4x, 120 fps mod): `55530041.2`'s level at 120 made and shown for over five minutes from
+  its first seconds, no refresh skipped, the GPU 40 to 50 % busy; the owner sees nothing wrong. Its shaders were
+  recorded by then (18 pipelines linked of stand-ins, none waiting for long). `4D53004B.5` and `4D530039.1` (4x, then
+  6x) hold 60 in the same log; 43 stand-in links in the last one, no wrong picture reported.
 - **JX on the console** (4x, MSAA 4x, 120 fps mod; the owner's video and log): the goal is reached once the shaders
   are made: 119.9 fps, no refresh skipped, the title's work 41 to 50 % of the GPU (JW: 80 to 86 %). But in the
   first 7 to 8 s after the level loads (log 42 to 50 s) large parts are black or plain white at 22 to 50 fps.
