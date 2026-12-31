@@ -122,7 +122,7 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
   - Its sound tests add nothing to the nine findings above; three of them are confirmed by its console measurements (24-bit samples top-aligned, the DLS2 curve, a straight scratch node ignoring its base word).
 - Same as ours: Insignia's DNS address, a disc's first region (North America, Japan, Europe), the refurbishment record, disc and disk reads answered late.
 
-## Build KA: the white start found, a link without a depth test (core `wg-next` `be89c0348d`, pushed, the owner's word; OGBox `37b8179`; the build = local branch `test-KA`; waits for the console)
+## Build KA: the white start found, a link without a depth test (core `wg-next` `be89c0348d`, pushed, the owner's word; OGBox `37b8179`; the build = local branch `test-KA`; tested: `4D530039.1`'s race start still wrong for about 0.4 s)
 
 Identity `ea16a5c93a173252`, ZIP sha256 `5861b5b889392caa77326b2683ed2ba923a6fda9de8ab01c986e27f4d0b5d950`, in `dist/test-KA/`. Against JZ's
 ZIP only `eboot.bin`, the changelog and two licence files (`components.json`, `README.txt`) differ. Next, once it is confirmed: a stand-in for fixed-function draws
@@ -146,7 +146,14 @@ ZIP only `eboot.bin`, the changelog and two licence files (`components.json`, `R
   31 linked pipelines without depth before, 0 of 31 now, with and without background compiling, all linked with stand-ins then.
 - On the PC: all 17 groups pass, none skipped. 45 frames, stand-ins against whole pipelines: small differences (at most 274 pixels by more
   than 16 steps in a frame).
-- **Not proven yet: the console.** Test: `cache/hle` deleted, the setting on, the first race of `4D530039.1`, the first scene of `4D5300D1.1` and
+- **KA on the console** (two videos of `4D530039.1`, no log yet): the race's start is still wrong for about 0.4 s: first small black upright
+  blocks all over a right-looking scene, moving each frame (they look like the rain drawn opaque), then white but for a patch of road. After that
+  right; the cars at the start line and the first seconds of driving are right too. So the link's fault wasn't the only one.
+- The old link was worse than noted above: with it first in a command buffer, colour writes and blending are off too (`CB_TARGET_MASK` 0), else
+  they are the draw's before. With `half_out()` a linked pipeline first or second, blending on, has the whole's DB, CB, SX and PA_SC registers. So what is left is
+  in a stand-in's shader, or a skipped draw. To tell them apart: KA's log, and the same start with "Compile shaders in
+  the background" off (nothing is skipped then, stand-ins are still used).
+- Test: `cache/hle` deleted, the setting on, the first race of `4D530039.1`, the first scene of `4D5300D1.1` and
   `55530041.2`; no white, and shorter stops. Stops are not all gone: fixed-function draws have no stand-in (see "Build JY").
 - 1.1.8 has no linked pipelines, so not this fault; it skips draws until their pipeline is made, as before.
 - Then: `24cbd5662f`, `0bda0d17e0` and `be89c0348d` to `main-perf`, main on the owner's word, then the 1.1.9 release on theirs.
