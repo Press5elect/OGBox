@@ -46,11 +46,12 @@ bool pshx_present_take_into(uint64_t *seen, void *dst, size_t dst_bytes, uint32_
  * critical path). take_start submits the front frame's copy into dst, when newer than *seen, and
  * returns: PSHX_TAKE_STARTED (in flight: dst is written by the HLE GPU until take_poll says DONE or
  * FAILED; the title neither reads, writes nor frees it before), PSHX_TAKE_NONE (nothing new, or none
- * fits: nothing started) or PSHX_TAKE_PENDING (one is in flight already: one at a time). take_poll
- * reads its fence, no wait: PSHX_TAKE_DONE (the frame is in dst, its size in *w, *h, *seen its),
- * PSHX_TAKE_PENDING (not yet: a line each 2 s, never given up on), PSHX_TAKE_FAILED (the GPU lost:
- * dst holds no frame) or PSHX_TAKE_NONE (none in flight). The display slot it reads is held, and a
- * display resize waits, until then. Both on the title's render thread. */
+ * fits: nothing started) or PSHX_TAKE_PENDING (PSHX_TAKE_COPIES are in flight already; through the
+ * CPU, NONE while one is). take_poll reads the oldest one's fence, no wait: PSHX_TAKE_DONE (the frame is in dst, its size in *w, *h, *seen its),
+ * PSHX_TAKE_PENDING (not yet: a line each 2 s, never given up on), PSHX_TAKE_FAILED (the GPU lost,
+ * or dst forgotten: it holds no frame) or PSHX_TAKE_NONE (none in flight). The display slot is let go
+ * once the copy is submitted. Both on the title's render thread. */
+#define PSHX_TAKE_COPIES 3      /* (ogbox_take.h kTakeCopies) */
 enum { PSHX_TAKE_NONE, PSHX_TAKE_STARTED, PSHX_TAKE_PENDING, PSHX_TAKE_DONE, PSHX_TAKE_FAILED };
 int pshx_present_take_start(const uint64_t *seen, void *dst, size_t dst_bytes, uint32_t pitch, uint32_t max_w,
                             uint32_t max_h);

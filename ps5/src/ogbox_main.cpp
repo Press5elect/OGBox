@@ -1025,7 +1025,7 @@ public:
 		void *mapped{ nullptr };
 		VkDeviceSize size{ 0 };
 	};
-	/* 1.0.4: one more than the frame slots (ogbox_take.h kTakeStaging); with one device, staging i is slot i's */
+	/* 1.0.4: more than the frame slots (ogbox_take.h kTakeStaging); with one device, staging i is slot i's */
 	std::array<Staging, ogbox::kTakeStaging> staging{};
 	static_assert(ogbox::kTakeStaging > maxConcurrentFrames, "a staging buffer free whatever the other slot reads");
 	VkSampler sampler{ VK_NULL_HANDLE };
@@ -1051,7 +1051,8 @@ public:
 	 * once its fence reads done (ogbox_take.h); env NC_PRESENT_WAIT=1: each copy waited for, as before */
 	ogbox::TakeAsync<ogbox::kTakeStaging> take;
 	int presentWait{ -1 };                             // NC_PRESENT_WAIT read (-1: not yet)
-	uint32_t takeRowW{ 0 };                            // the width the copy in flight was started with (its rows' pitch)
+	struct TakeSize { uint32_t rowW, w, h; };          // the width a copy was started with (its rows' pitch), its frame's size
+	std::array<TakeSize, ogbox::kTakeStaging> takeSize{};
 	uint64_t takePass{ 0 };
 	int uploadFrom{ -1 };                              // the staging buffer this pass uploads (-1: this frame's)
 	bool upload{ false };       // this frame copies a new picture in
@@ -3269,11 +3270,11 @@ public:
 			if (presentWait == 0 && !pshx_core_gpu_shared()) {
 				pshakux_log_later("presenter: the frame's copy in 10 s, not waited for: %llu started, picked up in the same pass %llu, "
 					"the next %llu, later %llu; %llu passes kept the previous picture (the copy not done), %llu found no "
-					"staging buffer free, %llu copies lost; the oldest picked up after %.1f ms (%llu passes)",
+					"staging buffer free, %llu copies lost, %llu never shown (a newer one was done); the oldest picked up after %.1f ms (%llu passes)",
 					static_cast<unsigned long long>(take.started), static_cast<unsigned long long>(take.samePass),
 					static_cast<unsigned long long>(take.nextPass), static_cast<unsigned long long>(take.laterPass),
 					static_cast<unsigned long long>(take.keptOld), static_cast<unsigned long long>(take.noBuffer),
-					static_cast<unsigned long long>(take.failed), take.ageWorstMs,
+					static_cast<unsigned long long>(take.failed), static_cast<unsigned long long>(take.dropped), take.ageWorstMs,
 					static_cast<unsigned long long>(take.ageWorstPasses));
 				take.clear();
 			}
@@ -4323,7 +4324,7 @@ public:
 	{
 		upload = false;
 		fgFresh = fgPush = fgShow = false;
-		if (take.target < 0 && fetchLogo()) {   // (1.0.4: never into a staging buffer a copy writes)
+		if (!take.busy() && fetchLogo()) {   // (1.0.4: never into a staging buffer a copy writes)
 			upload = true;
 			return;
 		}
@@ -4376,14 +4377,14 @@ public:
 			/* 1.0.4: the copy started here is picked up by a later pass (its fence read, no wait); meanwhile the
 			 * picture stays as it is. A staging buffer the copy writes is made large enough only before it starts. */
 			const int got = take.pass(++takePass, takeFrom, pictureBuffer, static_cast<int>(currentBuffer),
-				[&]() { return pshx_core_take_poll(&frameSeen, &fw, &fh); },
+				[&](size_t i) { return pshx_core_take_poll(&frameSeen, &takeSize[i].w, &takeSize[i].h); },
 				[&](size_t i) {
 					if (hold) {
 						return static_cast<int>(ogbox::kTakeNone);   // a copy in flight is still picked up
 					}
 					Staging &t = staging[i];
 					ensureStaging(t, VkDeviceSize(w) * h * 4);
-					takeRowW = w;
+					takeSize[i].rowW = w;
 					return pshx_core_take_start(&frameSeen, t.mapped, static_cast<size_t>(t.size), w * 4, w, h);
 				},
 				[&](int k) { return vkGetFenceStatus(device, waitFences[static_cast<size_t>(k)]) == VK_SUCCESS; });
@@ -4391,7 +4392,9 @@ public:
 				return;
 			}
 			into = static_cast<size_t>(got);
-			rowW = takeRowW;
+			rowW = takeSize[into].rowW;
+			fw = takeSize[into].w;
+			fh = takeSize[into].h;
 		}
 		Staging &s = staging[into];
 		{
