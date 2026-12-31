@@ -8,14 +8,16 @@
  * take_start / take_poll, the blocking take_into, forget) runs against a fake Vulkan device whose
  * queue completes the copies only when the test says, and a fake display (slots, held flags, the
  * display's use); ps5/src/ogbox_take.h (the title's side) drives it as ogbox_main.cpp's fetchPicture
- * does, with fake title frames on two slots whose fences finish late. Checked on every pass: one copy
- * at a time; the display's use held and the slot held for as long as a copy is in flight (a display
- * resize waits); no copy into a staging buffer a title frame still reads or the CPU's picture is in;
+ * does, with fake title frames on two slots whose fences finish late. Checked on every pass: at most
+ * PSHX_TAKE_COPIES copies in flight, picked up in their order; a command buffer and a fence never reset
+ * while on the queue; the display's use and the slot let go once a copy is submitted; no copy into a staging buffer a title frame still reads or the CPU's picture is in;
  * no title frame reads a staging buffer a copy is writing; each picture picked up is the frame its
- * copy started with, whole.
+ * copy started with, whole. test_rate: how many of a busy GPU's frames are shown, one copy at a time
+ * (1.0.4) and three.
  */
 #include "ogbox_take.h"
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -30,6 +32,8 @@ extern "C" {
 #include "present_host.h"
 #include "hw/xbox/hle/vk/vkdev.h"
 }
+
+static_assert(ogbox::kTakeCopies == PSHX_TAKE_COPIES, "the copies in flight, the same both sides");
 
 static int g_fails;
 #define CHECK(c)                                                                                \
@@ -60,6 +64,7 @@ struct Op {
 	uint32_t swap_id, w, h;
 	FakeBuffer *dst;
 	FakeFence *fence;
+	VkCommandBuffer cb;
 	int due;   // passes until done (-1: never, a hung GPU)
 };
 struct FakeCb {
@@ -69,6 +74,7 @@ struct FakeCb {
 
 static std::deque<Op> g_queue;
 static bool g_lost;
+static uint64_t g_frontValue;   // the front frame's timeline value (0 submitted)
 static int g_dueNext;   // the next submit's latency, in gpu_tick()s
 static int g_waitTimeouts;   // vkWaitForFences answers VK_TIMEOUT this many times first
 static unsigned g_logs, g_notDoneLogs;
@@ -244,7 +250,9 @@ static VkResult VKAPI_CALL f_reset_fences(VkDevice, uint32_t, const VkFence *f)
 }
 static VkResult VKAPI_CALL f_reset_cb(VkCommandBuffer cb, VkCommandBufferResetFlags)
 {
-	CHECK(g_queue.empty());   // reset only with nothing of its on the queue (one copy at a time)
+	for (const Op &o : g_queue) {
+		CHECK(o.cb != cb);   // never reset while it is on the queue
+	}
 	*reinterpret_cast<FakeCb *>(cb) = FakeCb{};
 	return VK_SUCCESS;
 }
@@ -264,7 +272,7 @@ static VkResult VKAPI_CALL f_submit(VkQueue, uint32_t, const VkSubmitInfo *si, V
 	auto *c = reinterpret_cast<FakeCb *>(si->pCommandBuffers[0]);
 	CHECK(c->slot >= 0 && g_disp.held[c->slot] && g_disp.use == 1);
 	g_queue.push_back({ c->slot, g_disp.swap[c->slot], g_disp.imgW[c->slot], g_disp.imgH[c->slot], c->dst,
-		reinterpret_cast<FakeFence *>(f), g_dueNext });
+		reinterpret_cast<FakeFence *>(f), si->pCommandBuffers[0], g_dueNext });
 	if (g_dueNext == 0 && g_queue.size() == 1) {
 		gpu_tick();   // the queue was idle: done at once
 	}
@@ -315,16 +323,13 @@ bool hle_disp_acquire(HleDispFrame *f)
 	}
 	const int i = g_disp.front;
 	g_disp.held[i] = true;
-	*f = HleDispFrame{ i, g_disp.gen, g_disp.swap[i], g_disp.imgW[i], g_disp.imgH[i], 0,
+	*f = HleDispFrame{ i, g_disp.gen, g_disp.swap[i], g_disp.imgW[i], g_disp.imgH[i], g_frontValue,
 		reinterpret_cast<VkImage>(&g_disp.img[i]), VK_NULL_HANDLE };
 	return true;
 }
 void hle_disp_release(int slot)
 {
 	CHECK(g_disp.held[slot]);
-	for (const Op &o : g_queue) {
-		CHECK(g_lost || o.slot != slot);   // never let go while a copy still reads it (but the GPU lost)
-	}
 	g_disp.held[slot] = false;
 }
 void hle_disp_use_begin(void)
@@ -365,7 +370,7 @@ static void present_frame()
 	}
 }
 
-/* a display resize (hle_disp_init): waits for the use; the slots made again (none front) */
+/* a display resize (hle_disp_init): waits for the use and the device idle; the slots made again (none front) */
 static bool try_resize(uint32_t w, uint32_t h)
 {
 	if (g_disp.use) {
@@ -375,6 +380,7 @@ static bool try_resize(uint32_t w, uint32_t h)
 	for (int i = 0; i < 4; i++) {
 		CHECK(!g_disp.held[i]);
 	}
+	gpu_finish();
 	g_disp.w = w;
 	g_disp.h = h;
 	g_disp.gen++;
@@ -436,20 +442,19 @@ static void test_calls(bool hostPtr)
 	g_dueNext = 2;
 	CHECK(pshx_present_take_start(&seen, a.p, a.n, 64 * 4, 64, 32) == PSHX_TAKE_STARTED);
 	const int s = g_disp.front;
-	CHECK(g_disp.held[s] && g_disp.use == 1);
-	CHECK(!try_resize(64, 32));   // a resize waits for the copy
-	CHECK(pshx_present_take_start(&seen, b.p, b.n, 64 * 4, 64, 32) == PSHX_TAKE_PENDING);   // one at a time
+	const uint32_t first = g_disp.swap[s];
+	CHECK(!g_disp.held[s] && g_disp.use == 0);   // let go once submitted: the queue orders the slot's next write
+	CHECK(pshx_present_take_start(&seen, b.p, b.n, 64 * 4, 64, 32) == PSHX_TAKE_NONE);   // the frame in flight: not twice
 	CHECK(pshx_present_take_poll(&seen, &w, &h) == PSHX_TAKE_PENDING);
-	present_frame();   // a newer one comes meanwhile: the held slot is kept
-	CHECK(g_disp.front != s && g_disp.held[s]);
+	present_frame();   // a newer one comes meanwhile
+	CHECK(g_disp.front != s);
 	gpu_tick();
 	CHECK(pshx_present_take_poll(&seen, &w, &h) == PSHX_TAKE_PENDING);
 	gpu_tick();
 	gpu_tick();
 	CHECK(pshx_present_take_poll(&seen, &w, &h) == PSHX_TAKE_DONE);
-	CHECK(w == 64 && h == 32 && seen == (uint64_t(g_disp.gen) << 32 | g_disp.swap[s]));
-	CHECK(frame_is(a.p, g_disp.swap[s], 64, 32, 64 * 4));
-	CHECK(!g_disp.held[s] && g_disp.use == 0);
+	CHECK(w == 64 && h == 32 && seen == (uint64_t(g_disp.gen) << 32 | first));
+	CHECK(frame_is(a.p, first, 64, 32, 64 * 4));
 	CHECK(pshx_present_take_poll(&seen, &w, &h) == PSHX_TAKE_NONE);
 	/* the newer frame, done before the first poll (the queue was idle) */
 	g_dueNext = 0;
@@ -464,6 +469,38 @@ static void test_calls(bool hostPtr)
 	CHECK(pshx_present_take_start(&seen, a.p, a.n, 64 * 4, 64, 32) == PSHX_TAKE_NONE);
 	CHECK(g_disp.use == 0 && !g_disp.held[g_disp.front]);
 	CHECK(try_resize(64, 32));
+	/* several in flight: picked up in their order, each whole; a fourth waits; through the presenter's one
+	 * buffer one at a time */
+	{
+		Pages c(64 * 32 * 4), d(64 * 32 * 4);
+		uint8_t *into[4] = { a.p, b.p, c.p, d.p };
+		uint32_t swaps[3];
+		for (int i = 0; i < 3; i++) {
+			present_frame();
+			swaps[i] = g_disp.swap[g_disp.front];
+			g_dueNext = 1;
+			CHECK(pshx_present_take_start(&seen, into[i], a.n, 64 * 4, 64, 32) ==
+				(hostPtr || !i ? PSHX_TAKE_STARTED : PSHX_TAKE_NONE));
+		}
+		present_frame();
+		CHECK(pshx_present_take_start(&seen, into[3], a.n, 64 * 4, 64, 32) == (hostPtr ? PSHX_TAKE_PENDING : PSHX_TAKE_NONE));
+		if (hostPtr) {
+			pshx_present_forget(into[1]);   // the middle one's memory goes: it keeps its place, lost
+		}
+		gpu_finish();
+		for (int i = 0; i < (hostPtr ? 3 : 1); i++) {
+			CHECK(pshx_present_take_poll(&seen, &w, &h) == (i == 1 ? PSHX_TAKE_FAILED : PSHX_TAKE_DONE));
+			CHECK(i == 1 || (static_cast<uint32_t>(seen) == swaps[i] && frame_is(into[i], swaps[i], 64, 32, 64 * 4)));
+		}
+		CHECK(pshx_present_take_poll(&seen, &w, &h) == PSHX_TAKE_NONE);
+		pshx_present_forget(c.p);
+		pshx_present_forget(d.p);
+	}
+	/* a front frame whose write isn't submitted yet: not taken (the slot holds an older picture) */
+	present_frame();
+	g_frontValue = 7;
+	CHECK(pshx_present_take_start(&seen, a.p, a.n, 64 * 4, 64, 32) == PSHX_TAKE_NONE && g_disp.use == 0);
+	g_frontValue = 0;
 	/* the blocking take, with two 2 s timeouts before the copy is done */
 	present_frame();
 	g_dueNext = 5;
@@ -476,6 +513,7 @@ static void test_calls(bool hostPtr)
 	CHECK(pshx_present_take_start(&seen, a.p, a.n, 64 * 4, 64, 32) == PSHX_TAKE_STARTED);
 	pshx_present_forget(a.p);
 	CHECK(g_queue.empty() && g_disp.use == 0 && !g_disp.held[g_disp.front]);
+	CHECK(pshx_present_take_poll(&seen, &w, &h) == PSHX_TAKE_FAILED);   // (its frame is lost)
 	CHECK(pshx_present_take_poll(&seen, &w, &h) == PSHX_TAKE_NONE);
 	CHECK(pshx_present_take_start(&seen, b.p, b.n, 64 * 4, 64, 32) == PSHX_TAKE_STARTED);   // (taken again: not seen)
 	gpu_finish();
@@ -498,7 +536,6 @@ static void test_hung()
 		CHECK(pshx_present_take_poll(&seen, &w, &h) == PSHX_TAKE_PENDING);
 		gpu_tick();
 	}
-	CHECK(g_disp.use == 1 && g_disp.held[g_disp.front]);
 	g_lost = true;
 	CHECK(pshx_present_take_poll(&seen, &w, &h) == PSHX_TAKE_FAILED);
 	CHECK(g_disp.use == 0);
@@ -520,11 +557,11 @@ static void test_hung()
 /* ---- the title's side (ogbox_take.h), as fetchPicture and buildCommandBuffer use it ---------- */
 /* kStaging: the staging buffers (ogbox_main.cpp: ogbox::kTakeStaging, one more than the frame slots; 2, the
  * frame slots alone, as in FF, left none free every other pass while the GPU was slow) */
-template <size_t kStaging>
+template <size_t kStaging, size_t kCopies>
 static void test_title(unsigned seed, bool hostPtr)
 {
-	std::printf("the title's passes (seed %u, %s, %zu staging buffers)\n", seed, hostPtr ? "imported" : "through the CPU",
-		kStaging);
+	std::printf("the title's passes (seed %u, %s, %zu staging buffers, %zu copies)\n", seed,
+		hostPtr ? "imported" : "through the CPU", kStaging, kCopies);
 	g_hvk.caps.host_ptr = hostPtr;
 	std::mt19937 rng(seed);
 	constexpr size_t kFrames = 2;
@@ -537,10 +574,11 @@ static void test_title(unsigned seed, bool hostPtr)
 		int reads{ -1 };   // the staging buffer it reads
 		int left{ 0 };     // passes until its fence signals
 	} frames[kFrames];
-	ogbox::TakeAsync<kStaging> take;
+	ogbox::TakeAsync<kStaging, kCopies> take;
 	uint64_t seen = 0, lastSwap = 0;
+	uint64_t swapOf[kStaging]{};   // the frame each staging buffer's copy began with
+	uint32_t sizeOf[kStaging][3]{};   // its row width, its size
 	int pictureBuffer = -1;
-	uint32_t rowW = 0;
 	unsigned pictures = 0, passes = 4000;
 	uint64_t keptOld = 0;
 	for (uint64_t pass = 1; pass <= passes; pass++) {
@@ -563,30 +601,36 @@ static void test_title(unsigned seed, bool hostPtr)
 		}
 		/* prepareFrame: this slot's fence waited */
 		frames[slot].busy = false;
-		uint32_t w = 0, h = 0, fw = 0, fh = 0;
+		uint32_t w = 0, h = 0;
 		hle_disp_size(&w, &h);
 		g_dueNext = static_cast<int>(rng() % 4);
 		const int got = take.pass(pass, static_cast<double>(pass) / 120.0, pictureBuffer, static_cast<int>(slot),
-			[&]() { return pshx_present_take_poll(&seen, &fw, &fh); },
+			[&](size_t i) {
+				const int a = pshx_present_take_poll(&seen, &sizeOf[i][1], &sizeOf[i][2]);
+				CHECK(a != PSHX_TAKE_DONE || seen == swapOf[i]);   // the oldest copy, into the buffer it was given
+				return a;
+			},
 			[&](size_t i) {
 				/* the copy goes only where no title frame on the GPU reads (the CPU's picture: checked below) */
 				for (auto &f : frames) {
 					CHECK(!(f.busy && f.reads == static_cast<int>(i)));
 				}
-				rowW = w;
-				return pshx_present_take_start(&seen, staging[i]->p, staging[i]->n, w * 4, w, h);
+				CHECK(!gpu_writes(staging[i]->p, staging[i]->n));
+				const int a = pshx_present_take_start(&seen, staging[i]->p, staging[i]->n, w * 4, w, h);
+				if (a == PSHX_TAKE_STARTED) {
+					sizeOf[i][0] = w;
+					swapOf[i] = uint64_t(g_disp.gen) << 32 | g_disp.swap[g_disp.front];
+				}
+				return a;
 			},
 			[&](int k) { return !frames[k].busy; });
-		CHECK(g_queue.size() <= 1);
-		if (take.target >= 0) {
-			CHECK(g_disp.use == 1);   // the display's use held across passes while a copy is in flight
-		} else {
-			CHECK(g_disp.use == 0 && g_queue.empty());
-		}
+		CHECK(g_queue.size() <= take.inFlight && take.inFlight + (take.ready >= 0) <= kCopies);
+		CHECK(g_disp.use == 0);
 		if (got >= 0) {
 			/* a new picture: the frame its copy started with, whole, newer than the last */
-			const uint32_t swap = static_cast<uint32_t>(seen);
-			CHECK(swap > lastSwap || (seen >> 32) != 0);
+			const uint32_t swap = static_cast<uint32_t>(swapOf[got]), rowW = sizeOf[got][0], fw = sizeOf[got][1],
+				fh = sizeOf[got][2];
+			CHECK(swap > lastSwap);
 			lastSwap = swap;
 			CHECK(fw == rowW);
 			CHECK(frame_is(staging[got]->p, swap, fw, fh, rowW * 4));
@@ -613,15 +657,90 @@ static void test_title(unsigned seed, bool hostPtr)
 		g_disp.resizesWaited, static_cast<unsigned long long>(take.ageWorstPasses));
 	CHECK(pictures > passes / 4);
 	CHECK(take.samePass > 0 && take.nextPass > 0 && take.laterPass > 0 && take.keptOld > 0);
-	CHECK(take.ageWorstPasses <= 4);   // (the copies' latency, 0..3 ticks)
-	if (kStaging > kFrames) {
+	CHECK(take.ageWorstPasses <= 4 + 3 * (kCopies - 1));   // (the copies' latency, 0..3 ticks each, on one queue)
+	if (kStaging >= kFrames + kCopies) {
 		CHECK(take.noBuffer == 0);     // one always free: the shown picture's and the other slot's at most taken
 	}
 	gpu_finish();
 	uint32_t fw, fh;
-	pshx_present_take_poll(&seen, &fw, &fh);
+	while (pshx_present_take_poll(&seen, &fw, &fh) != PSHX_TAKE_NONE) {
+	}
 	for (auto &s : staging) {
 		pshx_present_forget(s->p);
+	}
+}
+
+/* The frames of a busy GPU shown, on a clock: the game's frames done one after another (gpuMs each, a third
+ * either way), the copy behind the work queued by then, the screen's refreshes of 8.33 ms. The share of the
+ * frames made that were shown, and the longest a picture stayed. */
+template <size_t kStaging, size_t kCopies>
+static double rate(double gpuMs, double ahead, double *made, double *longest)
+{
+	std::mt19937 rng(7);
+	std::uniform_real_distribution<double> vary(0.67, 1.33);
+	ogbox::TakeAsync<kStaging, kCopies> take;
+	std::vector<double> frameDone;   // when each frame is done on the GPU
+	for (double t = 0.0; t < 21000.0;) {
+		t += gpuMs * vary(rng);
+		frameDone.push_back(t);
+	}
+	std::deque<double> copyDone;
+	size_t taken = 0, front = 0, shown = 0;
+	int picture = -1;
+	double last = 0.0;
+	*longest = 0.0;
+	for (uint64_t pass = 1; pass <= 2400; pass++) {
+		const double now = pass * (1000.0 / 120.0);
+		while (front < frameDone.size() && frameDone[front] <= now) {
+			front++;
+		}
+		const int got = take.pass(pass, now / 1000.0, picture, static_cast<int>(pass % 2),
+			[&](size_t) {
+				if (copyDone.empty()) {
+					return static_cast<int>(ogbox::kTakeNone);
+				}
+				if (copyDone.front() > now) {
+					return static_cast<int>(ogbox::kTakePending);
+				}
+				copyDone.pop_front();
+				return static_cast<int>(ogbox::kTakeDone);
+			},
+			[&](size_t) {
+				if (front == taken) {
+					return static_cast<int>(ogbox::kTakeNone);
+				}
+				taken = front;
+				/* behind the frames the render thread has submitted by now */
+				double done = now;
+				for (size_t i = front; i < frameDone.size() && frameDone[i] < now + ahead; i++) {
+					done = frameDone[i];
+				}
+				copyDone.push_back(std::max(done, copyDone.empty() ? 0.0 : copyDone.back()) + 0.1);
+				return static_cast<int>(ogbox::kTakeStarted);
+			},
+			[](int) { return true; });
+		if (got >= 0) {
+			picture = got;
+			shown++;
+			*longest = std::max(*longest, pass > 240 ? now - last : 0.0);
+			last = now;
+		}
+	}
+	*made = front / 20.0;
+	return shown / 20.0;
+}
+
+static void test_rate()
+{
+	std::printf("a busy GPU's frames shown, 120 Hz (a second: made, shown with one copy at a time, with %zu):\n", ogbox::kTakeCopies);
+	const struct { double ms, ahead; } at[] = { { 16.7, 0.0 }, { 11.0, 11.0 }, { 8.8, 9.0 }, { 8.8, 17.0 }, { 8.4, 12.0 }, { 5.0, 0.0 } };
+	for (const auto &a : at) {
+		double made = 0.0, long1 = 0.0, long3 = 0.0;
+		const double one = rate<3, 1>(a.ms, a.ahead, &made, &long1);
+		const double more = rate<ogbox::kTakeStaging, ogbox::kTakeCopies>(a.ms, a.ahead, &made, &long3);
+		std::printf("  a frame every %4.1f ms, %4.1f ms queued: %5.1f made, %5.1f shown (a picture %4.1f ms at most), now %5.1f (%4.1f ms)\n",
+			a.ms, a.ahead, made, one, long1, more, long3);
+		CHECK(more >= one - 0.5 && more >= std::min(made, 120.0) * 0.8);
 	}
 }
 
@@ -632,10 +751,11 @@ int main()
 	test_calls(false);
 	test_hung();
 	for (unsigned seed = 1; seed <= 3; seed++) {
-		test_title<2>(seed, true);
-		test_title<ogbox::kTakeStaging>(seed, true);
-		test_title<ogbox::kTakeStaging>(seed + 10, false);
+		test_title<3, 1>(seed, true);
+		test_title<ogbox::kTakeStaging, ogbox::kTakeCopies>(seed, true);
+		test_title<ogbox::kTakeStaging, ogbox::kTakeCopies>(seed + 10, false);
 	}
+	test_rate();
 	pshx_present_shutdown();
 	if (g_fails) {
 		std::printf("present: %d checks FAILED\n", g_fails);

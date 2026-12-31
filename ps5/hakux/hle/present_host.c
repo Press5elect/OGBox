@@ -39,18 +39,24 @@ static struct {
     VkDeviceSize size;
     void *map;
     VkCommandPool pool;
-    VkCommandBuffer cb;
-    VkFence fence;
-    bool pending;               /* the fence's submit not seen done (a wait that failed): nothing reused */
-    /* OGBox 1.0.4: the copy submitted and not yet seen done (one at a time): its slot held and the
-     * display's use taken (hle_disp_use_begin) until then, on the title's render thread */
-    struct {
-        bool on, direct;        /* direct: written into dst itself (an import), else into buf */
+    /* OGBox 1.0.4: the copies submitted and not yet picked up, on the title's render thread.
+     * 1.1.9: up to PSHX_TAKE_COPIES of them, oldest first (n of them from head). With one, a copy queued
+     * behind the next frame's work on a busy GPU took two refreshes, and every other frame was never
+     * copied (55530041.2: 113 frames a second made, 60 shown). The slot a copy reads is let go once it
+     * is submitted: the render thread's next write of it comes after it on the one queue (its first
+     * barrier waits for all commands), and a display resize waits for the device idle. */
+    struct HostCopy {
+        VkCommandBuffer cb;
+        VkFence fence;
+        bool pending;           /* the fence's submit not seen done (a wait that failed): nothing reused */
+        bool direct;            /* written into dst itself (an import), else into buf */
+        bool lost;              /* the title let go of dst (pshx_present_forget) */
         HleDispFrame f;
         void *dst;
         uint32_t pitch, said;   /* said: the seconds a "not done" line was logged for */
         uint64_t at;            /* submitted (CLOCK_MONOTONIC, ns) */
-    } copy;
+    } c[PSHX_TAKE_COPIES];
+    unsigned head, n;
     uint64_t taken;
 } g_ph = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
@@ -100,8 +106,11 @@ static bool make(void)
                                          .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
                                          .queueFamilyIndex = g_hvk.qfam};
     const VkFenceCreateInfo fci = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-    if (T.vkCreateCommandPool(g_hvk.dev, &pci, NULL, &g_ph.pool) != VK_SUCCESS ||
-        T.vkCreateFence(g_hvk.dev, &fci, NULL, &g_ph.fence) != VK_SUCCESS) {
+    bool ok = T.vkCreateCommandPool(g_hvk.dev, &pci, NULL, &g_ph.pool) == VK_SUCCESS;
+    for (int i = 0; i < PSHX_TAKE_COPIES && ok; i++) {
+        ok = T.vkCreateFence(g_hvk.dev, &fci, NULL, &g_ph.c[i].fence) == VK_SUCCESS;
+    }
+    if (!ok) {
         hle_log("hakuX-hle-back", "present (host image): no command pool or fence");
         g_ph.failed = true;
         return false;
@@ -110,9 +119,11 @@ static bool make(void)
                                             .commandPool = g_ph.pool,
                                             .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
                                             .commandBufferCount = 1};
-    if (T.vkAllocateCommandBuffers(g_hvk.dev, &ai, &g_ph.cb) != VK_SUCCESS) {
-        g_ph.failed = true;
-        return false;
+    for (int i = 0; i < PSHX_TAKE_COPIES; i++) {
+        if (T.vkAllocateCommandBuffers(g_hvk.dev, &ai, &g_ph.c[i].cb) != VK_SUCCESS) {
+            g_ph.failed = true;
+            return false;
+        }
     }
     g_ph.made = true;
     hle_log("hakuX-hle-back", "present: host-owned image (the title draws the front frame; read back, RGBA8)");
@@ -157,7 +168,7 @@ static bool ensure_buffer(VkDeviceSize size)
  * now and then (BLACK with its 60 fps mod: two refreshes between pickups 217 times). The two
  * Vulkan devices share the console's one address space, so the HLE GPU's device takes the title's
  * mapped buffer as its own (VK_EXT_external_memory_host) and copies the frame straight into it. */
-#define IMPORTS 4
+#define IMPORTS 8       /* more than the title has staging buffers (ogbox_take.h): none a copy writes is evicted */
 
 static struct {
     void *ptr;
@@ -261,29 +272,39 @@ static VkBuffer imp_buffer(void *dst, size_t bytes)
     return buf;
 }
 
-static int copy_poll(bool wait, uint64_t *seen, uint32_t *w, uint32_t *h);
+static bool copy_wait(struct HostCopy *c);
+static bool settled(void);
+
+/* The copies in flight, oldest first. */
+static struct HostCopy *copy_at(unsigned i)
+{
+    return &g_ph.c[(g_ph.head + i) % PSHX_TAKE_COPIES];
+}
 
 void pshx_present_forget(void *dst)
 {
     pthread_mutex_lock(&g_ph.lock);
     /* 1.0.4: a copy in flight (pshx_present_take_start) may write into dst: waited for first (the
-     * title's frame from it is lost: the title is letting go of dst, and takes the frame again) */
-    if (g_ph.copy.on && g_hvk.dev) {
-        uint64_t seen = 0;
-        uint32_t w, h;
-        copy_poll(true, &seen, &w, &h);
+     * title's frame from it is lost: the title is letting go of dst, and takes the frame again). It
+     * keeps its place, so that the others are still picked up in their order. */
+    for (unsigned i = 0; i < g_ph.n && g_hvk.dev; i++) {
+        struct HostCopy *c = copy_at(i);
+        if (c->dst == dst && !c->lost) {
+            c->pending = !copy_wait(c);
+            c->lost = true;
+        }
     }
     /* a copy whose wait failed (pending) may still write into the buffers: then they are only
      * forgotten (never matched again; dropped as the oldest by imp_buffer, which take calls once
      * the fence is seen signalled, or at shutdown after the device is idle) */
-    const bool busy = g_ph.pending && g_hvk.dev && T.vkGetFenceStatus(g_hvk.dev, g_ph.fence) != VK_SUCCESS;
+    const bool busy = g_hvk.dev && !settled();
     for (int i = 0; i < IMPORTS; i++) {
         if (g_imp[i].ptr == dst && g_hvk.dev) {
             if (busy) {
                 g_imp[i].ptr = NULL;
                 g_imp[i].used = 0;
             } else {
-                imp_drop(i);    /* (no copy is in flight: waited for above) */
+                imp_drop(i);    /* (no copy writes it: waited for above) */
             }
         }
     }
@@ -306,34 +327,50 @@ static uint64_t now_ns(void)
     return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 }
 
-/* A failed submit or wait (the GPU lost) left the fence unsignalled: nothing of the copy's is
- * reused before it reads signalled. Under g_ph.lock; true: free to submit. */
+/* A failed wait (the GPU lost) left a fence unsignalled: nothing of the copies' is reused before
+ * it reads signalled. Under g_ph.lock; true: free to submit. */
 static bool settled(void)
 {
-    if (g_ph.pending) {
-        if (T.vkGetFenceStatus(g_hvk.dev, g_ph.fence) != VK_SUCCESS) {
-            return false;
+    for (int i = 0; i < PSHX_TAKE_COPIES; i++) {
+        struct HostCopy *c = &g_ph.c[i];
+        if (c->pending) {
+            if (T.vkGetFenceStatus(g_hvk.dev, c->fence) != VK_SUCCESS) {
+                return false;
+            }
+            c->pending = false;
         }
-        g_ph.pending = false;
     }
     return true;
 }
 
+static uint64_t frame_id(const HleDispFrame *f)
+{
+    return (uint64_t)f->gen << 32 | f->swap_id;
+}
+
 /* The front frame's copy into dst (or this presenter's buffer) submitted on the HLE GPU's queue,
- * when it is newer than *seen. true: in flight (g_ph.copy): its slot held and inside
- * hle_disp_use_begin until copy_end; false: nothing submitted, nothing held. Under g_ph.lock. */
+ * when it is newer than *seen and than the newest copy in flight. true: in flight (the last of
+ * g_ph.c's n); false: nothing submitted. Nothing of the display is held after. Under g_ph.lock. */
 static bool copy_begin(const uint64_t *seen, void *dst, size_t dst_bytes, uint32_t pitch, uint32_t max_w,
                        uint32_t max_h)
 {
     uint32_t gen = 0, swap_id = 0;
-    if (g_ph.copy.on || !hle_disp_front(&gen, &swap_id) || ((uint64_t)gen << 32 | swap_id) == *seen || !settled()) {
+    if (g_ph.n >= PSHX_TAKE_COPIES || !hle_disp_front(&gen, &swap_id) ||
+        ((uint64_t)gen << 32 | swap_id) == (g_ph.n ? frame_id(&copy_at(g_ph.n - 1)->f) : *seen) || !settled()) {
         return false;
     }
     HleDispFrame f;
-    /* the slots' images stay until the copy is done: inside use before the frame is taken, as
+    /* the slots' images stay until the copy is submitted: inside use before the frame is taken, as
      * swapchain.c's hle_present_frame (a display resize between the two destroys its image) */
     hle_disp_use_begin();
     if (!make() || !hle_disp_acquire(&f)) {
+        hle_disp_use_end();
+        return false;
+    }
+    /* a front frame whose write isn't submitted yet (hle_disp_present_late): the copy would be ahead
+     * of it on the queue and take the slot's older picture. At a later refresh. */
+    if (f.value > hle_tl_submitted()) {
+        hle_disp_release(f.slot);
         hle_disp_use_end();
         return false;
     }
@@ -350,113 +387,129 @@ static bool copy_begin(const uint64_t *seen, void *dst, size_t dst_bytes, uint32
             }
         }
     }
-    if (f.w > max_w || f.h > max_h || !(direct || ensure_buffer(size))) {
+    /* (through this presenter's one buffer: one at a time) */
+    if (f.w > max_w || f.h > max_h || !(direct || (!g_ph.n && ensure_buffer(size)))) {
         hle_disp_release(f.slot);
         hle_disp_use_end();
         return false;
     }
     const VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                          .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    T.vkResetCommandBuffer(g_ph.cb, 0);
-    T.vkBeginCommandBuffer(g_ph.cb, &bi);
-    hle_img_barrier(g_ph.cb, f.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    struct HostCopy *c = copy_at(g_ph.n);
+    T.vkResetCommandBuffer(c->cb, 0);
+    T.vkBeginCommandBuffer(c->cb, &bi);
+    hle_img_barrier(c->cb, f.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                     VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     const VkBufferImageCopy r = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
                                  .imageExtent = {f.w, f.h, 1}};
-    T.vkCmdCopyImageToBuffer(g_ph.cb, f.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, direct ? direct : g_ph.buf, 1, &r);
-    hle_img_barrier(g_ph.cb, f.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+    T.vkCmdCopyImageToBuffer(c->cb, f.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, direct ? direct : g_ph.buf, 1, &r);
+    hle_img_barrier(c->cb, f.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     /* the copy's writes out of the GPU's caches before the fence: the host (and the title's
      * device, reading the same memory) sees them */
     const VkMemoryBarrier mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
                                 .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                                 .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
-    T.vkCmdPipelineBarrier(g_ph.cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0,
+    T.vkCmdPipelineBarrier(c->cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0,
                            NULL, 0, NULL);
-    T.vkEndCommandBuffer(g_ph.cb);
+    T.vkEndCommandBuffer(c->cb);
     const VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1,
-                             .pCommandBuffers = &g_ph.cb};
-    T.vkResetFences(g_hvk.dev, 1, &g_ph.fence);
+                             .pCommandBuffers = &c->cb};
+    T.vkResetFences(g_hvk.dev, 1, &c->fence);
     hle_vk_queue_lock();
-    const VkResult sr = T.vkQueueSubmit(g_hvk.queue, 1, &si, g_ph.fence);
+    const VkResult sr = T.vkQueueSubmit(g_hvk.queue, 1, &si, c->fence);
     hle_vk_queue_unlock();
+    hle_disp_release(f.slot);
+    hle_disp_use_end();
     if (!hle_vk_check(sr, "vkQueueSubmit (host present)")) {
-        hle_disp_release(f.slot);       /* (nothing submitted: the next copy resets the fence as before) */
-        hle_disp_use_end();
-        return false;
+        return false;                   /* (nothing submitted: the next copy resets the fence as before) */
     }
-    g_ph.copy.on = true;
-    g_ph.copy.f = f;
-    g_ph.copy.dst = dst;
-    g_ph.copy.pitch = pitch;
-    g_ph.copy.direct = direct != VK_NULL_HANDLE;
-    g_ph.copy.at = now_ns();
-    g_ph.copy.said = 0;
+    c->f = f;
+    c->dst = dst;
+    c->pitch = pitch;
+    c->direct = direct != VK_NULL_HANDLE;
+    c->lost = false;
+    c->at = now_ns();
+    c->said = 0;
+    g_ph.n++;
     return true;
 }
 
-/* The copy in flight let go: its slot released, the display's use ended. done: its fence read
- * signalled, the frame is in dst (rows copied here when it went through this presenter's buffer);
- * otherwise (the GPU lost) pending keeps the command buffer, fence and buffers as they are.
- * Under g_ph.lock. */
-static bool copy_end(bool done, uint64_t *seen, uint32_t *w, uint32_t *h)
+/* The oldest copy let go. done: its fence read signalled, the frame is in dst (rows copied here when
+ * it went through this presenter's buffer); otherwise (the GPU lost) pending keeps its command
+ * buffer and fence, and the buffers, as they are. Under g_ph.lock. */
+static void copy_end(bool done, uint64_t *seen, uint32_t *w, uint32_t *h)
 {
-    const HleDispFrame f = g_ph.copy.f;
+    struct HostCopy *c = copy_at(0);
+    const HleDispFrame f = c->f;
     if (done) {
-        if (!g_ph.copy.direct) {
+        if (!c->direct) {
             const uint8_t *src = g_ph.map;
             for (uint32_t y = 0; y < f.h; y++) {
-                memcpy((uint8_t *)g_ph.copy.dst + (size_t)y * g_ph.copy.pitch, src + (size_t)y * f.w * 4,
-                       (size_t)f.w * 4);
+                memcpy((uint8_t *)c->dst + (size_t)y * c->pitch, src + (size_t)y * f.w * 4, (size_t)f.w * 4);
             }
         }
         *w = f.w;
         *h = f.h;
-        *seen = (uint64_t)f.gen << 32 | f.swap_id;
+        *seen = frame_id(&f);
         __atomic_add_fetch(&g_ph.taken, 1, __ATOMIC_RELAXED);
-    } else {
-        g_ph.pending = true;
     }
-    g_ph.copy.on = false;
-    hle_disp_release(f.slot);
-    hle_disp_use_end();
-    return done;
+    g_ph.head = (g_ph.head + 1) % PSHX_TAKE_COPIES;
+    g_ph.n--;
 }
 
-/* The copy in flight: its fence read, or (wait) waited for until it signals. Until then the GPU
- * still reads the slot's image and writes the buffer, and the command buffer and fence are in use:
- * none of them is let go, reset or reused, so a slow copy is waited for (a line each 2 s), never
- * given up on; only the GPU lost ends it without the fence. Under g_ph.lock. */
-static int copy_poll(bool wait, uint64_t *seen, uint32_t *w, uint32_t *h)
+/* A copy's fence read, or (wait) waited for until it signals: PSHX_TAKE_DONE, _PENDING or _FAILED.
+ * Until then the GPU writes the buffer, and the command buffer and fence are in use: none of them is
+ * let go, reset or reused, so a slow copy is waited for (a line each 2 s), never given up on; only
+ * the GPU lost ends it without the fence. Under g_ph.lock. */
+static int copy_state(struct HostCopy *c, bool wait)
 {
-    if (!g_ph.copy.on) {
-        return PSHX_TAKE_NONE;
-    }
     for (;;) {
-        const VkResult r = wait ? T.vkWaitForFences(g_hvk.dev, 1, &g_ph.fence, VK_TRUE, 2000000000ull)
-                                : T.vkGetFenceStatus(g_hvk.dev, g_ph.fence);
+        const VkResult r = wait ? T.vkWaitForFences(g_hvk.dev, 1, &c->fence, VK_TRUE, 2000000000ull)
+                                : T.vkGetFenceStatus(g_hvk.dev, c->fence);
         if (r == VK_SUCCESS) {
-            copy_end(true, seen, w, h);
             return PSHX_TAKE_DONE;
         }
         if (r != VK_TIMEOUT && r != VK_NOT_READY) {
             hle_vk_check(r, wait ? "vkWaitForFences (host present)" : "vkGetFenceStatus (host present)");
-            copy_end(false, seen, w, h);
             return PSHX_TAKE_FAILED;
         }
-        const unsigned s = (unsigned)((now_ns() - g_ph.copy.at) / 2000000000ull) * 2;
-        if (s > g_ph.copy.said) {
-            g_ph.copy.said = s;
+        const unsigned s = (unsigned)((now_ns() - c->at) / 2000000000ull) * 2;
+        if (s > c->said) {
+            c->said = s;
             hle_log("hakuX-hle-back", "present (host image): the frame's copy not done after %u s: waiting on", s);
         }
         if (hle_vk_lost()) {
-            copy_end(false, seen, w, h);
             return PSHX_TAKE_FAILED;
         }
         if (!wait) {
             return PSHX_TAKE_PENDING;
         }
     }
+}
+
+static bool copy_wait(struct HostCopy *c)
+{
+    return copy_state(c, true) == PSHX_TAKE_DONE;
+}
+
+/* The oldest copy in flight, let go once it is done (or lost). Under g_ph.lock. */
+static int copy_poll(bool wait, uint64_t *seen, uint32_t *w, uint32_t *h)
+{
+    if (!g_ph.n) {
+        return PSHX_TAKE_NONE;
+    }
+    struct HostCopy *c = copy_at(0);
+    if (c->lost) {
+        copy_end(false, seen, w, h);        /* (waited for in pshx_present_forget) */
+        return PSHX_TAKE_FAILED;
+    }
+    const int r = copy_state(c, wait);
+    if (r != PSHX_TAKE_PENDING) {
+        c->pending = r != PSHX_TAKE_DONE;
+        copy_end(r == PSHX_TAKE_DONE, seen, w, h);
+    }
+    return r;
 }
 
 bool pshx_present_take_into(uint64_t *seen, void *dst, size_t dst_bytes, uint32_t pitch, uint32_t max_w,
@@ -466,11 +519,12 @@ bool pshx_present_take_into(uint64_t *seen, void *dst, size_t dst_bytes, uint32_
         return false;
     }
     pthread_mutex_lock(&g_ph.lock);
-    /* (a copy pshx_present_take_start left in flight is waited for first: one at a time; the two
-     * aren't mixed, NC_PRESENT_WAIT picks one for the run) */
+    /* (the copies pshx_present_take_start left in flight are waited for first: the two aren't mixed,
+     * NC_PRESENT_WAIT picks one for the run) */
     uint32_t pw = 0, ph = 0;
     uint64_t pseen = *seen;
-    copy_poll(true, &pseen, &pw, &ph);
+    while (copy_poll(true, &pseen, &pw, &ph) != PSHX_TAKE_NONE) {
+    }
     const bool ok = copy_begin(seen, dst, dst_bytes, pitch, max_w, max_h) && copy_poll(true, seen, w, h) == PSHX_TAKE_DONE;
     pthread_mutex_unlock(&g_ph.lock);
     return ok;
@@ -483,7 +537,7 @@ int pshx_present_take_start(const uint64_t *seen, void *dst, size_t dst_bytes, u
         return PSHX_TAKE_NONE;
     }
     pthread_mutex_lock(&g_ph.lock);
-    const int r = g_ph.copy.on ? PSHX_TAKE_PENDING
+    const int r = g_ph.n >= PSHX_TAKE_COPIES ? PSHX_TAKE_PENDING
                   : copy_begin(seen, dst, dst_bytes, pitch, max_w, max_h) ? PSHX_TAKE_STARTED : PSHX_TAKE_NONE;
     pthread_mutex_unlock(&g_ph.lock);
     return r;
@@ -492,7 +546,7 @@ int pshx_present_take_start(const uint64_t *seen, void *dst, size_t dst_bytes, u
 int pshx_present_take_poll(uint64_t *seen, uint32_t *w, uint32_t *h)
 {
     pthread_mutex_lock(&g_ph.lock);
-    const int r = g_ph.copy.on && g_hvk.dev ? copy_poll(false, seen, w, h) : PSHX_TAKE_NONE;
+    const int r = g_ph.n && g_hvk.dev ? copy_poll(false, seen, w, h) : PSHX_TAKE_NONE;
     pthread_mutex_unlock(&g_ph.lock);
     return r;
 }
@@ -502,19 +556,17 @@ void pshx_present_shutdown(void)
     pthread_mutex_lock(&g_ph.lock);
     if (g_ph.made && g_hvk.dev) {
         T.vkDeviceWaitIdle(g_hvk.dev);
-        if (g_ph.copy.on) {
-            uint64_t seen = 0;
-            uint32_t w, h;
-            copy_end(false, &seen, &w, &h);     /* (the device idle: its slot and the display let go) */
-        }
+        g_ph.head = g_ph.n = 0;                 /* (the device idle: none is in flight) */
         drop_buffer();
         for (int i = 0; i < IMPORTS; i++) {
             imp_drop(i);
         }
-        T.vkDestroyFence(g_hvk.dev, g_ph.fence, NULL);
+        for (int i = 0; i < PSHX_TAKE_COPIES; i++) {
+            T.vkDestroyFence(g_hvk.dev, g_ph.c[i].fence, NULL);
+            g_ph.c[i].pending = false;
+        }
         T.vkDestroyCommandPool(g_hvk.dev, g_ph.pool, NULL);
         g_ph.made = false;
-        g_ph.pending = false;
     }
     pthread_mutex_unlock(&g_ph.lock);
 }
