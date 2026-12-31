@@ -121,12 +121,34 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
   - Its sound tests add nothing to the nine findings above; three of them are confirmed by its console measurements (24-bit samples top-aligned, the DLS2 curve, a straight scratch node ignoring its base word).
 - Same as ours: Insignia's DNS address, a disc's first region (North America, Japan, Europe), the refurbishment record, disc and disk reads answered late.
 
-## Build JV: `55530041.2`, 70 fps in one scene with the 120 fps mod (core `wg-perf` `7599a69c1c`, pushed; the build = local branch `test-JV`, `e209c85`; waits for the owner's test)
+## Build JW: a busy GPU's frames all shown (OGBox `ea67474`, pushed; core `wg-perf` `7599a69c1c` as in JV; the build = local branch `test-JW`; waits for the owner's test)
+
+Identity `6e993c99b0a19cc9`. JV's log (`55530041.2`, 4x, MSAA 4x, 120 fps mod): the title made 103 to 120
+frames a second (JU: 68 to 78), but with the camera moving only about 60 were shown.
+
+- **Cause:** the HLE GPU's copy of a frame into the presenter's staging buffer waits behind the work already
+  given to that GPU; one copy was allowed at a time, so when it took two refreshes every other frame was
+  never copied (1,201 "UI missed" lines; 406 of 1,122 passes in 10 s kept the old picture). Older than JV:
+  the title was too slow for it before.
+- **Fix:** up to three copies in flight (`ogbox_take.h` `kTakeCopies`, `present_host.h` `PSHX_TAKE_COPIES`),
+  picked up in order, one a refresh, at most one done copy waiting; five staging buffers (the last two only
+  made when copies queue up: 19 MB each at 4x). A display slot is let go once its copy is submitted; a front
+  frame whose write isn't submitted yet is not copied. Through the CPU (no import) still one at a time.
+- **Test:** `ps5/tests/present-ogbox`, with a timing model: at JV's load 61 of 113 frames shown before, 106 now.
+- **The limit left:** the GPU, 6.5 to 8 ms a frame at 4x with MSAA 4x, of 8.3. Its "12 % busy" in JU's log was
+  an average over 11 s, of which the level was under 5: nearly 6 ms a frame there too.
+- **That test needs the Vulkan headers** (`libvulkan-dev`) and says NOT RUN, exit 0, without them: so it was
+  for JV. Look for "NOT RUN" in the groups' output, not only at their exit codes. All 17 ran for JW.
+- **On the console:** the same scene with the camera moving; the 10 s line "the frame's copy ... not waited for"
+  should show about as many started as passes. Also frame generation, 60 Hz titles, a screenshot and a
+  state's picture, a change of resolution, since all take their frame from this path.
+
+## Build JV: `55530041.2`, 70 fps in one scene with the 120 fps mod (core `wg-perf` `7599a69c1c`, pushed; the build = local branch `test-JV`, `e209c85`; tested: the decoder is fast enough, half the frames weren't shown: JW)
 
 Identity `78d721c2c019101e`. It also has the disc drives' reading (off in the menus), which JU had not.
 
 The owner's savestate (the title update's XBE, a ship's deck at night, about 1,800 draws a frame). The console's log:
-GPU 12 % busy, the push-buffer decoder (`hle-pb`) 14.7 ms a frame: that is the 70 fps. The title
+GPU 12 % busy (misread: see JW), the push-buffer decoder (`hle-pb`) 14.7 ms a frame: that is the 70 fps. The title
 sends 50,000 packets and 2 MB of push buffer a frame, a vertex program loaded again for most draws.
 
 What was changed (all in the decoder, nothing drawn differently):
@@ -148,8 +170,8 @@ commit); 45 frames in a row identical to the bit in this title, and frames 1 to 
 `4B4E001F`;
 `tests/hle` and `tests/coh16k` pass, except two targets that don't build on this machine and
 `test_batch_wrap` (`vkCmdFillBuffer`, since `44dd5558d3`; a wrapped barrier always comes just
-before it, so harmless). All 17 PC test
-groups pass with `ps5.patch` made from `wg-perf`.
+before it, so harmless). The PC test
+groups pass with `ps5.patch` made from `wg-perf` (present not run then: see JW).
 
 To know for the next measurement:
 
