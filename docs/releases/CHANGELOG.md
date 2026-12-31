@@ -16,8 +16,12 @@ Changed
   exact version is ready. The common stand-ins are made at a game's first start.
 - Shaders are compiled in two halves, side by side, and the halves are used again. Their files are written behind the
   game, through the write helper when Fast writes is on.
+- 55530041: its first level holds 120 fps with the 120 fps mod at 4x. The game's drawing commands are read faster and
+  hidden pixels are skipped before they are shaded. MSAA has no effect in this game any more.
+- The game's drawing commands take less work for each draw, in every game.
 
 Fixed
+- With the GPU near its limit, up to half of the frames a game had finished were never shown.
 - 4D5300D1 (USA): on its first start after an installation the save could fail to load and the game restart itself. A
   file read could be refused while the cache drive was still being written.
 - 4D53000D: the halo around a highlighted character showed an older picture, or black.
