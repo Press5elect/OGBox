@@ -122,6 +122,17 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
   - Its sound tests add nothing to the nine findings above; three of them are confirmed by its console measurements (24-bit samples top-aligned, the DLS2 curve, a straight scratch node ignoring its base word).
 - Same as ours: Insignia's DNS address, a disc's first region (North America, Japan, Europe), the refurbishment record, disc and disk reads answered late.
 
+## `4D530031.5`: mods for 480p, no blur and 16:9 (2027-01-01; a local commit, not pushed; waits for the owner's test)
+
+Asked for: a clear picture (no interlacing, no blur) and 16:9. Three mods in `ps5/mods/4D530031.5/`, each works alone; handed to the owner as a ZIP of the folder (the files' sha256 in `ps5/game-fixes.txt`), no build needed. They sit in a local commit above this one and are pushed on the owner's word.
+
+- **What made the picture soft** (no anti-aliasing in it): the title shows its menus at 640 x 480 in an interlaced mode and turns to 640 x 240 for levels (`0xC6E30`, flag `0x3821BC`), moved by half a line every other picture (`0xC7070`), with a third of the previous picture mixed in (film effect `0x27498`; between fights `0x2CB00`). On top of it a depth of field (`0x2C430`) blurs everything beyond the fighters.
+- **`480p`**: the turn to 640 x 240 calls the function for 640 x 480 (`0xC6C30`), and the device is asked for with PROGRESSIVE when `XGetVideoFlags` (`0x1D6D7D`) has 480p. The check is needed: a progressive mode asked for without 480p made the title quit at its start. **`no-blur`**: the title's debug switch for the depth of field counts as set. **`widescreen`**: the ratio at `0x3821C8` is 16:9, and three lenses of objects laid over the picture stay at 4:3; flat display, menus and films are stretched, and the aspect ratio setting has to be 16:9 (the title never says it is widescreen).
+- **Speed**: nothing that keeps time reads the flag `0x3821BC` (all 26 places looked at: drawing and mode setting only); the title runs on real time.
+- **Checked on the PC**: each mod alone and all together from a cold start; nine sets with all three on (five more with only 16:9 on); pause, leaving a level, the result screen and starting again; 1x and 2x; 480p on, 480p off, standard cable; together with the built-in list's "480i fix" and "Widescreen" in either order (a line both have is skipped as already there). The list's second place for the 480i fix (`0x1AE29D`) is a message of the training mode, not a display mode: left alone.
+- **Not checked**: a PAL console (by reading only: it stays interlaced, with all its lines), a level played to its end.
+- **Seen once on the slow PC**: one picture without the flat display when an effect's shader is built for the first time in the level, not with `asyncpipe=0`. Cause not proven; the patches don't touch it.
+
 ## Release 1.1.9: files ready, not published (`main` `8966815dcaf3`, core `tiers22` `65b48afe45`; both pushed, the owner's word)
 
 - **Files** in `dist/release-v1.1.9/`: `OGBox-v1.1.9.zip` (sha256 `abc6be9efc1fc68eb437645c27fc36f6e40b2b9d9657bd58a2a1979e073ef091`) and its `.sha256`;
