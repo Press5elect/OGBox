@@ -580,9 +580,9 @@ is not used on 14.xx, so the title is placed at random at each start. The takeov
 - SwanStationPS5 was read for this: it asks for no fixed addresses, so it has nothing for this case; its
   elevation goes the same way as ours.
 
-## `4B4E001F.1`: 60 fps mod (pushed to the work branch, the owner's word; not on main; waits for the owner's test)
+## `4B4E001F.1`: 60 fps mod (sixth version pushed to the work branch, the owner's word; seventh local; not on main; waits for the owner's test)
 
-Asked for: the title at 60 fps with everything at its normal speed. The mod is `ps5/mods/4B4E001F.1/60fps/mod.txt`, a local commit above this one. **The sixth version is the current one**; test build JR carries it. It is pushed when the owner has tested it.
+Asked for: the title at 60 fps with everything at its normal speed. The mod is `ps5/mods/4B4E001F.1/60fps/mod.txt`. **The seventh version is the current one** (2027-01-01): a local commit above this one, handed to the owner as a ZIP of the mod folder (sha256 of the file in `ps5/game-fixes.txt`). Test builds JR to KC carry the sixth. It is pushed when the owner has tested it and says so.
 
 - **How the title keeps time**: one fixed step a picture, no skipping. `0x157C30` returns the rate (int at `0x269778`), `0x157C40` its inverse; about 625 places ask, so most of the game follows the rate by itself. The present interval is `0xFB92F0`; the animation clock (`0xB134E8`, set at `0x33F03`) and the monsters' step (`0x2A6B04`-`0C`) are separate.
 - **What didn't follow**: timers counted in pictures (doubled), fixed steps a picture (halved), damping (square root), blends (1 - sqrt(1 - t)), a rate's own steps (a quarter), every Nth picture (every 2Nth). The monsters' wobble and spring `0x27A70` (38 callers) is rewritten in place and still returns the new position. The companion's speed (`+0x158`) is halved where it is used.
@@ -597,6 +597,18 @@ Asked for: the title at 60 fps with everything at its normal speed. The mod is `
   - **Head-up display and menus**: almost everything there counts pictures. A counter now goes on only every second picture (`test`/`and` with the picture counter `0xFA0224`), so all the values it is compared with stay as they are: health meter (pulse and shake `0x10FA3C`, `0x10FCDF`; slide `0x14F5C1`), selection brackets (`0x10EC36`), item text box, item list and its arrows, and others from `0x110B75` to `0x127742`. The eye icon's pulse (`0xF79D3`) has half its step instead. Fade-outs whose fade-ins were already right: `0x119E75`, `0x12323D`, `0x123AAD`, `0x1200B0`. Map scrolling `0x11DB3C`-`0x11DCF2`.
   - Compared picture by picture at 30 and 60: eye icon, item bar, brackets, item text, health meter, pause, options, notes. Only read: map scrolling, the results screen's particles (`0x129723`), the item list opened from the notes. The counters in the results screen (`0xCA7FE0`), the map and the item icons (`0xCA3624`) are compared with the rate and are right without a change.
   - A fan or other animation that already runs in a savestate made without the mod keeps its old step until the room is entered again.
+- **Seventh version** (520 patch lines). The owner's test of the sixth found the player gliding in the standing pose while moving with a
+  raised weapon. Reproduced on the PC from a savestate, 30 against 60. Two limits still belonged to 30 pictures a second:
+  - `0x13AF97`: the walk with a raised weapon (motion 32, number at `0xCB5378`, direction at `0xCB537C`) is chosen only when the stick's value
+    reaches 0.9; the value is halved at 60, so `0x13AF60` always answered "no direction" and motion 30 (standing) stayed. Halved. All 64 places that
+    fetch the stick's block (`0x12F780`) were gone through: every other fixed limit is zero or was patched already.
+  - `0x132B03` (in `0x132660`, the check of the player's step against walls): a slide longer than 1 to 1.4 times the step is refused. At half the step
+    the player stopped dead in corners, 5 to 10 pictures long, in 3 of 8 dodges past two trees; never more than 2 without the mod. The limit is doubled: none in the same
+    8, and no step longer than the original's. This was the catch on a corner noted for the sixth version.
+  - Checked: 49 runs (walking with the raised weapon in all directions, half-pushed stick, strikes, charge, dodges, pistol, walking along walls, second strikes,
+    another level, the apartment in first person), comparing motion, direction, action and distance. Left over: a raise ends about 0.07 s sooner at 60, as each
+    change of action costs a picture. A cold start reaches the opening film.
+  - **A lesson:** the fifth and sixth versions' check of this walk compared only the distance. Compare the motion number and pictures too.
 - **Sixth version** (516 patch lines). The 30 fps original is the reference: both rates start from one savestate, with all patches in
   before the first picture, the random numbers frozen, and timers and running clips converted; then every picture is compared. Found and fixed:
   the camera's pull into its zone (`0x103715`, 30 % a picture) and its climbing speed (`0x100A86`, distance / picture time, used squared): it swung
@@ -1857,7 +1869,7 @@ Found by the review of IE and not changed (risk or no evidence); each is a candi
 - **Stand-in kinds known before a title's first start**: built (`860b8642ad`), tested in JT; extended by `c9c6d4fb1a` (section "Build JU").
 
 - **Firmware 14.xx: games don't start** (**on `main`** since 2026-12-28, the owner's word, a tester has since said a 1.1.8 test build works on 14.23, and a log shows a game starting there; logs from 14.10 show a game starting there; version 1.1.8, no release; without `4B4E001F.1`'s mod, which the owner tests longer): both fixes in build JQ (section "Build JP"). On 14.10 a game starts, but leaves because its save folder can't be written (section "Build JP"): solved: build JR plays there, in 1.1.8.
-- **`4B4E001F.1` at 60 fps**: the mod's sixth version (camera, Henry's path, the dogs' attacks and dodges) waits for the owner's test (section "`4B4E001F.1`: 60 fps mod"). A savestate with the companion would let that part be measured on the PC.
+- **`4B4E001F.1` at 60 fps**: the mod's seventh version (walk with a raised weapon, corners; before it camera, the player's path, the dogs' attacks and dodges) waits for the owner's test (section "`4B4E001F.1`: 60 fps mod"). A savestate with the companion would let that part be measured on the PC.
 - **Release 1.1.7 is published** (the owner, 2026-12-27): tag `v1.1.7` on `df88583feddd`, the ZIP and its `.sha256` only. Read back: the downloaded ZIP is ours byte for byte, the release check passes on it, the body is `docs/releases/v1.1.7.md` as committed, no game named; #69 and #72 are closed. The commit on `main` is `df88583feddd` (on `b9975e9`, one commit, merged into the work branch; **pushed to `main`**), core `tiers20` = `44dd5558d3` (pushed). `dist/release-v1.1.7/OGBox-v1.1.7.zip` was built from it, clean: identity `1ffe23697192c7fe`, SHA-256 `e5921ed0e1fae4abc31443425bfa9f9daef387f8dd47f650a12249864133283f`, 348 entries, the release check passes. Notes: `docs/releases/v1.1.7.md`.
 - **Builds IZ, JA and JB are confirmed** by the owner (section "Build JB").
 - **Build JG is confirmed** by the owner.
