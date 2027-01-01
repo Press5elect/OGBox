@@ -4,7 +4,7 @@ OGBox is developed by Press5elect.
 
 Repository: https://github.com/Press5elect/OGBox
 
-This record is current to OGBox 1.1.8.
+This record is current to OGBox 1.1.9.
 
 ## The OGBox-specific PS5 work
 
@@ -12,7 +12,7 @@ The following components contain OGBox's own PS5 implementation work, written by
 
 - **Native CPU backend**: `native/cpu/cpu_native.c` and `native/cpu/codepatch.c` in the hakuX tree
   (`Press5elect/hakux-native`: branch `ps5-native`, `tiers3` for 1.0.0's work, `tiers5` for
-  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's, `tiers16` for 1.1.3's, `tiers17` for 1.1.4's, `tiers18` for 1.1.5's, `tiers19` for 1.1.6's, `tiers20` for 1.1.7's and `tiers21` for 1.1.8's), with the
+  1.0.1's, `tiers6` for 1.0.2's, `tiers7` for 1.0.3's, `tiers8` for 1.0.4's and 1.0.5's, `tiers9` for 1.0.6's, `tiers10` for 1.0.7's, `tiers11` for 1.0.8's, `tiers12` for 1.0.9's, `tiers13` for 1.1.0's, `tiers14` for 1.1.1's, `tiers15` for 1.1.2's, `tiers16` for 1.1.3's, `tiers17` for 1.1.4's, `tiers18` for 1.1.5's, `tiers19` for 1.1.6's, `tiers20` for 1.1.7's, `tiers21` for 1.1.8's and `tiers22` for 1.1.9's), with the
   PS5 half of the CPU in `ps5/patches/hakux/ps5.patch`.
 - **PS5 kernel-call integration**: the gate between the Xbox's kernel calls and the emulator's kernel
   (`hw/xbox/hle/core/`, `native/kernel/`), and the platform layer in `ps5/src/platform/`.
@@ -216,6 +216,16 @@ The following components contain OGBox's own PS5 implementation work, written by
 - **Firmware 14** (1.1.8), in hakuX-native `tiers21` and the patch: the guest's memory goes around
   the title's libraries where the console loads them at random addresses (`native/cpu/vmhost.c`,
   `ps5/src/platform/ps5_takeover.cpp`).
+- **New shaders without hitches** (1.1.9), in hakuX-native `tiers22` and the patch: stand-in shaders that read
+  a vertex program or the register combiners as data (`hw/xbox/hle/shader/vsh.c`, `psh.c`), pipelines
+  linked of a vertex, a pixel and an output part and replaced by the whole (`hw/xbox/hle/vk/draw.c`,
+  `pipeasync.c`), one pipeline cache for every title beside each title's (`pcache.c`), and the
+  caches written behind the game (`cachewrite.c`, and `ps5/src/platform/ps5_wbremote.cpp` through the
+  write helper).
+- **Less work for each draw** (1.1.9), in hakuX-native `tiers22` and the patch: programs, constants and plain
+  state decoded a packet at a time, overlapping targets copied on the GPU
+  (`hw/xbox/hle/pb/`), and the rasterizer's depth for `55530041`; up to three finished frames on
+  their way to the screen (`ps5/hakux/hle/present_host.c`).
 - **Three fixes in RADV's PS5 winsys** (1.1.7): `ps5/patches/mesa-27/0027` to `0029`, from Cemu-PS5
   (also by Press5elect): the GPU's marker read first, waits that end soon after the GPU does, and AGC
   called from a thread of its own.

@@ -7,7 +7,17 @@
 a homebrew title (`PPSA99251`) for jailbroken PlayStation 5 consoles. It's made by Press5elect,
 and it was called PSHakuX up to version 0.1.5.
 
-**What's new in 1.1.8:**
+**What's new in 1.1.9:**
+- New shaders hardly hold a game up any more: they're compiled in the background, on by default now, and a
+  general shader draws until each is ready. A short stop is still possible the first time a game
+  shows something.
+- With texture upscaling on, the picture no longer comes late at a game's start and then hurries to
+  catch up.
+- Every game's drawing takes less work, and a busy GPU's finished frames are all shown. `55530041`'s
+  first level holds 120 fps at 4x with its mod.
+- Fixed: `4D5300D1`'s first start, the glow of `4D53000D`, and a crash as a mission of `5345000A` ended.
+
+**From 1.1.8:**
 - Games start on firmware 14.00 and later, and USB drives and fast writes work there (up to 14.42).
 - A game no longer leaves at once because its save folder was made by another user of the console.
 - Leaving a game in the middle of its save waits until the save is whole.
@@ -24,17 +34,8 @@ and it was called PSHakuX up to version 0.1.5.
 - Games no longer stay at "Starting the game" with the display at 60 Hz, the default setting.
 - Either stick can be inverted left and right too, not only up and down.
 
-**From 1.1.5:**
-- Quick setup: Original, Performance or Beautiful sets the whole picture in one go, for every game
-  or one. The settings are regrouped, and the detailed ones are folded away.
-- Most settings change a running game as the quick menu closes. A restart is offered only for the
-  few that need one.
-- 2D games built from tiles: no more lines between the tiles, with MSAA or upscaled pixel art.
-- Picture and sound closer to the console: video colours, fog, blending, sound streams and loops.
-- `4D53006D`'s focus mode, `55530041`'s menu fade and `43430010`'s flicker fixed.
-
-**Latest release: [v1.1.8](https://github.com/Press5elect/OGBox/releases/tag/v1.1.8).** Download
-`OGBox-v1.1.8.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
+**Latest release: [v1.1.9](https://github.com/Press5elect/OGBox/releases/tag/v1.1.9).** Download
+`OGBox-v1.1.9.zip` and copy it to your console. If you already have 0.0.2 or newer, you don't need
 to: OGBox offers the update itself the next time it starts.
 
 > **It's free, and it lives here only.** OGBox costs nothing and is only published on this
@@ -50,7 +51,7 @@ to: OGBox offers the update itself the next time it starts.
 
 ## What to expect
 
-This is **experimental** software. 1.1.8 is the twenty-seventh public release, after a long run of
+This is **experimental** software. 1.1.9 is the twenty-eighth public release, after a long run of
 bring-up builds (0.1.1 to 0.1.59). Some games boot and play well. Others won't start, stop
 partway, slow down, or lose their graphics or sound. Crashes and in-game glitches can happen.
 
