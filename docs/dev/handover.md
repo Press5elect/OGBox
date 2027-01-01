@@ -23,7 +23,10 @@ and `ui-nexus`).
 
 | Tree | Branch | State |
 | --- | --- | --- |
-| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | **`main` has build JU's work since 2026-12-30, version 1.1.9, no release made of it** (the owner's word): one commit, "OGBox 1.1.9: shaders without hitches ...", `ps5.patch` from core `wg-shaders` `c9c6d4fb1a`, without `4B4E001F.1`'s mod (a local commit on the work branch, waits for the owner's test). For the release: cut `tiers22` from `wg-shaders`, build, notes. Before it: **1.1.8 is on `main` (`82dac73b7e7b`, core `tiers21` = `e40259ca63`, both pushed) and published on 2026-12-28; the download is identical to our build**: `dist/release-v1.1.8/OGBox-v1.1.8.zip`, sha256 `ea1e5c3edd2a6c3f14b9eedf9f098b65f63b8602f5d60c17d74d3d15030835d2`, identity `f019d65fb6d49165`, without `4B4E001F.1`'s mod (local commit, waits for the owner's test). The tag `v1.1.8` is on that commit. Before it: 1.1.7 is published (open tasks). Its files are build JM's (confirmed on the console), and the three `4D4A0009.1` frame rate mods. Fixes to come go under the changelog's 1.1.7 entry. `main` is at `df88583feddd`, the 1.1.7 release commit; the work branch has only the notes and this handover beyond it. In it: `f940679` (build JN: `ps5.patch` from core `wg-iy` `d9deb92d37`, its changelog entry) and build JO: the Mesa patches `0027`-`0029` (`7f3b620`) and `a6acce5` (`ps5.patch` from core `wg-iy` `44dd5558d3`, its changelog entries; section "Build JO"). Below: `0ac37c7` (build JM): `ps5.patch` from core `wg-iy` `1a62fe11c5` ( `4541007D`'s lamps, and build JL's #72, `43430001`'s shadows and `4D570002`'s width). Below: `13aa19e` (build JK: `ps5.patch` from core `wg-iy` `83ae3ce602`, logging only; section "Build JK"). Below: `1daba04` (build JJ, version 1.1.7: `ps5.patch` from core `wg-iy` `956ba6ae19`; section "Build JJ"). Below: `main`'s `b192948618ac` (1.1.6, #68) merged in, the notes' build versions on top. Below: `c1d81fd` (build JI: sticks inverted left and right) on `main`'s `9dccd056b245` (#66). Below: `0af2732` (build JH, version 1.1.6): `ps5.patch` from core `wg-iy` `d4544e4898` (section "Build JH"), above `main`'s `a7cb263ac9a4` (1.1.5) merged in and the notes' build versions. Below: `94ccdf9` (build JG: `ps5.patch` from core `wg-iy` `712907a43c`; section "Build JG"), above `3ab9b32` (build JF: `ps5.patch` from core `wg-iy` `3f67116cab`; section "Build JF"), above `5092340` (build JE: `ps5.patch` as in JD; section "Build JE"), above `48df4c2` (build JD: `ps5.patch` from core `wg-iy` `289ce91431`, RTE `d2eada5023`; section "Build JD"), above `b68230c` (build JC: `ps5.patch` from core `wg-iy` `1f554e4f07`, RTE `d2eada5023`; section "Build JC"), above `cc60f4d` (build JB: `ps5.patch` from core `wg-iy` `16e3fa2657`; section "Build JB"), above builds JA (`b159c59`) and IZ (`6094ffe`), on `8dd8c48` (build IY, version 1.1.5: PAL 60 Hz on, the IPS reader; `ps5.patch` from core `wg-iy` `073d718938`; section "Build IY"), on `b401d51` (build IX: `ps5.patch` from core `wg-chihiro` `5a64834666`, a front buffer no longer carried on into the back buffer after it; section "Build IX"), on `1b3a7a9` (build IW: a Chihiro game's own settings key, no Insignia for it; section "Build IW"), on `1901efa` (a GD-ROM without its key says so), on `77be25f` (build IV: Chihiro light guns, the review's fixes, `ps5.patch` from core `wg-chihiro` `41f788bfde`; section "Build IV"), on `e742482` (build IU: Sega Chihiro games, `ps5.patch` from core `wg-chihiro` `5eac3b916e`; section "Build IU"), on `f2963ae` (the handover after PR #57). Earlier: `29d4055` (build IK, **confirmed**: `ps5.patch` from core `wg-hw` `5e408ba52e`: MSAA leaves swizzled targets at 1x), on `63897c8` (the 1.1.2 notes), on `082f9a1` (settings not rewritten when unchanged), on `654841e` (build IJ: the third review's fixes), on `ae0af2c` (build II: the controller picture in the smaller pad's shape), on `897555c` (build IH: the What's New page from the shipped changelog, the second review's fixes), on `72f9d94` (build IF: the quick menu's fixes), then `e7b79a8` (build IG: Apply worked out from the run's starting values, Restart asks) on `fd13e0e` (build IE: the settings regrouped, the review's fixes and dead code; section "Build IE's review: left open"). **1.1.3 is published** (2026-12-12; read back: tag `v1.1.3` on `de3f3ef`, the ZIP's digest is the notes' `eb4915e7...`, the downloaded ZIP passes the release check (224 files, 321 entries), the body is `docs/releases/v1.1.3.md` (CRLF, one blank line more), no game named). It was prepared so: core `tiers16` = `9c8968da09`; PR #56 squash-merged as `de3f3ef`; release build identity `48a8f501107073df`. **1.1.4 is published** (2026-12-17; read back 2026-12-24: tag `v1.1.4` on `16aaf98`, the downloaded ZIP's sha256 is the notes', it passes the release check (228 files, 332 entries), the body is `docs/releases/v1.1.4.md` with one blank line more). It was prepared so: core `tiers17` = `5a64834666` (pushed); PR #60 squash-merged as `16aaf98` (CI green); release build identity `8fb9f03927e7355b` (clean); the release check passes (228 files, also on the unpacked ZIP); ZIP `dist/release-v1.1.4/OGBox-v1.1.4.zip` sha256 `64b5898766118ad7545221f773efc630e17a2f8f33a5da9b1371e9d3a421dddf` (332 entries, the startup video in); notes `docs/releases/v1.1.4.md`. Before it: main `1ac57a6` (PR #59: `4D530036.1` 60 and 120 fps mods, confirmed), `0d1369d` (PR #58: Sega Chihiro, IX). Earlier: **Main was `9570931`** (PR #57 squash-merged, CI green, the owner's word): 60 fps mods `ps5/mods/4D53002A.4/60fps` (the device's present interval ONE_OR_IMMEDIATE at `0x1ECB9B`; the game measures its frame time) and `ps5/mods/584C8014.70/60fps` (`584C8014` is the disc's start program; the mod patches `[forza.xbe]`, title `4D53006E` version 70: one vblank a frame at `0x554F24`, the race's timing mode 2, a fixed 1/60 s, at `0x22C684`), both **confirmed** on the console, in `game-fixes.txt`. Main's tree is the work branch's (merge `b3fbb46`). `42530007` does not start: **its disc image is damaged** (section "`42530007`: the sound library's effect data written out of RAM"). **1.1.2 is published** (2026-12-11; read back: tag `v1.1.2` on `92203f7`, the ZIP's digest is the notes' `ab9b6e62...`, the body is `docs/releases/v1.1.2.md` unchanged, the downloaded ZIP passes the release check, 222 files). 1.1.2 was prepared so (the owner asked for the release): core `tiers15` = `38d3638cc0` (pushed; the commit IC to IJ ran), version commit `21d465e`, PR #53 squash-merged as `92203f7` (CI green); release build identity `8cbd271f61186705` (clean), release check passes (222 files, also on the unpacked ZIP), ZIP `dist/release-v1.1.2/OGBox-v1.1.2.zip` sha256 `ab9b6e62a96db54d853f4a6eeed716df8083e0cb465802718a6f0c9eada1dfd5` (319 entries, intro video in), notes `docs/releases/v1.1.2.md`. Waiting on the owner to create tag `v1.1.2` on `92203f7` and publish; then read it back. **1.1.1 is published** (2026-12-10; read back: tag `v1.1.1` on `7a8f02d`, the ZIP's digest is the notes' `da3e2292...`; the body is `docs/releases/v1.1.1.md` with two small edits by the owner, no game named). Earlier: **HV merged to main** as `9074a43` (PR #49, CI green, the owner's word; branch `claude/hv-main-1796895259`: main's tree is the work branch's at `e1d42bf`, `game-fixes.txt` current; main's `ps5.patch` is core `wg-hu` `9d5be75d8a`). Before that: At main `d389d49` (**1.0.9 merged**, PR #43: GS, GT's timing lines, GU with the switch on by default, the version) + the 1.0.9 notes, this handover, `bbe911a` (build GV: Auto language follows the PS5's system language), `45c10b1` (the game page's Language row), `3bc7de0` (`ps5.patch` from core `wg-lrimg` `c68e2fc386`; build GW, **confirmed**), `ea49428` (the open dashboard; build GX) and its revert `4a329b8` (the owner decided against bundling the dashboard), `df877d3` (`ps5.patch` from core `wg-lrimg` `90e967d864`; build GY), `84b78d2` (`ps5.patch` from `89950c0abc`; build GZ), `dbbef4f` (`ps5.patch` from core `wg-xba` `8929dfba9f`; build HA), `39e4925` (`ps5.patch` from core `wg-xba` `898d99fb31`; build HB), `dbcf0aa` (`ps5.patch` from core `wg-xba` `aab4971355`; build HC), `f77d01d` (`ps5.patch` from core `wg-xba` `23dbbca670`; build HD), `1cd86f0` (`ps5.patch` from core `wg-xba` `e10d638af7`; build HE), `43033ca` (mods `4D53004B.5`: 60 fps and a sharp picture; build HF, core as HE), `dcd2969` (the MSAA setting, `ps5.patch` from core `wg-xba` `52f72ad12f`; build HG), `457b9b4` (full LTO at -O3 by default, clang 20; build HH); build HI: the same with RTE, now cloned again). `041602d` (the sharp picture mod: no device reset during loading; build HJ). `072e765` (frame pacing on a 120 Hz screen, the frame-to-frame counter; `ps5.patch` from core `wg-xba` `06ea993574`) and `9c87aea` (the sharp picture mod: the linear two-sample filter); build HK. `eacd862` (`ps5.patch` from core `wg-xba` `fffb758d64`: a cache drive's file closed without the sync, after xbased); build HL. `e73dff8` (full LTO: every C and C++ part as bitcode, the five ports built from their sources); build HM. `528b4e9` (`ps5.patch` from core `wg-xba` `9c856c41fa`: a host write's counts stop at its bytes); build HN. `97b6012` (`ps5.patch` from core `wg-xba` `456f39b9f5`: a commit short of RAM takes back the pages over the stacks); build HO. `d6c50ef` (`ps5.patch` from core `wg-xba` `141f1e8e6d`: a thread's stack with RAM short goes without the pages over it); build HP. GW is **merged to main** as `128dbda` (PR #45, CI green; branch `claude/gw-main-1796758600`: GW's three commits on main, `game-fixes.txt` current, the handover and the 1.0.9 notes). Main's `ps5.patch` is core `wg-lrimg` `c68e2fc386` (GW) |
+| `/home/user/OGBox` | `claude/quirky-clarke-cb739s` (pushed) | **`main` is `f7683c4cb795` since 2026-12-31 (the owner's word): build JY's `55530041.2` work, version 1.1.9, no release made of it.** Its `ps5.patch` is core `wg-perf` `4b680f93ba` **without** `c0e4e39fc3` (disc drives; that and `ps5_drive.cpp` are only on the work branch): `c9c6d4fb1a` with `e571f27463`, `7599a69c1c`, `c48cc3f23f`, `4b680f93ba` cherry-picked, local branch `main-perf` `c996cee56f`; `tiers22` for the release is cut from that. The mix builds for the console (0 errors, not run there) and passes main's 16 PC groups. The work branch's `ps5.patch` is core `wg-next` `be89c0348d` (pushed; section "Build KA"; since `cfd262a` it is `ab9a6c2544`, `wg-next`'s newest, pushed: section "Build KC"), two commits on `24cbd5662f` = `main-perf` with `c0e4e39fc3` (`2d90b1d270`) and the stand-ins off on top (pushed): **new core work goes on `wg-next`**, since `hakux-patch.sh` refuses `wg-perf` after main's patch. **Before the release: the white start from an empty shader cache settled (section "Build JZ"), then the fix and `24cbd5662f` (stand-ins off) to `main-perf`.** Before it, 2026-12-30: build JU's work, one commit, "OGBox 1.1.9: shaders without hitches ...", `ps5.patch` from core `wg-shaders` `c9c6d4fb1a`, without `4B4E001F.1`'s mod (on the work branch, waits for the owner's test). Before it: **1.1.8 is on `main` (`82dac73b7e7b`, core `tiers21` = `e40259ca63`, both pushed) and published on 2026-12-28; the download is identical to our build**: `dist/release-v1.1.8/OGBox-v1.1.8.zip`, sha256 `ea1e5c3edd2a6c3f14b9eedf9f098b65f63b8602f5d60c17d74d3d15030835d2`, identity `f019d65fb6d49165`, without `4B4E001F.1`'s mod (local commit, waits for the owner's test). The tag `v1.1.8` is on that commit. Before it: 1.1.7 is published (open tasks). Its files are build JM's (confirmed on the console), and the three `4D4A0009.1` frame rate mods. Fixes to come go under the changelog's 1.1.7 entry. `main` is at `df88583feddd`, the 1.1.7 release commit; the work branch has only the notes and this handover beyond it. In it: `f940679` (build JN: `ps5.patch` from core `wg-iy` `d9deb92d37`, its changelog entry) and build JO: the Mesa patches `0027`-`0029` (`7f3b620`) and `a6acce5` (`ps5.patch` from core `wg-iy` `44dd5558d3`, its changelog entries; section "Build JO"). Below: `0ac37c7` (build JM): `ps5.patch` from core `wg-iy` `1a62fe11c5` ( `4541007D`'s lamps, and build JL's #72, `43430001`'s shadows and `4D570002`'s width). Below: `13aa19e` (build JK: `ps5.patch` from core `wg-iy` `83ae3ce602`, logging only; section "Build JK"). Below: `1daba04` (build JJ, version 1.1.7: `ps5.patch` from core `wg-iy` `956ba6ae19`; section "Build JJ"). Below: `main`'s `b192948618ac` (1.1.6, #68) merged in, the notes' build versions on top. Below: `c1d81fd` (build JI: sticks inverted left and right) on `main`'s `9dccd056b245` (#66). Below: `0af2732` (build JH, version 1.1.6): `ps5.patch` from core `wg-iy` `d4544e4898` (section "Build JH"), above `main`'s `a7cb263ac9a4` (1.1.5) merged in and the notes' build versions. Below: `94ccdf9` (build JG: `ps5.patch` from core `wg-iy` `712907a43c`; section "Build JG"), above `3ab9b32` (build JF: `ps5.patch` from core `wg-iy` `3f67116cab`; section "Build JF"), above `5092340` (build JE: `ps5.patch` as in JD; section "Build JE"), above `48df4c2` (build JD: `ps5.patch` from core `wg-iy` `289ce91431`, RTE `d2eada5023`; section "Build JD"), above `b68230c` (build JC: `ps5.patch` from core `wg-iy` `1f554e4f07`, RTE `d2eada5023`; section "Build JC"), above `cc60f4d` (build JB: `ps5.patch` from core `wg-iy` `16e3fa2657`; section "Build JB"), above builds JA (`b159c59`) and IZ (`6094ffe`), on `8dd8c48` (build IY, version 1.1.5: PAL 60 Hz on, the IPS reader; `ps5.patch` from core `wg-iy` `073d718938`; section "Build IY"), on `b401d51` (build IX: `ps5.patch` from core `wg-chihiro` `5a64834666`, a front buffer no longer carried on into the back buffer after it; section "Build IX"), on `1b3a7a9` (build IW: a Chihiro game's own settings key, no Insignia for it; section "Build IW"), on `1901efa` (a GD-ROM without its key says so), on `77be25f` (build IV: Chihiro light guns, the review's fixes, `ps5.patch` from core `wg-chihiro` `41f788bfde`; section "Build IV"), on `e742482` (build IU: Sega Chihiro games, `ps5.patch` from core `wg-chihiro` `5eac3b916e`; section "Build IU"), on `f2963ae` (the handover after PR #57). Earlier: `29d4055` (build IK, **confirmed**: `ps5.patch` from core `wg-hw` `5e408ba52e`: MSAA leaves swizzled targets at 1x), on `63897c8` (the 1.1.2 notes), on `082f9a1` (settings not rewritten when unchanged), on `654841e` (build IJ: the third review's fixes), on `ae0af2c` (build II: the controller picture in the smaller pad's shape), on `897555c` (build IH: the What's New page from the shipped changelog, the second review's fixes), on `72f9d94` (build IF: the quick menu's fixes), then `e7b79a8` (build IG: Apply worked out from the run's starting values, Restart asks) on `fd13e0e` (build IE: the settings regrouped, the review's fixes and dead code; section "Build IE's review: left open"). **1.1.3 is published** (2026-12-12; read back: tag `v1.1.3` on `de3f3ef`, the ZIP's digest is the notes' `eb4915e7...`, the downloaded ZIP passes the release check (224 files, 321 entries), the body is `docs/releases/v1.1.3.md` (CRLF, one blank line more), no game named). It was prepared so: core `tiers16` = `9c8968da09`; PR #56 squash-merged as `de3f3ef`; release build identity `48a8f501107073df`. **1.1.4 is published** (2026-12-17; read back 2026-12-24: tag `v1.1.4` on `16aaf98`, the downloaded ZIP's sha256 is the notes', it passes the release check (228 files, 332 entries), the body is `docs/releases/v1.1.4.md` with one blank line more). It was prepared so: core `tiers17` = `5a64834666` (pushed); PR #60 squash-merged as `16aaf98` (CI green); release build identity `8fb9f03927e7355b` (clean); the release check passes (228 files, also on the unpacked ZIP); ZIP `dist/release-v1.1.4/OGBox-v1.1.4.zip` sha256 `64b5898766118ad7545221f773efc630e17a2f8f33a5da9b1371e9d3a421dddf` (332 entries, the startup video in); notes `docs/releases/v1.1.4.md`. Before it: main `1ac57a6` (PR #59: `4D530036.1` 60 and 120 fps mods, confirmed), `0d1369d` (PR #58: Sega Chihiro, IX). Earlier: **Main was `9570931`** (PR #57 squash-merged, CI green, the owner's word): 60 fps mods `ps5/mods/4D53002A.4/60fps` (the device's present interval ONE_OR_IMMEDIATE at `0x1ECB9B`; the game measures its frame time) and `ps5/mods/584C8014.70/60fps` (`584C8014` is the disc's start program; the mod patches `[forza.xbe]`, title `4D53006E` version 70: one vblank a frame at `0x554F24`, the race's timing mode 2, a fixed 1/60 s, at `0x22C684`), both **confirmed** on the console, in `game-fixes.txt`. Main's tree is the work branch's (merge `b3fbb46`). `42530007` does not start: **its disc image is damaged** (section "`42530007`: the sound library's effect data written out of RAM"). **1.1.2 is published** (2026-12-11; read back: tag `v1.1.2` on `92203f7`, the ZIP's digest is the notes' `ab9b6e62...`, the body is `docs/releases/v1.1.2.md` unchanged, the downloaded ZIP passes the release check, 222 files). 1.1.2 was prepared so (the owner asked for the release): core `tiers15` = `38d3638cc0` (pushed; the commit IC to IJ ran), version commit `21d465e`, PR #53 squash-merged as `92203f7` (CI green); release build identity `8cbd271f61186705` (clean), release check passes (222 files, also on the unpacked ZIP), ZIP `dist/release-v1.1.2/OGBox-v1.1.2.zip` sha256 `ab9b6e62a96db54d853f4a6eeed716df8083e0cb465802718a6f0c9eada1dfd5` (319 entries, intro video in), notes `docs/releases/v1.1.2.md`. Waiting on the owner to create tag `v1.1.2` on `92203f7` and publish; then read it back. **1.1.1 is published** (2026-12-10; read back: tag `v1.1.1` on `7a8f02d`, the ZIP's digest is the notes' `da3e2292...`; the body is `docs/releases/v1.1.1.md` with two small edits by the owner, no game named). Earlier: **HV merged to main** as `9074a43` (PR #49, CI green, the owner's word; branch `claude/hv-main-1796895259`: main's tree is the work branch's at `e1d42bf`, `game-fixes.txt` current; main's `ps5.patch` is core `wg-hu` `9d5be75d8a`). Before that: At main `d389d49` (**1.0.9 merged**, PR #43: GS, GT's timing lines, GU with the switch on by default, the version) + the 1.0.9 notes, this handover, `bbe911a` (build GV: Auto language follows the PS5's system language), `45c10b1` (the game page's Language row), `3bc7de0` (`ps5.patch` from core `wg-lrimg` `c68e2fc386`; build GW, **confirmed**), `ea49428` (the open dashboard; build GX) and its revert `4a329b8` (the owner decided against bundling the dashboard), `df877d3` (`ps5.patch` from core `wg-lrimg` `90e967d864`; build GY), `84b78d2` (`ps5.patch` from `89950c0abc`; build GZ), `dbbef4f` (`ps5.patch` from core `wg-xba` `8929dfba9f`; build HA), `39e4925` (`ps5.patch` from core `wg-xba` `898d99fb31`; build HB), `dbcf0aa` (`ps5.patch` from core `wg-xba` `aab4971355`; build HC), `f77d01d` (`ps5.patch` from core `wg-xba` `23dbbca670`; build HD), `1cd86f0` (`ps5.patch` from core `wg-xba` `e10d638af7`; build HE), `43033ca` (mods `4D53004B.5`: 60 fps and a sharp picture; build HF, core as HE), `dcd2969` (the MSAA setting, `ps5.patch` from core `wg-xba` `52f72ad12f`; build HG), `457b9b4` (full LTO at -O3 by default, clang 20; build HH); build HI: the same with RTE, now cloned again). `041602d` (the sharp picture mod: no device reset during loading; build HJ). `072e765` (frame pacing on a 120 Hz screen, the frame-to-frame counter; `ps5.patch` from core `wg-xba` `06ea993574`) and `9c87aea` (the sharp picture mod: the linear two-sample filter); build HK. `eacd862` (`ps5.patch` from core `wg-xba` `fffb758d64`: a cache drive's file closed without the sync, after xbased); build HL. `e73dff8` (full LTO: every C and C++ part as bitcode, the five ports built from their sources); build HM. `528b4e9` (`ps5.patch` from core `wg-xba` `9c856c41fa`: a host write's counts stop at its bytes); build HN. `97b6012` (`ps5.patch` from core `wg-xba` `456f39b9f5`: a commit short of RAM takes back the pages over the stacks); build HO. `d6c50ef` (`ps5.patch` from core `wg-xba` `141f1e8e6d`: a thread's stack with RAM short goes without the pages over it); build HP. GW is **merged to main** as `128dbda` (PR #45, CI green; branch `claude/gw-main-1796758600`: GW's three commits on main, `game-fixes.txt` current, the handover and the 1.0.9 notes). Main's `ps5.patch` is core `wg-lrimg` `c68e2fc386` (GW) |
+| `/home/user/hakux-native` | `wg-perf` (**pushed**, the owner's word) | `4b680f93ba`: no MSAA with the GPU's own depth (section "Build JY") |
+| `/home/user/hakux-native` | `wg-perf` (**pushed**, the owner's word) on `wg-disc` `c0e4e39fc3` | `7599a69c1c` and `e571f27463`: `55530041.2`'s decoder (section "Build JV") |
+| `/home/user/hakux-native` | `wg-disc` (**pushed**, the owner's word) on `wg-shaders` `c9c6d4fb1a` | `c0e4e39fc3`: small synchronous reads wait on the reader thread when the disc is in a drive (section "Disc drives") |
 | `/home/user/hakux-native` | `wg-shaders` (**pushed**, the owner's word for each of its shader stages) on `wg-rights` `e40259ca63` (= `tiers21`) | `c9c6d4fb1a` and `e84f8600a6` (pushed, build JU): `4D5300D1.1`'s first start, and stand-in kinds for MSAA (section "Build JU"). Below them `860b8642ad` (pushed, build JT): the common stand-in kinds made at every title's start (section "Build JT"). Below it `bc7fd4f6f8` and `f53162a01d` (pushed, build JT): the instructions a page reached by emulation didn't take (cvtsi2ss, multiplies, divides, shifts, SETcc, CMOVcc, REPE CMPS, ...) ended a title; `4D5300D1` without its game fix did so at each start (`tests/x86emu`, 148 kinds against the processor). Below it `62ac76d27a` (build JS): stand-in shaders (section "Build JS"). Below it `d6ba7e1780` (halves), `1d14dcea9c`, `b941f738f3`, `ddcb882f30` and `e8d3aa434b` (`4D5300D1`, `4D53000D`) |
 | `/home/user/hakux-native` | `wg-iy` (**pushed**, the owner's word; `tiers19` = its `d4544e4898`, `tiers18` = its `712907a43c`, both pushed) on `wg-chihiro` `5a64834666` (= `tiers17`) | `44dd5558d3` (build JO): targets' images reach each other and vertex arrays on the GPU (section "Build JO"). Below it `d9deb92d37` (build JN, pushed): colour words reach a depth buffer at its first use (section "Build JN"). Below it `1a62fe11c5` (build JM): a D24 shadow buffer's r past 1e7 (`4541007D`'s lamps). Below it `dec3934ddf` (build JL): an SD mode's width from its word (`4D570002`). Below it `45f64fcc75`: blits into a depth buffer (`43430001`). Below it #72's two fixes, `724f4a874a` and `4b8fab61cf`, and the colour watch out again, `8db3f2fbe8` (section "Build JL"). Below it `83ae3ce602` (build JK, logging only): the colour watch. Below it `956ba6ae19` (build JJ): a memory query past the last user address refused (section "Build JJ"). Below it `d4544e4898` (build JH): the display's period at 60 Hz (section "Build JH"). Below it `712907a43c` (build JG): a string copy out of a frame's memory (section "Build JG"). Below it `3f67116cab` (build JF): a draw on its own target that samples it at other places (section "Build JF"). Below it `289ce91431` (build JD): settings changed while a title runs; below it `d64af9dda0`: the screen's edge with MSAA, xBRZ's own size (section "Build JD"). Below it `1f554e4f07` (`bd3999a253` + its missing include): xBRZ tile by tile (section "Build JC"). Below it `16e3fa2657`: the same edges half a pixel inside (section "Build JB"). Below it `987b4bc9c7`: point-sampled edges with MSAA (section "Build JA"). Below it `1c9ecf5f8d` (build IZ): three fixes (section "Build IZ"). Below it `073d718938` (build IY): the console differences in sound, picture, kernel and memory (section "Build IY"). `ps5.patch` on the work branch holds it all |
 | `/home/user/hakux-native` | `wg-chihiro` (local, not pushed: no word for it) on `9c8968da09` (`tiers16`'s successor; the local `tiers16` ref is stale at `5e408ba52e`) | `5a64834666` (build IX: a colour target carries on through adjacent blocks only up to a target starting there). Below it `41f788bfde` (build IV: GD-ROM CHDs, 128 MiB in the GPU, `nc_jvs_kind`, the review's fixes). Below it `5eac3b916e` (build IU): upstream xbased 1.3.8's `native/arcade` and its core hooks (section "Build IU") |
@@ -118,6 +121,311 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
   - Not judged: its handling of targets that share or overlap memory (ours is built differently; no title here shows a fault from it), cubes stored with borders of their own (ours takes the neighbouring faces instead), and its corrections above 1x.
   - Its sound tests add nothing to the nine findings above; three of them are confirmed by its console measurements (24-bit samples top-aligned, the DLS2 curve, a straight scratch node ignoring its base word).
 - Same as ours: Insignia's DNS address, a disc's first region (North America, Japan, Europe), the refurbishment record, disc and disk reads answered late.
+
+## Build KC: slow and late starts; shaders in the background on by default (core `wg-next` `ab9a6c2544`, OGBox `cfd262a`, both pushed, the owner's word; the build = local branch `test-KC`; **confirmed on the console**, log read; waits for the owner's word for `main` and 1.1.9)
+
+Identity `93c7dedf9c0356a5`, ZIP sha256 `e1e70b9ff1511d9704739d210525322d283b1494a3b34260efdbfcbe562f0010`, in `dist/test-KC/`. Against KB's
+ZIP only `eboot.bin`, `CHANGELOG.md`, `README.md` and two licence files (`components.json`, `README.txt`) differ.
+
+KB on the console (its log, many titles): right pictures with "Compile shaders in the background" on, and the owner wants it as the default.
+Reported with it: some titles are very slow at the start, or have no picture at first and then run too fast until they have caught up. From the log:
+
+- **No picture, then too fast: at every start with texture upscaling on**, all shaders cached or not, and in older builds too (1.1.8 as well: the code
+  is older). The render thread itself compiled the upscaler's pass (0.5 to 1 s, before the first frame) and all of RTE's filters
+  (1.5 to 1.95 s, at about +2 to 2.8 s), in no pipeline cache, so again each time. The title and its sound ran on; then some 1.6 s of finished frames were shown
+  one every 8 ms. 12 starts in the log; the same after a change of an upscaler setting in the quick menu.
+- **Very slow for the first 10 to 15 s of a title's first start:** the finished ("whole") pipelines waited behind the ~57 common stand-in kinds in the
+  workers' queue, most asked for by no draw. `55530038`: 83 waiting for 8 s, drawn by stand-ins at 16.5 ms of GPU time a frame; when the queue was empty
+  all came at once and it went from 63 to 120 fps. Its third start: 120 from the first second.
+- **The same work for each title:** the stand-ins were kept in each title's own cache file: 42 to 65 of them compiled again at each new title, 30 to 40 s of work.
+- Steady 30 fps in the first minute of `4D5300D1`, `5655003F` and `55530041` is their movies' rate, the same when all is cached. Not a fault.
+
+**Core `ab9a6c2544`:**
+- `up_setup()`: the upscaler's shaders on a thread of their own, begun at the boot; until they are there textures are drawn as they are. A change of the setting meanwhile drops them (`UP_DROPPED`).
+- `worker_pick()`: finished pipelines and the stand-ins a draw waits for first (one worker each kind first), the other stand-ins when nothing else is left.
+- `common.bin` in `cache/hle/hle_pipeline_cache`: one pipeline cache for every title, for the back end's own pipelines (stand-ins, the upscaler's); 24 MB at
+  most, else begun again; written every 10 s while it grows (OGBox saves nothing at its exit). The upscaler's SPIR-V is kept too (`hle_spirv`).
+
+**OGBox:** `async_shaders` on by default, also in the preset Original (it is how OGBox comes), its texts, README, changelog. A setting equal to the default is never stored, so
+installations that had it off get it on; a game with its own "off" beside an app-wide "on" keeps it.
+
+**Checked on the PC:**
+- The console's driver source on a GPU that does nothing: a second title with the first one's cache folder makes its 45 stand-ins in 2.0 s of work (30.4 before), the upscaler's shaders in 4 ms.
+- The worker queue alone with the console's times (57 kinds of 600 ms, 83 wholes of 40 ms): last whole in after 3.9 s (18.8 before), the 6 kinds asked for after 4.2 s (2.4 before: the price).
+- Pictures (`4D530039.1`, before and after the change): the same, textures upscaled; filter changed, upscaling switched off and on (6x, pixel art) while its shaders were being made: right.
+  Its race start with everything uncached: right from the first picture.
+- `tests/hle`: 39 of 39 (`test_texpack` too, with a copy of xxhash's header). PC groups: all 17 pass with this core and OGBox, none left out. The four changed files compile for the console without a warning.
+- **Not seen on the PC:** the late picture itself (the software renderer is too slow for it), so KC's log must show it: no `render run for 1900 ms` before the `rte:` lines, `its shaders made beside the game in ...`, and
+  at the second title `every title's pipeline cache ...common.bin: N bytes` with N in the MB. Test: `cache/hle` deleted once, then two or three titles, each started twice.
+- Until the upscaler's shaders are made (about 2 s, the very first start only) textures are not upscaled yet.
+
+**KC on the console (confirmed, 15 starts of 11 titles in its log, no crash):**
+- No stop of the render thread for the upscaler any more (KB: 1.8 to 1.9 s). Its shaders: 3.7 s beside the game at the very first start, 4 to 14 ms at every later one, 261 ms after a change of the settings.
+- Stand-ins at a title's first start: 7 to 875 ms of work for most titles, 3 to 12 s for four with kinds of their own, 28 s for one that was first with other settings (KB: 22 to 71 s for each title). `common.bin`: 4.1 MB at the end.
+- From a pipeline's first draw with a stand-in to its finished version, the longest of a title's first start: 0.1 to 2.2 s (KB: 11 to 34 s); `55530038` at 6x 6.9 s. (Don't read this from `inflight=`: it counts finished
+  ones until the next draw that needs a pipeline takes them in, so it stands still during a movie.) `4541007B`'s first 5 s: 51 fps (KB: 28).
+- `55530038`'s first start ran at 75 to 89 fps with nothing left to compile: that start was at 6x (GPU 89 to 94% busy); the next, at 4x, held 120.
+- `4D53006E`: two stops of 1.9 s in its first 5 s, `4D530039` two of 4 s: the title waits by itself (vCPU 67 to 90% idle, nothing to draw or compile), not OGBox.
+- Not looked into: `45410012`'s first start stood for 6.8 s in a kernel call while it copied its music to the cache drive; later starts not.
+
+`main-perf` (local) has the six commits for `main` on top (`24cbd5662f`, `0bda0d17e0`, `be89c0348d`, `93aa27a19e`, `749d41f206`, `ab9a6c2544`, cherry-picked without a conflict): its only difference to `wg-next` is `c0e4e39fc3` (disc drives).
+
+Next: on the owner's word `main` with core `main-perf` and OGBox's `37b8179` and `cfd262a` parts (without `4B4E001F.1`'s mod and the disc drives), then `tiers22` and the 1.1.9 release. After that a stand-in for fixed-function draws.
+
+## Build KB: `4D530039.1`'s race start, both causes found and fixed (core `wg-next` `749d41f206`, pushed, the owner's word; the build = local branch `test-KB`; **tested: many titles run, nothing missing or wrong reported; slow and late starts left: section above**)
+
+Identity `9856f6e7a144383f`, ZIP sha256 `44c465bed42c5fe19dfcb2b39d8e2c8707153717f9e146fad668010e9b41fc32`, in `dist/test-KB/`. Against KA's
+ZIP only `eboot.bin` and two licence files (`components.json`, `README.txt`) differ. The work branch's `ps5.patch` is still KA's (`be89c0348d`): `test-build.sh` makes KB's from the pushed core.
+
+- **Reproduced on the PC** with the title itself (the menu before the race, then the start), the owner's settings (MSAA 4x, 16x, 32-bit)
+  and compiling slowed to the console's times and beyond: with KA's code the road is missing for the whole intro and the menu's picture,
+  white panel and all, shows through where it should be, the hills are white. Same moment, same delay, with the fix: right from the first picture.
+- **Cause 1, KA's and the stand-ins' own** (`halves_build()`): with a stand-in made for the vertices and none yet for the pixels, the
+  draw's own halves are linked next, but `g_si_linked[0]` was left set, so `standin_attrs()` gave them their vertices in the stand-in's
+  formats. Road, hills and signs missing or torn. Now noted only once a stand-in is linked.
+- **Cause 2, older** (also JZ, and 1.1.8 with "Compile shaders in the background" on): a new draw is left out until its pipeline is made,
+  opaque ones too. The last picture stays under it and what is blended on top adds up each frame: rain to black bars, fog to white. Shown
+  alone by holding back only the opaque draws: whiter each frame, black blocks, a patch of road left, as in the owner's video. Now
+  `key_covers()`: such a draw is never left out, it is built at once where it has no stand-in; only draws that add to the picture wait.
+- **More kinds made at a title's start** (`standins_common()`): two-sided, volume texture, point sprite, smooth lines, 16-bit depth, no depth test beside a
+  D24 buffer, the scene's kinds with one sample. 40 to 48 with MSAA, 20 for `55530041.2` (no MSAA there).
+- **Nothing compiled while it runs:** with the stand-ins made (in the owner's logs all are there within about the first 15 s of a title's
+  first start, there are some ten more now; later starts read them in about 1.5 ms each) the race start links all of its 57 to 66 pipelines from stand-ins, none left out, setting on and off.
+  `55530041.2`: all but 2 of 84 (shaders that read their target have none; 5 draws left out once).
+- **On the console's driver source** (navi10 shim): 48 of 48 stand-ins compile, 42 of 42 pipelines of the race start from them.
+- First picture with stand-ins only against whole pipelines: identical to the pixel.
+- `749d41f206` besides: `vkCmdFillBuffer` had no wrapper for the strip batch (since `44dd5558d3`; no wrong picture known), found by `tests/hle/test_batch_wrap.c`.
+- PC: all 17 groups pass with this core, none skipped. `tests/hle`: 38 of 39, `test_texpack` not built here (xxhash's header missing).
+- **Not run:** `4D5300D1.1` (its disc is no longer at hand; the same fault by its video), and none of it on a console yet: the first race of
+  `4D530039.1`, then `4D5300D1.1`, with `cache/hle` deleted, show it.
+- **The price:** a draw that covers and has no stand-in (fixed-function ones) is now a short stop with the setting on, where it was missing for
+  some frames before: about 20 ms at the median on the console, up to some 200 to 370 while other shaders are made. A stand-in for fixed-function draws closes that: next.
+- The changelog's line on it is reworded (1.1.9).
+- Then: once KC is confirmed (section above) `ab9a6c2544`, `24cbd5662f`, `0bda0d17e0`, `be89c0348d`, `93aa27a19e` and `749d41f206` to `main-perf`, main and
+  the 1.1.9 release, each on theirs.
+
+## Build KA: the white start found, a link without a depth test (core `wg-next` `be89c0348d`, pushed, the owner's word; OGBox `37b8179`; the build = local branch `test-KA`; tested: `4D530039.1`'s race start still wrong for about 0.4 s; the rest found: section above)
+
+Identity `ea16a5c93a173252`, ZIP sha256 `5861b5b889392caa77326b2683ed2ba923a6fda9de8ab01c986e27f4d0b5d950`, in `dist/test-KA/`. Against JZ's
+ZIP only `eboot.bin`, the changelog and two licence files (`components.json`, `README.txt`) differ. Next, once it is confirmed: a stand-in for fixed-function draws
+(`halves_build()` gives them none), the biggest gap left.
+
+`37b8179` was pushed by mistake (a script pushed the newest commit after the handover's own had failed), not on the owner's word; the owner is told.
+
+- **`4D530039.1` on JZ with "Compile shaders in the background" off, cache empty** (the owner's log and two videos): 0 skipped draws in
+  every line, 111 links of own halves, no stand-in, and the menu's car still solid white for some 10 to 14 video frames, a wheel showing
+  through its bumper; right part by part as the wholes swap in. So the linked halves drew wrong ((b) in "Build JZ").
+- **Cause: Mesa, `src/vulkan/runtime/vk_graphics_state.c`, `vk_graphics_pipeline_state_fill()`** (the same in 25.2.8 and in the console's
+  27.0-devel): the first library's render pass state has no formats and is to be replaced by the link's, but the second
+  condition is negated (`!vk_render_pass_state_has_attachment_info(&rp)`), so the empty one stays. RADV then sets
+  `ignore_ds_state` (`radv_pipeline_graphics.c`): **no depth test, no depth written, no colour target known**. The stand-ins are linked
+  the same way, so they drew without depth too; the PC's lavapipe doesn't show it.
+- **Fix, `0bda0d17e0`:** the output part (formats, blending, samples) is a library of its own, `half_out()`, kept by its content; the driver
+  is not changed. `be89c0348d`: stand-ins on again (`HAKUX_HLE_STANDIN=0`: off). The changelog's line on them is back.
+- **Proof, on the console's driver source built for the PC** (Mesa's amdgpu noop shim, navi10, the PS5's vertex tags on): a test that
+  draws with a whole and a linked pipeline in turn and compares all registers at each draw: `DB_DEPTH_CONTROL` 700736 whole, 700770
+  linked before; the same now, DB, CB and MSAA state too (left: the vertex half's more general exports). `55530041.2`'s start on it: 31 of
+  31 linked pipelines without depth before, 0 of 31 now, with and without background compiling, all linked with stand-ins then.
+- On the PC: all 17 groups pass, none skipped. 45 frames, stand-ins against whole pipelines: small differences (at most 274 pixels by more
+  than 16 steps in a frame).
+- **KA on the console** (two videos of `4D530039.1`, no log yet): the race's start is still wrong for about 0.4 s: first small black upright
+  blocks all over a right-looking scene, moving each frame (they look like the rain drawn opaque), then white but for a patch of road. After that
+  right; the cars at the start line and the first seconds of driving are right too. So the link's fault wasn't the only one.
+- The old link was worse than noted above: with it first in a command buffer, colour writes and blending are off too (`CB_TARGET_MASK` 0), else
+  they are the draw's before. With `half_out()` a linked pipeline first or second, blending on, has the whole's DB, CB, SX and PA_SC registers. What was left:
+  the section above.
+- Test: `cache/hle` deleted, the setting on, the first race of `4D530039.1`, the first scene of `4D5300D1.1` and
+  `55530041.2`; no white, and shorter stops. Stops are not all gone: fixed-function draws have no stand-in (see "Build JY").
+- 1.1.8 has no linked pipelines, so not this fault; it skips draws until their pipeline is made, as before.
+
+## Build JZ: the stand-in shaders off (core `wg-next` `24cbd5662f`, OGBox `55c59a2`, both pushed; the build = local branch `test-JZ`; tested: `4D530039.1` still white for about 0.4 s, JY: 2.5)
+
+Identity `016555f01f62c08e`, ZIP sha256 `f03165d70cad5dcf8a8dc738fc32151e4b83306b9de87cf7b80db4d2316fd716`, in `dist/test-JZ/`. Against JY's
+ZIP only `eboot.bin`, the changelog and the notices differ. The reason and the log behind it: "Build JY".
+
+- **JZ on the console** (the owner's video, no log yet): `4D530039.1`'s race begins with about 0.4 s (some 12 of the video's
+  30 pictures a second) of the same fault: all white but a patch of road before the car and a bit of sky, black upright bars
+  in the patch, moving; between them pictures where the trees show through. Then right, 60 fps. The menu's car shows late, as expected.
+  **So the stand-ins aren't the cause, or not alone; they made it last longer.** (Settled since: (b), section above.) Left: (a) draws skipped while their halves
+  are made, on a target that a later pass reads (JY's log: 331 skipped in that second; `target_redrawn()` counts such
+  passes as redrawn), or (b) the linked halves drawing wrong.
+- **To tell them apart without a build:** cache deleted, "Compile shaders in the background" off: nothing is skipped then,
+  halves are still linked. White still there: (b). Gone: (a), and 1.1.8 may have it too (it skips as well).
+- **Tested so:** shader cache deleted (`/data/ogbox/cache/hle`), then the first race of `4D530039.1` and the first scene of
+  `4D5300D1.1`; the log. Objects a few frames late are expected, white flashes are not. If it still flashes: the joining
+  of own halves is next (`HAKUX_HLE_HALVES=0` turns it off).
+- One picture at `4D530039.1`'s start while it fills its cache drive isn't changed.
+- On the PC: 16 groups pass. 45 frames of `55530041.2`'s scene, own halves against whole pipelines, asynchronous
+  compiling off, two runs each: one halves run is identical to both whole runs in every frame, the other differs from its twin
+  too (38 frames, mostly a few pixels), so by timing. The PC never showed the stand-ins' fault, so this proves little.
+- Once it is right: cherry-pick `24cbd5662f` to `main-perf`, main on the owner's word, then the 1.1.9 release on theirs.
+
+## Build JY: no MSAA in `55530041.2`; JX's black and white parts are NOT explained by it (core `wg-perf` `4b680f93ba`, pushed; the build = local branch `test-JY`; tested: right picture, 120 held; on `main`)
+
+Identity `c36bd8d495aa68ba`, ZIP sha256 `c40c70a704ec782e00a945ef656be97b86fa18d126461a2f40ac5e919034d0e8`, in `dist/test-JY/`. Against JX's ZIP only
+`eboot.bin` and the two licence files with revisions differ. All 17 PC groups pass, none skipped.
+
+- **JY on the console** (log, 4x, 120 fps mod): `55530041.2`'s level at 120 made and shown for over five minutes from
+  its first seconds, no refresh skipped, the GPU 40 to 50 % busy; the owner sees nothing wrong. Its shaders were
+  recorded by then (18 pipelines linked of stand-ins, none waiting for long). `4D53004B.5` and `4D530039.1` (4x, then
+  6x) hold 60 in the same log; 43 stand-in links in the last one, no wrong picture reported.
+- **`4D490009.258`, never started before, on JY** (log, 4x then 6x, MSAA 4x): no crash or failed build, 60 held in play, GPU to about 26 %.
+  **It doesn't settle the stand-in question**: 8 pipelines were linked with one, each replaced 5 to 33 ms of building
+  later. About half of its draws are fixed function, and `halves_build()` gives those no stand-in: no vertex one for
+  `hle_ffhw_is()` programs, no pixel one with the lights per pixel (`ffpl`, NC_HLE_FF_PIXEL_LIGHT). New pipelines
+  (about 60 queued) were skipped until compiled, as in 1.1.8: up to 139 skipped draws in a second, 69 draws a
+  frame. That the refusals are these two is read from the code and the `pixel new` links, the log doesn't name the reason.
+  Next, on the owner's word: (1) a diagnostic build that keeps the stand-ins on the screen for some seconds, in
+  `55530041.2` and in a title without the GPU's own depth; (2) stand-ins for fixed-function draws (idea: lit per vertex until the exact one is ready).
+- **JY with the shader cache moved away** (`cache/hle` renamed; the owner's three videos and the log):
+  - `55530041.2`: wrong for about 1.7 s (JX: 7 to 8): a white floor for 0.2 s, then sky and container missing, a
+    guard white for a moment; right and 120 fps after that.
+  - **`4D530039.1`, no `hle_draw_gpu_depth()` title: for about 2.5 s after the race loads the picture flashes, most of
+    it plain white, the rest with black rectangles that move every frame**, between right-looking frames; right after
+    that. So the fault is not the GPU's own depth alone. **1.1.9 is not to be released with this.**
+  - `4D5300D1.1` (its video too): two white flashes, about 0.15 s together, as its first scene begins (hair missing in one).
+  - **The log of these three runs** (one file, all three caches empty): 340 of the 352 pipelines linked had a stand-in
+    half, also in the bad seconds; 12 were linked of own halves only. So the stand-ins are the likely cause. Own halves
+    alone are hardly tested on the console yet.
+  - **Taken: stand-ins off unless `HAKUX_HLE_STANDIN=1`** (core `wg-next` `24cbd5662f`, pushed; build JZ; the halves stay). A draw is
+    skipped until its halves are linked, as in 1.1.8 until its pipeline is made. The changelog's line on them is out.
+    Why they draw wrong on the PS5 isn't known.
+  - **One picture for 7 to 10 s at a game's start, with music:** not JY's and not the stand-ins'. No draw waits then
+    (`queued=0`, `skipped_draws=0`). `4D530039.1` stays on frame 31 in 1.0.9's logs as well. Its cache drive partition was just
+    given to it and emptied, and it copies its menu and music from the disc to it while its CPU is idle 68 %; with the
+    partition kept (1.0.9's next run) there is no such stop. The three partitions go round among the titles, as on the console.
+  - Ruled out with GPU-less RADV (navi10): scratch memory. All shaders of `55530041.2`'s start, 14 stand-ins with them, report scratch size 0.
+- **JX on the console** (4x, MSAA 4x, 120 fps mod; the owner's video and log): the goal is reached once the shaders
+  are made: 119.9 fps, no refresh skipped, the title's work 41 to 50 % of the GPU (JW: 80 to 86 %). But in the
+  first 7 to 8 s after the level loads (log 42 to 50 s) large parts are black or plain white at 22 to 50 fps.
+- **Those seconds are the stand-in shaders' (build JS):** about 90 pipelines are waiting, all linked of stand-ins (152
+  in the log, vertex and pixel both), up to 28 ms of GPU a submission; almost no draw is skipped then. When the
+  last real one is made the picture is right and 120 fps hold. JX's new shader keys made this title compile everything again.
+- **Stand-ins were hardly ever used on the console before:** JT's log 77 (one second with over 10 waiting), JU
+  and JV none, JW 6. They are on `main` (for 1.1.9). **Open: do they draw wrong on the PS5 by themselves, or only
+  with the rasterizer's depth?** On the PC they draw right, alone and in forced mixes with own shaders. The position
+  math is marked exact in both kinds in the PS5 driver's compiler; not compared number by number.
+- **To settle it on the console:** any never-started title without `hle_draw_gpu_depth()`, its first minute, and that log.
+- **What JY fixes** is another fault, found on the PC with the owner's settings: a frame starts multisampled, a draw
+  that reads its own target moves the surface to 1x for good (`local_read`), and the light passes after it test
+  EQUAL against the first sample's depth: two frames black. In JX's log 164 passes had MSAA, some 16 frames, so it
+  can't be the 7 s. `msaa_samples()` (`vk/back.c`) now gives none for these titles. 40 frames with these settings
+  against the old build without MSAA: 38 identical, the others 2 and 3 pixels off by 1 of 255.
+- **JY on the owner's console will look right in that scene whatever the cause:** the shaders are recorded now. A part
+  of the level not seen yet can still show it.
+- **PC trap:** lavapipe with `MESA_SHADER_CACHE_DISABLE=1` never finishes the first submission of this scene.
+
+## Build JX: hidden pixels no longer shaded in `55530041.2` (core `wg-perf` `c48cc3f23f`, pushed; the build = local branch `test-JX`; tested: 118 to 120 fps with the camera moving, but black and white parts for the first 7 s: "Build JY")
+
+Identity `46e112d500baaa5c`, ZIP sha256 `410d285dc179591fec7af893b2bdbb373d04dd64643446e9990c0b1c0c1359ea`, in
+`dist/test-JX/`. Against JW's ZIP only `eboot.bin` and the two licence files with revisions differ.
+
+- **JW on the console** (4x, MSAA 4x set, 120 fps mod): 0 frames never shown; quiet views 120 made and shown.
+  Busy ones (1,200 to 1,900 draws): 80 to 110 made, 67 to 100 shown. The title's work fills 80 to 86 % of the
+  GPU and the presenter's passes (1.5 ms each) the rest, so the presenter itself misses refreshes (87 to 109
+  passes a second, 139 to 309 skipped in 10 s, at "acquire"). The CPU threads only wait for the GPU.
+- **Cause found:** on the PS5 every scene draw stores its depth from the pixel stage (exact depth, and the cut
+  to a D24 buffer's steps, since the image is a float), so the GPU shades hidden pixels before it tests them.
+  Counted on the PC with occlusion queries: 71 % of the draws test EQUAL without writing (light passes); of
+  about 6.0 million pixels shaded a frame at 1x, 3.3 million are visible; nearly all the rest is in those passes.
+- **Fix:** `gpu_depth()` in `vk/draw.c`: the rasterizer's depth for these two IDs, offsets in 2^-24 steps
+  (VK_EXT_depth_bias_control). `HAKUX_HLE_GPU_DEPTH=0`/`1`: no title / every title. The disc runs a second
+  program, `sc3.xbe`, for its levels, and that one carries **`55530038`**: a rule by title ID needs both.
+- **Checked:** software GPU with a float depth buffer (`HAKUX_HLE_CAPS=-d24s8`; its first run compiles for up
+  to a minute): 38 of 41 frames identical to the old build, the others 1 or 2 pixels off by 3 of 255 at most.
+  Runs on RADV without a GPU. All 17 PC groups pass, none skipped.
+- **Not known until the console says so:** the gain in ms (vertex work and the rest aren't measured), and
+  layers drawn at one depth on AMD's rasterizer (menus, HUD, decals, sky: what exact depth and the cut were made
+  for). Look at those in the test.
+- **MSAA does nothing in this level:** a draw that reads its own target makes the scene's surfaces single-sample
+  for good (`local_read`), 160 multisampled passes against 335,833 not. Lowering it gains nothing there.
+
+## Build JW: a busy GPU's frames all shown (OGBox `ea67474`, pushed; core `wg-perf` `7599a69c1c` as in JV; the build = local branch `test-JW`; tested: every finished frame is shown, 120 still not held with the camera moving, the GPU is full)
+
+Identity `6e993c99b0a19cc9`. JV's log (`55530041.2`, 4x, MSAA 4x, 120 fps mod): the title made 103 to 120
+frames a second (JU: 68 to 78), but with the camera moving only about 60 were shown.
+
+- **Cause:** the HLE GPU's copy of a frame into the presenter's staging buffer waits behind the work already
+  given to that GPU; one copy was allowed at a time, so when it took two refreshes every other frame was
+  never copied (1,201 "UI missed" lines; 406 of 1,122 passes in 10 s kept the old picture). Older than JV:
+  the title was too slow for it before.
+- **Fix:** up to three copies in flight (`ogbox_take.h` `kTakeCopies`, `present_host.h` `PSHX_TAKE_COPIES`),
+  picked up in order, one a refresh, at most one done copy waiting; five staging buffers (the last two only
+  made when copies queue up: 19 MB each at 4x). A display slot is let go once its copy is submitted; a front
+  frame whose write isn't submitted yet is not copied. Through the CPU (no import) still one at a time.
+- **Test:** `ps5/tests/present-ogbox`, with a timing model: at JV's load 61 of 113 frames shown before, 106 now.
+- **The limit left:** the GPU, 6.5 to 8 ms a frame at 4x with MSAA 4x, of 8.3. Its "12 % busy" in JU's log was
+  an average over 11 s, of which the level was under 5: nearly 6 ms a frame there too.
+- **That test needs the Vulkan headers** (`libvulkan-dev`) and says NOT RUN, exit 0, without them: so it was
+  for JV. Look for "NOT RUN" in the groups' output, not only at their exit codes. All 17 ran for JW.
+- **On the console:** the same scene with the camera moving; the 10 s line "the frame's copy ... not waited for"
+  should show about as many started as passes. Also frame generation, 60 Hz titles, a screenshot and a
+  state's picture, a change of resolution, since all take their frame from this path.
+
+## Build JV: `55530041.2`, 70 fps in one scene with the 120 fps mod (core `wg-perf` `7599a69c1c`, pushed; the build = local branch `test-JV`, `e209c85`; tested: the decoder is fast enough, half the frames weren't shown: JW)
+
+Identity `78d721c2c019101e`. It also has the disc drives' reading (off in the menus), which JU had not.
+
+The owner's savestate (the title update's XBE, a ship's deck at night, about 1,800 draws a frame). The console's log:
+GPU 12 % busy (misread: see JW), the push-buffer decoder (`hle-pb`) 14.7 ms a frame: that is the 70 fps. The title
+sends 50,000 packets and 2 MB of push buffer a frame, a vertex program loaded again for most draws.
+
+What was changed (all in the decoder, nothing drawn differently):
+
+- `e571f27463`: programs, constants and plain state words taken a packet at a time; what is worked
+  out of a program kept by its content; a texture's edge block found open 16 uses in a row
+  protected again, its bytes then not hashed at each use.
+- `7599a69c1c`: the push buffer looked up in windows; GET reported every 256 bytes by batched
+  packets; the render thread's wake with a full fence at every 8th draw, other commands and the
+  pass's end; time stamps from one draw in 16; a copied range already noted not noted again.
+
+Measured on the PC (RADV without a GPU, 4x, MSAA 4x, the mod on, its cap lifted to 240): 103 fps
+before, 181 after the first commit, about 200 after both; the decoder 9.7, 5.4, 5.0 ms a frame.
+The same ratio on the console would be about 7.6 ms, under the 8.3 that 120 fps needs: a guess
+until a build runs there.
+
+Checked: old and new paths side by side in that scene, 17 million comparisons, no difference (first
+commit); 45 frames in a row identical to the bit in this title, and frames 1 to 3 and 251 in
+`4B4E001F`;
+`tests/hle` and `tests/coh16k` pass, except two targets that don't build on this machine and
+`test_batch_wrap` (`vkCmdFillBuffer`, since `44dd5558d3`; a wrapped barrier always comes just
+before it, so harmless). The PC test
+groups pass with `ps5.patch` made from `wg-perf` (present not run then: see JW).
+
+To know for the next measurement:
+
+- The 5 s line's "decoder run" and "render run" include their short spins while they wait: at a
+  capped 120 fps they show little of a gain, and the render thread's time follows the decoder's.
+  Compare uncapped frame rates.
+- A state loaded without the mod in the `mods=` manifest has the mod's patches taken back, and the
+  title then holds itself to about 65 fps.
+- The first frame after this state is loaded lacks the deck and the characters (sky, water and HUD
+  only), with the old core as well; from the second on it is whole. Not looked into. Compare later
+  frames, and against the state's `.bmp`, the console's picture.
+- Tried, no gain, left out: prefetching the push buffer ahead of the decoder.
+
+On the console: load the state, note the frame rate, and look for flicker or wrong geometry in
+other titles, since every title's draws go through these paths.
+
+## Disc drives: a game played from its disc, internal or USB (core `wg-disc` `c0e4e39fc3`, OGBox "Games from a disc drive: the reading, not offered in the menus yet"; both pushed, no test build made, never run on a console)
+
+**Switched off in the front end (the owner: offered later).** `kDiscDrives` in `ogbox_main.cpp` is false: no drive is looked at, no disc or card listed, no setting, nothing in the changelog or README. To offer it: true there, a setting on the Game list's page (it was `list_disc`, on by default; `pollDrives` stops the watcher when it is turned off), the README's and changelog's lines. What follows is with it on.
+
+**What it does.** `ps5/src/platform/ps5_drive.{h,cpp}`: the disc in `/dev/cdN` is a path, `/disc/cd1/Name.iso`, opened by `ogbox_image_open` and read through the wrapped `pread`/`fstat` (`ps5_vfs.cpp`). While the game list is up a thread looks at the drives every 2 s; the disc is the first game of the Internal and USB tabs, with a card (open its page, eject, or why it can't be played).
+
+**Which discs.** The lead-in of an original Xbox disc tells an ordinary drive of a short video part only (the game's part starts at sector 198144).
+- A disc burned from an image: any drive, through the kernel's node.
+- An original disc in a USB drive with Kreon firmware (INQUIRY byte 36): unlocked with `FF 08 01 11 02` (or `01`), then read.
+- An original disc in one with OmniDrive firmware (INQUIRY byte 74, "OmniDrive"): plain READ(10) past the size it tells.
+- Any other drive is asked for one sector of the game's part, with an ordinary READ(10), and never sent a vendor's command. The console's own drive is expected to refuse it; not proven.
+
+**Not known until a console log shows it:** whether the PS5 gives a pass-through node (`CAMGETPASSTHRU` on `/dev/cdN`, then `/dev/passN`). Kreon and OmniDrive need it; without it only burned discs (and a Kreon drive unlocked elsewhere) work. The log says it all in its `disc:` lines: the drives and pass-through nodes there are, the drive's name and firmware, the size it tells, each step's answer with its sense code.
+
+**Reading.** 64 KiB blocks, 48 MiB kept, 1.5 MiB ahead of a file read in order, the game's own reads first. A disc's unreadable places (its protection's) fail alone, not their neighbours. A disc or drive taken out: the reads fail; put back, the same disc goes on, another one is refused. The core asks `ogbox_drive_kept` whether a synchronous read has to wait for the drive; if so the reader thread does it, whatever its size, and the title's other threads run.
+
+**Checked on the PC:** the whole console build compiles and links; `tests/drive` (drives made by the test: ordinary, Kreon, Kreon with state 1 only, OmniDrive, burned, no pass-through; address, undefined and thread sanitizers); the other groups; two titles run with every disc read taken as slow and 100 ms a seek, as far in the same time as with reads in place.
+
+**To test, once it is offered:** a burned disc in the console's drive and in a USB one; an original disc in each (the message, and the log's `disc:` lines); a Kreon or OmniDrive drive if someone has one; eject from the card; a PS4 or PS5 disc in the drive shows nothing.
 
 ## Build JU: `4D5300D1.1`'s first start (core `wg-shaders` `c9c6d4fb1a`, pushed; the build = local branch `test-JU`, `7600ed2`)
 
@@ -260,7 +568,7 @@ is not used on 14.xx, so the title is placed at random at each start. The takeov
 - SwanStationPS5 was read for this: it asks for no fixed addresses, so it has nothing for this case; its
   elevation goes the same way as ours.
 
-## `4B4E001F.1`: 60 fps mod (waits for the owner's test; not pushed)
+## `4B4E001F.1`: 60 fps mod (pushed to the work branch, the owner's word; not on main; waits for the owner's test)
 
 Asked for: the title at 60 fps with everything at its normal speed. The mod is `ps5/mods/4B4E001F.1/60fps/mod.txt`, a local commit above this one. **The sixth version is the current one**; test build JR carries it. It is pushed when the owner has tested it.
 
@@ -559,7 +867,7 @@ All 25 items of the todo list (the 2026-12-24 and 2026-12-25 readings, section "
 
 ## Build IW: a Chihiro game's settings key; no Insignia for it (OGBox `1b3a7a9`, core unchanged)
 
-**IV's console run** (log `dcba9bb8`, identity `4402fd47aee3e6db`): the first real Chihiro game, `67640004` (boot.id `SGBZ`, Type-3 board), a Redump `.cue` on an SMB share with the MAME zip beside it: the key found in the zip, the FATX volume mounted (7 entries at its root), 128 MiB, `\OUTRUN2.XBE` booted and ran **211 s at 59.9 fps** with no crash, left with OPTIONS held. Only 3 of its disc opens were missing files (probes). An earlier log (`66c7dbc6`) had no zip beside the image: the core said "not an Xbox disc", now a clear message (`1901efa`: a `.cue`/`.gdi` with no volume registered fails with "its key wasn't found").
+**IV's console run** (log `dcba9bb8`, identity `4402fd47aee3e6db`): the first real Chihiro game, `67640004` (boot.id `SGBZ`, Type-3 board), a Redump `.cue` on an SMB share with the MAME zip beside it: the key found in the zip, the FATX volume mounted (7 entries at its root), 128 MiB, its XBE booted and ran **211 s at 59.9 fps** with no crash, left with OPTIONS held. Only 3 of its disc opens were missing files (probes). An earlier log (`66c7dbc6`) had no zip beside the image: the core said "not an Xbox disc", now a clear message (`1901efa`: a `.cue`/`.gdi` with no volume registered fails with "its key wasn't found").
 **The owner reported the game settings would not open and Insignia was forced on.** Cause: a Chihiro program's certificate has title ID 0 (`stage S0 xbe loaded: title 00000000`), so `ogbox_game_info` failed and the run had no key; `Settings::online()` with no key is the dashboard's `dash_insignia` (on for the owner), so the run went Online (no quick menu, no settings). Fixes: `ogbox_game_info` makes a Chihiro game's key as upstream xbased's `xbox_data.c` does (`NC_ARC_TITLE_ID(number)` from `nc_arc_game_boot(game_id)`, version `nc_arc_boot_version`; an unknown game ID `6764 8000 + hash`): `67640004.0` here. `Settings::online()`: a run with no key that isn't the dashboard is never Online (`markDiscWithoutKey`), and a `6764` key never is.
 
 ## Build IV: Chihiro light guns; the review's fixes (core `wg-chihiro` `41f788bfde`, OGBox `77be25f`)
@@ -696,7 +1004,7 @@ The owner asked for Chihiro support as upstream xbased does it. Upstream: crazyr
 |  | **Answered: no benefit, taken out** (log `9927351c`, identity `b8ad63dcfa5100c3`, `55530041`: first start, its XBE switches, back to the list): at every start again the output was found at 59.94 Hz (16.66-16.68 ms; the console drops 120 Hz when the process ends), so the keep path never acted; it cost 114 ms. `wsi/videoout: 119.88 Hz configured in` 1931 ms (first start), 2164-2242 ms (XBE switches), 2914 ms (back to the list); `opened in` 3-18 ms; settle one round, ~55 ms. So at 120 Hz each start pays ~2.2-2.9 s of mode change. Taken out (`aa51b63`); `0026` is now `0026-wsi-videoout-open-timed` (timing lines only, Mesa `5eb0ec85cbb`). Not a way out: 60 Hz output also limits frame generation (up to 120 fps at 120 Hz; the owner plays `55530041` at 120 fps), so 120 Hz stays; the ~2.2 s is the console's mode change at each process start |
 | GS (ZIP sha256 starts `7d7e4a2f6b04e134`, identity `e83e58a7b2fa40f6`) | Main (GR merged) + GP + start-up step lines and no takeover listing on a relaunch (OGBox `1b7d2f5`; section "Build GS") | `55530041` past its first XBE switch (and any game that starts another XBE): is the black between XBEs shorter than in GR? Send the log: its `start-up:` lines time each step to the frozen frame |
 | GR (ZIP sha256 starts `f2bf882092f6a2da`, identity `9a4d5992e2325822`) | GQ's rule on by default (the setting stays, on) + a target's signed channels filtered in signed space (core `wg-glow` `734d3bbf47`, OGBox `044efb4`; section "Build GR") | 1. `4D5300D1` at 1x and at 6x: is the glow right now (no blotches)? The log's `signed targets filtered in signed space: on`. 2. `55530038`, `5443000D`, `4D530051` at 2x and up with no setting touched: the ghosting as small as GQ's with the setting on, nothing worse. 3. Any game with water or lighting effects: anything different from GQ |
-|  | **Answered: works** (log `0a0774a3`, identity `9a4d5992e2325822`, 17 runs: `4D5300D1` at 4x and 6x, `4B4E0004`, `55530041`; no crash, Vulkan error or failed pipeline): **the owner: Fable looks right now, ghosting reduced**. **Merged to main** (the owner's word): PR #41, `ce7d1df` (branch `claude/quirky-clarke-cb739s-gr` from main: the two settings commits and `ps5.patch` from `wg-glow` `734d3bbf47`; GP left out, unconfirmed). Pushing `wg-glow` to hakux-native was refused by this session (its GitHub access is OGBox's): the core changes are in main's `ps5.patch` |
+|  | **Answered: works** (log `0a0774a3`, identity `9a4d5992e2325822`, 17 runs: `4D5300D1` at 4x and 6x, `4B4E0004`, `55530041`; no crash, Vulkan error or failed pipeline): **the owner: `4D5300D1` looks right now, ghosting reduced**. **Merged to main** (the owner's word): PR #41, `ce7d1df` (branch `claude/quirky-clarke-cb739s-gr` from main: the two settings commits and `ps5.patch` from `wg-glow` `734d3bbf47`; GP left out, unconfirmed). Pushing `wg-glow` to hakux-native was refused by this session (its GitHub access is OGBox's): the core changes are in main's `ps5.patch` |
 | GQ (ZIP sha256 starts `9a82d5898114aed9`, identity `ab318f8b63af91b0`) | GP + core `wg-glow` `b1d79a904c` (on `0da5553`, local) + Settings > Graphics > Lighting and Effects > **Glow at Xbox resolution** (`586e778`, off by default): ghosting round lights above 1x (section "Build GQ") | `55530038`, `5443000D` (or `54430003`) and `4D530051` at 2x, in a spot with a bright light: once with the setting off, once on (per game; restart the game after changing it). Does the ghosting go with it on, and does anything else look worse (reflections, shadows)? Send the boot log: its `target made:` and `target read:` lines name each glow pass's targets and scales |
 |  | **Answered** (log `0bc5e7b4`, identity `ab318f8b63af91b0`, 16 runs, no crash or Vulkan error): **the owner: ghosting less noticeable with it on**. The rule acted in every game: the glow chains' first step is a 256 x 256 swizzled target, scaled before, at 1x with it on. `55530038` in play: the frame -> 256 -> 128 -> 64 -> 32 -> 16 (swizzled) and back (all its runs had it on; its menu draws in 640 x 480 linear targets, untouched); `5443000D` (720 x 480 at 5x when 6x is asked): 720 x 480 -> 256 x 256 -> 256 x 128 -> 128 x 128 (off: the 256 x 256 at 5x); `4D530051`: 640 x 480 -> 256 x 256 -> 128 -> 64 -> 32 (off: 256 scaled); its `colour sign:` lines are a texture, not the chain. **`4D5300D1` glows wrongly, at 1x too (the owner)**: its glow reads 128 x 128 swizzled targets with 3 levels (surfaces 303/304, 94, 170) as signed, as stored (`colour sign: ... surf ... as stored f`), magnified over the 640 x 480 frame: filtered as stored, decoded after (`psh.c` `sgnraw`), texels of each sign blend to about 0x80, -1. Fixed in GR |
 | GP (ZIP sha256 starts `478c050d19b34bfb`, identity `64e4354ad13aed4d`) | Main (1.0.8) + `0c98885`: the press that closes the quick menu no longer reaches the game (#40; section "Build GP") | `4D530064` and `4D530004`: open the quick menu, Resume with X in a cut scene (not skipped) and in play (no jump); close with CIRCLE in play (no melee); hold X through the close, let go, press again: a jump |

@@ -6,6 +6,7 @@ fixed, what was tested on a PS5, the installation steps, and the build's version
 
 | Release | Date | Main points |
 | --- | --- | --- |
+| [`v1.1.9`](v1.1.9.md) | 2027-01-01 | Shaders compiled in the background by default, with a general one drawing meanwhile; no late picture at a start with texture upscaling; faster drawing, `55530041`'s first level at 120 fps; `4D5300D1`'s first start and `5345000A`'s crash fixed |
 | [`v1.1.8`](v1.1.8.md) | 2026-12-28 | Games start on firmware 14.00 and later; the emulated hard disk's folders open to every user; leaving a game waits for its save |
 | [`v1.1.7`](v1.1.7.md) | 2026-12-27 | Faster above the original resolution; lights, shadows and flicker fixed in several games; a freeze on skipping a cutscene fixed; 30, 60 and 120 fps, widescreen and sharp picture mods |
 | [`v1.1.6`](v1.1.6.md) | 2026-12-26 | Games no longer stay at the loading screen with the display at 60 Hz (the default); sticks inverted left and right |
