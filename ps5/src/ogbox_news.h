@@ -4,6 +4,8 @@
  * to the running one, or only those after the version the console had before an update. */
 #pragma once
 
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -30,5 +32,12 @@ News readNews(const std::string &changelog, const std::string &running, const st
 
 /* "3 added  ·  2 changed  ·  4 fixed" */
 std::string newsSummary(const News &news);
+
+/* 1.1.10: the changelog and a release's notes name a game by its title ID ("4D530039", "4D530039.1");
+ * shown in OGBox, the ID becomes the game's name ("" from nameOf: it stays an ID). "title ID" before one
+ * goes with it. An ID given as an example ("as in 4D530039.1") and one in a path or an address stay. */
+using NameOf = std::function<std::string(uint32_t titleId)>;
+std::string withGameNames(const std::string &text, const NameOf &nameOf);
+void nameGames(News &news, const NameOf &nameOf);
 
 } // namespace ogbox

@@ -807,7 +807,7 @@ std::vector<Option> makeOptions()
 		/* 1.0.2: game fixes from GitHub (ogbox_fixes_fetch.h) */
 		Option fx{ "fixes_fetch", Section::Interface, "Download game fixes at start",
 			"Each time OGBox starts, fetches the newest game fixes, mods and XBE patches from OGBox's GitHub, "
-			"so a fixed game needs no new OGBox. Says which games got fixes.",
+			"so a fixed game needs no new OGBox. Says which games got something new, by name.",
 			kOnOff, "1", false };
 		fx.now = true;
 		o.push_back(fx);

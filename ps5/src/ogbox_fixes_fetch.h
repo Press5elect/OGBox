@@ -30,12 +30,19 @@ namespace ogbox::fixes
 /// GET an address: the HTTP status (-1 when the network failed) and the body.
 using Getter = std::function<int(const std::string& url, std::vector<uint8_t>& out)>;
 
+/// 1.1.10: a mod or a patch of it, by its name: not there before, changed, or withdrawn.
+struct Change
+{
+	enum class Kind { New, Updated, Withdrawn } kind = Kind::New;
+	std::string name;
+};
+
 /// One game whose fixes changed, for the notice.
 struct Fixed
 {
 	uint32_t titleId = 0;   // 0: not known
 	std::string key;        // "4D530039.1" (a mod's folder), or the title ID's 8 digits (a patch)
-	std::vector<std::string> what; // the mods' and patches' names; "(removed) <name>" for a withdrawn one
+	std::vector<Change> what; // its mods and patches, each once
 };
 
 struct Report
@@ -45,6 +52,16 @@ struct Report
 	unsigned fetched = 0, removed = 0, failed = 0;
 	std::vector<Fixed> fixed;
 };
+
+/// 1.1.10: what the player is told after a fetch: every game by its name (nameOf: a title ID's, "" when
+/// not known, then its key stands there), what is new before what was updated and what was taken out.
+/// An empty text: nothing to tell.
+struct Notice
+{
+	std::string title, text;
+	size_t games = 0;
+};
+Notice MakeNotice(const std::vector<Fixed>& fixed, const std::function<std::string(uint32_t titleId)>& nameOf);
 
 /// The work (any thread): base is the repository's ps5/ folder ("https://.../main/ps5/").
 /// keepShipped (1.0.4, a developer build): a file the build came with and this never fetched is not

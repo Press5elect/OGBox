@@ -27,7 +27,21 @@ def files():
                     continue
                 rel = os.path.relpath(os.path.join(d, n), root).replace(os.sep, '/')
                 yield os.path.join(d, n), title + '/' + rel
+    yield os.path.join(ps5, 'gamedata', 'game-names.txt'), 'gamedata/game-names.txt'
     yield os.path.join(ps5, 'gamedata', 'patches.db'), 'gamedata/patches.db'
+
+
+def check_names():
+    """OGBox says by name which games got mods: each game of mods/ must have one, in gamedata/games.db or,
+    for a title ID Redump's list doesn't know, gamedata/game-names.txt (fetched with the mods)."""
+    known = set()
+    for name in ('games.db', 'game-names.txt'):
+        for line in open(os.path.join(ps5, 'gamedata', name), encoding='utf-8'):
+            if re.match(r'[0-9A-F]{8}\t', line):
+                known.add(line[:8])
+    for key in sorted(os.listdir(os.path.join(ps5, 'mods'))):
+        if re.match(r'[0-9A-F]{8}(\.|$)', key) and key[:8] not in known:
+            sys.exit(f'game-fixes-index: mods/{key}: no name for {key[:8]}: add it to ps5/gamedata/game-names.txt')
 
 
 def build():
@@ -60,6 +74,7 @@ def known():
     return '\n'.join(lines) + '\n'
 
 
+check_names()
 header = os.path.join(ps5, 'src', 'core', 'ogbox_gamefix_list.h')
 text = build()
 head = known()

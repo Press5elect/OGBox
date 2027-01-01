@@ -128,4 +128,66 @@ std::string newsSummary(const News &news)
 	return s;
 }
 
+std::string withGameNames(const std::string &text, const NameOf &nameOf)
+{
+	const auto hex = [](char c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'); };
+	const auto word = [](char c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'; };
+	std::string out;
+	const auto endsWith = [&out](const char *end) {
+		const size_t n = std::strlen(end);
+		return out.size() >= n && out.compare(out.size() - n, n, end) == 0;
+	};
+	/* "as in 4D530039.1", with the line's end between them or not */
+	const auto example = [&out]() {
+		const size_t last = out.find_last_not_of(" \n");
+		return last != std::string::npos && last >= 4 && out.compare(last - 4, 5, "as in") == 0;
+	};
+	size_t at = 0;
+	while (at < text.size()) {
+		size_t end = at;
+		if (at == 0 || !(word(text[at - 1]) || std::strchr("./\\-#", text[at - 1]))) {
+			while (end < text.size() && end - at < 8 && hex(text[end])) {
+				end++;
+			}
+		}
+		const size_t id = end;
+		if (end - at == 8) {
+			size_t v = end + 1;   // ".<version>"
+			while (end < text.size() && text[end] == '.' && v < text.size() && text[v] >= '0' && text[v] <= '9') {
+				v++;
+			}
+			if (v > end + 1) {
+				end = v;
+			}
+		}
+		std::string name;
+		if (id - at == 8 && (end == text.size() || !(word(text[end]) || std::strchr("/\\", text[end]))) &&
+			!example()) {
+			name = nameOf(static_cast<uint32_t>(std::stoul(text.substr(at, 8), nullptr, 16)));
+		}
+		if (name.empty()) {
+			out += text[at++];
+			continue;
+		}
+		for (const char *before : { "with title IDs ", "with title ID ", "title IDs ", "title ID " }) {
+			if (endsWith(before)) {
+				out.resize(out.size() - std::strlen(before));
+				break;
+			}
+		}
+		out += name;
+		at = end;
+	}
+	return out;
+}
+
+void nameGames(News &news, const NameOf &nameOf)
+{
+	for (News::Line &l : news.lines) {
+		if (l.kind == News::Kind::Bullet || l.kind == News::Kind::Note) {
+			l.text = withGameNames(l.text, nameOf);
+		}
+	}
+}
+
 } // namespace ogbox
