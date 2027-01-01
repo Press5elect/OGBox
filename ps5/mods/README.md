@@ -94,6 +94,9 @@ disc). OGBox checks what it can against the disc before a mod or a cheat can be 
   heap owns is skipped instead of crashing the game (Press5elect).
 - `5345000A.1/stale-buffer-fix`: Jet Set Radio Future (USA), a game fix: a character's file buffer is freed
   once, not twice, so a mission's end no longer reads memory freed by mistake (Press5elect).
+- `4D530031.5` (`480p`, `no-blur`, `widescreen`): Kung Fu Chaos (USA, Asia): the fights drawn with all 480
+  lines, not with half of them and the picture before mixed in (progressive when 480p is on); the depth of
+  field's blur taken out; the cameras' ratio 16:9, the menus' film strip and overlaid objects at 4:3 (Press5elect).
 - `4E4D0009.3/60fps`: Breakdown (USA, v3), 60 fps: the game's frame interval 1 vblank instead of 2 (Press5elect).
 - `4E4D0009.3/120fps`: Breakdown (USA, v3), 120 fps for a 120 Hz screen: play at 1 vblank, menus at 2 (60 fps), the
   frame time's floor half a 60 Hz vblank, its movies' ms a vblank halved, held-button repeat, rumble and a HUD
