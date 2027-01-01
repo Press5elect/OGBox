@@ -1,0 +1,21 @@
+name: Widescreen 16:9
+description: The 3D picture made for a 16:9 screen: more to see at the left and right, nothing cut off above or below. Set the aspect ratio to 16:9 in OGBox's settings with it. Menus, text, films and the on-screen display are stretched.
+author: Press5elect
+
+# 4D530031 (version 5). Copyright (c) 2026 Press5elect: any use of this mod or its source,
+# including through AI tools, requires credit to Press5elect.
+# The title has no widescreen mode, but keeps the screen's aspect ratio in one place (0x3821C8)
+# and makes its cameras' lenses with it: the width follows the ratio, the height does not.
+# - 0xC6501: the ratio is set to 16:9 in place of 4:3.
+# - 0xC672E, 0xC6748: the lens set beside it, 0.6 wide and 0.45 high, is 0.8 wide (the height
+#   stays), once from the constant at 0x30AA88 and once as an immediate.
+# - 0x1488A2, 0x9F9C0, 0x173F8: three lenses of objects that are laid over the picture or fill it
+#   exactly (the film strip of the menus, the director in the corner, the sheet at the end) keep
+#   4:3, from the constant at 0x30AA20, like the flat display around them.
+[default.xbe]
+0x000C6501: AB AA AA -> 39 8E E3
+0x000C672E: C8 AB -> 88 AA
+0x000C6748: 9A 99 19 -> CD CC 4C
+0x001488A2: C8 21 38 -> 20 AA 30
+0x0009F9C0: C8 21 38 -> 20 AA 30
+0x000173F8: C8 21 38 -> 20 AA 30

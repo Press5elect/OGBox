@@ -96,6 +96,9 @@ disc). OGBox checks what it can against the disc before a mod or a cheat can be 
   once, not twice, so a mission's end no longer reads memory freed by mistake (Press5elect).
 - `4B4E001F.1/60fps`: Silent Hill 4: The Room (USA), 60 fps at its normal speed: the engine's rate and
   animation clock, and the timers, steps, damping and blends that count pictures. Films keep their rate (Press5elect).
+- `4D530031.5` (`480p`, `no-blur`, `widescreen`): Kung Fu Chaos (USA, Asia): the fights drawn with all 480
+  lines, not with half of them and the picture before mixed in (progressive when 480p is on); the depth of
+  field's blur taken out; the cameras' ratio 16:9, the menus' film strip and overlaid objects at 4:3 (Press5elect).
 - `4E4D0009.3/60fps`: Breakdown (USA, v3), 60 fps: the game's frame interval 1 vblank instead of 2 (Press5elect).
 - `4E4D0009.3/120fps`: Breakdown (USA, v3), 120 fps for a 120 Hz screen: play at 1 vblank, menus at 2 (60 fps), the
   frame time's floor half a 60 Hz vblank, its movies' ms a vblank halved, held-button repeat, rumble and a HUD

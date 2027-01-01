@@ -1,0 +1,12 @@
+name: No background blur
+description: Takes out the blur over everything further away than the fighters, so the whole set is sharp.
+author: Press5elect
+
+# 4D530031 (version 5). Copyright (c) 2026 Press5elect: any use of this mod or its source,
+# including through AI tools, requires credit to Press5elect.
+# There is no anti-aliasing filter in this title. What blurs is a depth of field (0x2C430): a
+# copy of the picture at half the size, blurred sideways, is drawn over everything beyond a
+# distance, in three layers. The title has a debug switch for it at 0x38D9F1; the jump that
+# tests it is now always taken, as with the switch set.
+[default.xbe]
+0x0002C440: 0F 85 -> 90 E9

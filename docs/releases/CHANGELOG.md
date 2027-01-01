@@ -4,6 +4,12 @@ A short entry for each release, newest first. The full notes of a release (what 
 installation, the build's versions and checksum) are its page in this folder: see
 [`README.md`](README.md).
 
+## 1.1.10
+
+Added
+- Mods for 4D530031 (USA, Asia): 480p without interlacing (the fights were drawn with half the lines), no background
+  blur, and widescreen 16:9.
+
 ## 1.1.9
 
 Changed

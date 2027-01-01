@@ -1,0 +1,28 @@
+name: 480p without interlacing
+description: Every picture is drawn with all its 480 lines. Without it the fights are drawn with half the lines, shifted up and down in turn and mixed with the picture before, which looks soft and trembles. Shown as 480p when 480p and the HDTV cable are on in OGBox's settings, as they are by default.
+author: Press5elect
+
+# 4D530031 (version 5). Copyright (c) 2026 Press5elect: any use of this mod or its source,
+# including through AI tools, requires credit to Press5elect.
+# The title shows its menus at 640 x 480 but asks for an interlaced mode, and when a level starts
+# it turns to 640 x 240 (0xC6E30: a back buffer of half the height, the flag at 0x3821BC set).
+# With that flag the picture is moved by half a line every other time (0xC7070), and the film
+# effect blends a third of the previous picture in, so that the two sets of lines look like one.
+# - 0xC6E30: the function that turns to 640 x 240 calls the title's own one for 640 x 480
+#   (0xC6C30) instead. The flag stays 0, and with it the title picks the variant of its film
+#   effect that has no blend with the previous picture (0x27498), and nothing is moved by half a
+#   line any more.
+# - 0xC653F: where the title asks for the TV standard before it makes the device, it goes through
+#   the room this leaves (0xC6E37) first: when XGetVideoFlags (0x1D6D7D) says that 480p is
+#   there, the presentation flag INTERLACED (0x20) is replaced by PROGRESSIVE (0x40). Without
+#   480p (the setting off, another cable, PAL) a progressive mode would be refused and the title
+#   would quit, so the flag stays and only the rest of this mod counts.
+# - 0x2CB11: the blend with the previous picture that the scenes between the fights use (0x2CB00)
+#   is always skipped, as with its debug switch (0x38D9F0) set.
+[default.xbe]
+0x000C6540: 10 08 11 -> F3 08 00
+0x000C6E30: 51 A1 A8 A6 2C 00 8B 48 -> 56 E8 FA FD FF FF C3 E8
+0x000C6E38: 2C 53 57 6A 02 51 E8 ED -> 41 FF 10 00 A8 08 74 05
+0x000C6E40: 65 1F 00 A1 B8 21 38 00 -> C6 44 24 1C 40 E9 0A FF
+0x000C6E48: 33 DB -> 10 00
+0x0002CB11: 0F 85 -> 90 E9
