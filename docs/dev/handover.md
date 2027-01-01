@@ -122,7 +122,7 @@ Master `5ad0326df0` (0.39.1), 189 commits since 2026-11-11; clone in the scratch
   - Its sound tests add nothing to the nine findings above; three of them are confirmed by its console measurements (24-bit samples top-aligned, the DLS2 curve, a straight scratch node ignoring its base word).
 - Same as ours: Insignia's DNS address, a disc's first region (North America, Japan, Europe), the refurbishment record, disc and disk reads answered late.
 
-## Build KC: slow and late starts; shaders in the background on by default (core `wg-next` `ab9a6c2544`, OGBox `cfd262a`, both pushed, the owner's word; the build = local branch `test-KC`; right on the PC, **waiting for the console**)
+## Build KC: slow and late starts; shaders in the background on by default (core `wg-next` `ab9a6c2544`, OGBox `cfd262a`, both pushed, the owner's word; the build = local branch `test-KC`; **confirmed on the console**, log read; waits for the owner's word for `main` and 1.1.9)
 
 Identity `93c7dedf9c0356a5`, ZIP sha256 `e1e70b9ff1511d9704739d210525322d283b1494a3b34260efdbfcbe562f0010`, in `dist/test-KC/`. Against KB's
 ZIP only `eboot.bin`, `CHANGELOG.md`, `README.md` and two licence files (`components.json`, `README.txt`) differ.
@@ -159,7 +159,18 @@ installations that had it off get it on; a game with its own "off" beside an app
   at the second title `every title's pipeline cache ...common.bin: N bytes` with N in the MB. Test: `cache/hle` deleted once, then two or three titles, each started twice.
 - Until the upscaler's shaders are made (about 2 s, the very first start only) textures are not upscaled yet.
 
-Next: a stand-in for fixed-function draws, once KC is confirmed.
+**KC on the console (confirmed, 15 starts of 11 titles in its log, no crash):**
+- No stop of the render thread for the upscaler any more (KB: 1.8 to 1.9 s). Its shaders: 3.7 s beside the game at the very first start, 4 to 14 ms at every later one, 261 ms after a change of the settings.
+- Stand-ins at a title's first start: 7 to 875 ms of work for most titles, 3 to 12 s for four with kinds of their own, 28 s for one that was first with other settings (KB: 22 to 71 s for each title). `common.bin`: 4.1 MB at the end.
+- From a pipeline's first draw with a stand-in to its finished version, the longest of a title's first start: 0.1 to 2.2 s (KB: 11 to 34 s); `55530038` at 6x 6.9 s. (Don't read this from `inflight=`: it counts finished
+  ones until the next draw that needs a pipeline takes them in, so it stands still during a movie.) `4541007B`'s first 5 s: 51 fps (KB: 28).
+- `55530038`'s first start ran at 75 to 89 fps with nothing left to compile: that start was at 6x (GPU 89 to 94% busy); the next, at 4x, held 120.
+- `4D53006E`: two stops of 1.9 s in its first 5 s, `4D530039` two of 4 s: the title waits by itself (vCPU 67 to 90% idle, nothing to draw or compile), not OGBox.
+- Not looked into: `45410012`'s first start stood for 6.8 s in a kernel call while it copied its music to the cache drive; later starts not.
+
+`main-perf` (local) has the six commits for `main` on top (`24cbd5662f`, `0bda0d17e0`, `be89c0348d`, `93aa27a19e`, `749d41f206`, `ab9a6c2544`, cherry-picked without a conflict): its only difference to `wg-next` is `c0e4e39fc3` (disc drives).
+
+Next: on the owner's word `main` with core `main-perf` and OGBox's `37b8179` and `cfd262a` parts (without `4B4E001F.1`'s mod and the disc drives), then `tiers22` and the 1.1.9 release. After that a stand-in for fixed-function draws.
 
 ## Build KB: `4D530039.1`'s race start, both causes found and fixed (core `wg-next` `749d41f206`, pushed, the owner's word; the build = local branch `test-KB`; **tested: many titles run, nothing missing or wrong reported; slow and late starts left: section above**)
 
