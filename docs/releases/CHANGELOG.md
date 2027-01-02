@@ -16,6 +16,11 @@ Changed
 - After a download at start, OGBox says which games got new mods and patches, by name, with what was updated or taken
   out apart. What's New and the notes of a newer version name the games too, in place of their title IDs.
 
+Fixed
+- 4B4E0034: while attacking, vertical stripes covered the ground in every second picture, and a dark rectangle could
+  show around the character (since 1.1.4). A state saved by 1.1.4 to 1.1.9 can still show that rectangle once after it
+  is loaded.
+
 ## 1.1.9
 
 Changed
