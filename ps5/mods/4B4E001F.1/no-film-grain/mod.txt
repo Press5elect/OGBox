@@ -1,0 +1,34 @@
+name: No film grain
+description: Turns off the grain that lies over the whole picture all the time. Noise that belongs to a moment of the story stays. (The same as Noise Effect: Off on the second page of the options, but that also turns off the story's noise.)
+author: Press5elect
+
+# 4B4E001F version 1 (USA). Copyright (c) 2026 Press5elect: any use of this mod or its source,
+# including through AI tools, requires credit to Press5elect.
+# Every place has its strength of grain in two tables, for the room and for everywhere else, rows of five
+# 16-bit numbers and a spare one (0x2A3E48, 0x2A3EE8; read at 0x3A785, 0x3A748). The first number, the
+# grain, is 0 now. The others, and the scripted noise, are as they were.
+[default.xbe]
+# Table 0x2A3E48.
+0x002A3E54: 1C -> 00
+0x002A3E60: 30 -> 00
+0x002A3E6C: 30 -> 00
+0x002A3E78: 30 -> 00
+0x002A3E84: 30 -> 00
+0x002A3E90: 30 -> 00
+0x002A3E9C: 30 -> 00
+0x002A3EA8: 30 -> 00
+0x002A3EB4: 30 -> 00
+0x002A3EC0: 30 -> 00
+0x002A3ECC: 30 -> 00
+# Table 0x2A3EE8.
+0x002A3EF4: 36 -> 00
+0x002A3F00: 30 -> 00
+0x002A3F0C: 30 -> 00
+0x002A3F18: 30 -> 00
+0x002A3F24: 30 -> 00
+0x002A3F30: 30 -> 00
+0x002A3F3C: 30 -> 00
+0x002A3F48: 30 -> 00
+0x002A3F54: 30 -> 00
+0x002A3F60: 30 -> 00
+0x002A3F6C: 30 -> 00

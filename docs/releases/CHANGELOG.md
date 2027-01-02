@@ -9,6 +9,8 @@ installation, the build's versions and checksum) are its page in this folder: se
 Added
 - Mods for 4D530031 (USA, Asia): 480p without interlacing (the fights were drawn with half the lines), no background
   blur, and widescreen 16:9.
+- Mods for 4B4E001F (USA): 60 fps with everything at its normal speed, widescreen 16:9 in natural proportions with films
+  and menus at 4:3, no film grain, and no depth of field.
 
 ## 1.1.9
 
