@@ -251,10 +251,17 @@ Fixed& FixedFor(std::vector<Fixed>& list, const std::string& key)
 	return list.back();
 }
 
-void AddWhat(Fixed& f, const std::string& what)
+/// Each mod and patch once: a mod with one file there before and one new is an updated one.
+void AddWhat(Fixed& f, const std::string& what, Change::Kind kind)
 {
-	if (std::find(f.what.begin(), f.what.end(), what) == f.what.end())
-		f.what.push_back(what);
+	for (Change& c : f.what)
+		if (c.name == what)
+		{
+			if (c.kind != kind)
+				c.kind = Change::Kind::Updated;
+			return;
+		}
+	f.what.push_back({ kind, what });
 }
 
 void RemoveEmptyParents(const std::string& titleDir, std::string path)
@@ -272,6 +279,66 @@ void RemoveEmptyParents(const std::string& titleDir, std::string path)
 	}
 }
 } // namespace
+
+Notice MakeNotice(const std::vector<Fixed>& fixed, const std::function<std::string(uint32_t titleId)>& nameOf)
+{
+	/* each kind's games by name; the versions of one game are one line, each mod once */
+	std::map<std::string, std::vector<std::string>> kinds[3];
+	std::set<std::string> names;
+	for (const Fixed& f : fixed)
+	{
+		std::string name = f.titleId ? nameOf(f.titleId) : std::string();
+		if (name.empty())
+			name = f.key;
+		for (const Change& c : f.what)
+		{
+			std::vector<std::string>& list = kinds[static_cast<int>(c.kind)][name];
+			if (std::find(list.begin(), list.end(), c.name) == list.end())
+				list.push_back(c.name);
+			names.insert(name);
+		}
+	}
+	Notice n;
+	n.games = names.size();
+	if (!n.games)
+		return n;
+	static const char* const kHeads[3] = { "New", "Updated", "Taken out" };
+	static const char* const kTitles[3] = { "New mods and patches", "Mods and patches updated", "Mods taken out" };
+	static const char kBlank[] = "\xC2\xA0\n";   // (the popup's text drops an empty line: this one has a space that stays)
+	constexpr size_t kMostGames = 100;   // (a first fetch of everything; the text scrolls)
+	const int used = !kinds[0].empty() + !kinds[1].empty() + !kinds[2].empty();
+	size_t shown = 0, left = 0;
+	for (int k = 0; k < 3; k++)
+	{
+		if (kinds[k].empty())
+			continue;
+		if (n.title.empty())
+			n.title = kTitles[k];
+		if (used > 1)
+			n.text += std::string(n.text.empty() ? "" : kBlank) + kHeads[k] + "\n";
+		for (const auto& [name, what] : kinds[k])
+		{
+			if (shown == kMostGames)
+			{
+				left++;
+				continue;
+			}
+			shown++;
+			n.text += "\xE2\x80\xA2 " + name + ": ";
+			for (size_t i = 0; i < what.size(); i++)
+				n.text += (i ? ", " : "") + what[i];
+			n.text += "\n";
+		}
+	}
+	if (left)
+		n.text += "and " + std::to_string(left) + " more\n";
+	if (shown > 10)
+		n.text = "The right stick scrolls.\n" + std::string(kBlank) + n.text;
+	n.text += kBlank;
+	n.text += !kinds[0].empty() ? "Turn mods on at the game's page, under Game Patches; game fixes are always on. " : "";
+	n.text += "Changes apply the next time a game starts.";
+	return n;
+}
 
 bool Sync(const std::string& base, const std::string& titleDir, const std::string& record, const Getter& get,
 	Report& report, bool keepShipped)
@@ -383,7 +450,7 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 			const std::string key = e.path.substr(5, s1 - 5), mod = e.path.substr(s1 + 1, s2 - s1 - 1);
 			std::string modTxt;
 			ReadAll(titleDir + "/mods/" + key + "/" + mod + "/mod.txt", modTxt, kMostBytes);
-			AddWhat(FixedFor(report.fixed, key), ModName(modTxt, mod));
+			AddWhat(FixedFor(report.fixed, key), ModName(modTxt, mod), had ? Change::Kind::Updated : Change::Kind::New);
 		}
 		else if (e.path == "gamedata/patches.db")
 		{
@@ -392,7 +459,8 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 			{
 				const auto old = before.find(id);
 				if (old == before.end() || old->second.text != p.text)
-					AddWhat(FixedFor(report.fixed, p.title), p.name + " patch");
+					AddWhat(FixedFor(report.fixed, p.title), p.name + " patch",
+						old == before.end() ? Change::Kind::New : Change::Kind::Updated);
 			}
 		}
 	}
@@ -406,7 +474,8 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 		/* only the copy this fetched: a file put there since (a build installed over it) stays, as a
 		 * developer build's own does above, and is this one's no more */
 		std::string have;
-		if (!sha.empty() && ReadAll(place, have, kMostBytes) && PS5Update::Sha256Hex(have.data(), have.size()) != sha)
+		const bool read = ReadAll(place, have, kMostBytes);
+		if (!sha.empty() && read && PS5Update::Sha256Hex(have.data(), have.size()) != sha)
 		{
 			fetchedNow.erase(path);
 			fixes_log("fixes: %s is no longer on GitHub; the file there is not the one fetched: kept", path.c_str());
@@ -421,8 +490,11 @@ bool Sync(const std::string& base, const std::string& titleDir, const std::strin
 		fetchedNow.erase(path);
 		report.removed++;
 		fixes_log("fixes: removed %s (no longer on GitHub)", path.c_str());
+		/* a mod is withdrawn with its mod.txt; a file of one that stays is no news */
 		const size_t s1 = path.find('/', 5), s2 = path.find('/', s1 + 1);
-		AddWhat(FixedFor(report.fixed, path.substr(5, s1 - 5)), "(removed) " + path.substr(s1 + 1, s2 - s1 - 1));
+		if (path.compare(s2, std::string::npos, "/mod.txt") == 0)
+			AddWhat(FixedFor(report.fixed, path.substr(5, s1 - 5)), ModName(have, path.substr(s1 + 1, s2 - s1 - 1)),
+				Change::Kind::Withdrawn);
 		RemoveEmptyParents(titleDir, path);
 	}
 

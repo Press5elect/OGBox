@@ -84,11 +84,12 @@ int main(int argc, char** argv)
 	bool trees = false, b = false;
 	for (const Fixed& f : r.fixed)
 	{
-		for (const std::string& w : f.what)
-			fprintf(stderr, "  notice: %s (%08X): %s\n", f.key.c_str(), f.titleId, w.c_str());
-		if (f.key == "4D530039.1" && f.titleId == 0x4D530039 && f.what.size() == 1 && f.what[0] == "Steady trees")
+		for (const Change& w : f.what)
+			fprintf(stderr, "  notice: %s (%08X): %s (%d)\n", f.key.c_str(), f.titleId, w.name.c_str(), static_cast<int>(w.kind));
+		if (f.key == "4D530039.1" && f.titleId == 0x4D530039 && f.what.size() == 1 && f.what[0].name == "Steady trees" &&
+			f.what[0].kind == Change::Kind::New)
 			trees = true;
-		if (f.key == "45410049" && f.what.size() == 1 && f.what[0] == "Fix B patch")
+		if (f.key == "45410049" && f.what.size() == 1 && f.what[0].name == "Fix B patch" && f.what[0].kind == Change::Kind::New)
 			b = true;   // only the patch that changed
 	}
 	CHECK(trees && b);
@@ -106,6 +107,8 @@ int main(int argc, char** argv)
 	server[B + "mods/4D530039.1/trees/mod.txt"] = modA2 + "tampered";
 	CHECK(!Sync(B, title, record, Get, r));
 	CHECK(r.failed == 1 && r.removed == 1 && Read(title + "/mods/4D530039.1/trees/mod.txt") == modA);
+	CHECK(r.fixed.size() == 1 && r.fixed[0].key == "45410049.1" && r.fixed[0].what.size() == 1 &&
+		r.fixed[0].what[0].name == "60 FPS" && r.fixed[0].what[0].kind == Change::Kind::Withdrawn);   // (by its name)
 	CHECK(!Exists(title + "/mods/4D530039.1/trees/mod.txt.part"));
 	CHECK(!Exists(title + "/mods/45410049.1"));
 
@@ -113,9 +116,36 @@ int main(int argc, char** argv)
 	server[B + "mods/4D530039.1/trees/mod.txt"] = modA2;
 	CHECK(Sync(B, title, record, Get, r));
 	CHECK(r.fetched == 1 && r.removed == 0);
+	CHECK(r.fixed.size() == 1 && r.fixed[0].what.size() == 1 && r.fixed[0].what[0].kind == Change::Kind::Updated);
 	CHECK(Read(title + "/mods/4D530039.1/trees/mod.txt") == modA2);
 	CHECK(Exists(title + "/mods/4D530039.1/old/mod.txt"));
 	CHECK(Read(record).find("45410049") == std::string::npos);
+
+	// 4b (1.1.10): the notice: the games by name, the versions of one game on one line, what is new first
+	{
+		using K = Change::Kind;
+		const auto nameOf = [](uint32_t id) { return std::string(id == 0x4D530039 ? "Game B" : id == 0x45410049 ? "Game A" : ""); };
+		const auto has = [](const Notice& n, const std::string& s) { return n.text.find(s) != std::string::npos; };
+		Notice n = MakeNotice({ { 0x4D530039, "4D530039.1", { { K::New, "60 fps" }, { K::New, "No blur" } } },
+			{ 0x4D530039, "4D530039.2", { { K::New, "60 fps" } } }, { 0x45410049, "45410049.1", { { K::New, "Wide" } } },
+			{ 0x11111111, "11111111.3", { { K::New, "Fix" } } } }, nameOf);
+		CHECK(n.games == 3 && n.title == "New mods and patches");
+		CHECK(n.text.rfind("\xE2\x80\xA2 11111111.3: Fix\n\xE2\x80\xA2 Game A: Wide\n\xE2\x80\xA2 Game B: 60 fps, No blur\n", 0) == 0);
+		CHECK(!has(n, "New\n") && has(n, "under Game Patches"));
+		n = MakeNotice({ { 0x4D530039, "4D530039.1", { { K::Updated, "60 fps" }, { K::New, "No blur" } } },
+			{ 0x45410049, "45410049.1", { { K::Withdrawn, "Wide" } } } }, nameOf);
+		CHECK(n.games == 2 && n.title == "New mods and patches");
+		CHECK(n.text.rfind("New\n\xE2\x80\xA2 Game B: No blur\n\xC2\xA0\nUpdated\n\xE2\x80\xA2 Game B: 60 fps\n\xC2\xA0\nTaken out\n\xE2\x80\xA2 Game A: Wide\n", 0) == 0);
+		n = MakeNotice({ { 0x4D530039, "4D530039.1", { { K::Updated, "60 fps" } } } }, nameOf);
+		CHECK(n.title == "Mods and patches updated" && !has(n, "under Game Patches"));
+		n = MakeNotice({}, nameOf);
+		CHECK(n.games == 0 && n.text.empty());
+		std::vector<Fixed> many;
+		for (uint32_t i = 1; i <= 130; i++)
+			many.push_back({ i, "key" + std::to_string(i), { { K::New, "60 fps" } } });
+		n = MakeNotice(many, nameOf);
+		CHECK(n.games == 130 && has(n, "and 30 more\n") && n.text.rfind("The right stick scrolls.", 0) == 0);
+	}
 
 	// 5: a list of another kind, or no network, changes nothing
 	server[B + "game-fixes.txt"] = "# OGBox game fixes 2\n";

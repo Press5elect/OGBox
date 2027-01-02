@@ -9,6 +9,12 @@ installation, the build's versions and checksum) are its page in this folder: se
 Added
 - Mods for 4D530031 (USA, Asia): 480p without interlacing (the fights were drawn with half the lines), no background
   blur, and widescreen 16:9.
+- Mods for 4B4E001F (USA): 60 fps with everything at its normal speed, widescreen 16:9 in natural proportions with films
+  and menus at 4:3, no film grain, and no depth of field.
+
+Changed
+- After a download at start, OGBox says which games got new mods and patches, by name, with what was updated or taken
+  out apart. What's New and the notes of a newer version name the games too, in place of their title IDs.
 
 ## 1.1.9
 

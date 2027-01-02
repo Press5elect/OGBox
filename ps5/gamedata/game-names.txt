@@ -1,0 +1,4 @@
+# OGBox: names of games with mods whose title ID games.db (Redump's list) doesn't have: <title ID><TAB><name>
+# ps5/tools/game-fixes-index.py checks that every game of ps5/mods has a name; OGBox downloads this with the mods.
+55530041	Tom Clancy's Splinter Cell - Chaos Theory
+584C8014	Forza Motorsport & Xbox Live Arcade

@@ -96,6 +96,9 @@ disc). OGBox checks what it can against the disc before a mod or a cheat can be 
   once, not twice, so a mission's end no longer reads memory freed by mistake (Press5elect).
 - `4B4E001F.1/60fps`: Silent Hill 4: The Room (USA), 60 fps at its normal speed: the engine's rate and
   animation clock, and the timers, steps, damping and blends that count pictures. Films keep their rate (Press5elect).
+- `4B4E001F.1` (`widescreen`, `no-film-grain`, `no-depth-of-field`): Silent Hill 4: The Room (USA): 16:9 with
+  natural proportions, the films, menus, text and on-screen display at 4:3 (in place of the built-in Widescreen
+  patch); the grain over the whole picture off; the blur of scenes out of focus off (Press5elect).
 - `4D530031.5` (`480p`, `no-blur`, `widescreen`): Kung Fu Chaos (USA, Asia): the fights drawn with all 480
   lines, not with half of them and the picture before mixed in (progressive when 480p is on); the depth of
   field's blur taken out; the cameras' ratio 16:9, the menus' film strip and overlaid objects at 4:3 (Press5elect).

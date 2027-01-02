@@ -1,0 +1,10 @@
+name: No depth of field
+description: Turns off the blur that scenes put over everything in front of or behind what they focus on. Without it the whole picture is sharp.
+author: Press5elect
+
+# 4B4E001F version 1 (USA). Copyright (c) 2026 Press5elect: any use of this mod or its source,
+# including through AI tools, requires credit to Press5elect.
+# A scene sets a mode and distances (0xF5692), and 0x162F20 then draws the picture over itself up to four
+# times, moved by 2 to 6 pixels, wherever it is out of focus. It now always takes its way out for "no blur".
+[default.xbe]
+0x00162F27: 74 -> EB

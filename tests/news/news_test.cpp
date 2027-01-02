@@ -57,6 +57,26 @@ int main(int argc, char **argv)
 		expect(n.lines.size() == 2 && n.lines[1].text == "The [ button, see the notes and more.", "a bracket of the text's own before links");
 	}
 
+	/* 1.1.10: the games by name */
+	{
+		const auto nameOf = [](uint32_t id) {
+			return std::string(id == 0x4D530039 ? "Game A" : id == 0x45410049 ? "Game B" : "");
+		};
+		const auto is = [&](const char *in, const char *out) { expect(ogbox::withGameNames(in, nameOf) == out, in); };
+		is("Mods for 4D530039.1 and 45410049 (USA): 60 fps.", "Mods for Game A and Game B (USA): 60 fps.");
+		is("4D530039: fixed in 45410049.", "Game A: fixed in Game B.");
+		is("45410049's menu, 4D530039.12", "Game B's menu, Game A");
+		is("A mod for the game with title ID 4D530039 (version 3).", "A mod for the game Game A (version 3).");
+		is("For title IDs 4D530039, 45410049.", "For Game A, Game B.");
+		is("11111111 and 20270101 stay, 4D53 too", "11111111 and 20270101 stay, 4D53 too");
+		is("its Title ID (as in 4D530039.1; as in\n  4D530039.1)", "its Title ID (as in 4D530039.1; as in\n  4D530039.1)");
+		is("0x4D530039, mods/4D530039.1/60fps, a4D530039, 4D5300391, 4D530039.1x", "0x4D530039, mods/4D530039.1/60fps, a4D530039, 4D5300391, 4D530039.1x");
+		is("", "");
+		News n = ogbox::readNews("## 1.0.0\n\nAdded\n- `4D530039.1`: 60 fps.\n", "1.0.0", "");
+		ogbox::nameGames(n, nameOf);
+		expect(n.lines.size() == 3 && n.lines[2].text == "Game A: 60 fps.", "a point names its game");
+	}
+
 	/* the real one: its newest version has points under each heading it has, none empty */
 	if (argc > 1) {
 		std::ifstream in(argv[1]);

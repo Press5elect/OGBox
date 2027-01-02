@@ -19,7 +19,8 @@ fixes at start", on by default; `ps5/src/ogbox_fixes_fetch.cpp`). `ps5/game-fixe
 every file of `ps5/mods/` and of `ps5/gamedata/` (`patches.db`, `files/`) with its SHA-256 and
 size; a console fetches the files that differ from its title folder from
 `raw.githubusercontent.com/Press5elect/OGBox/main/ps5/<path>`, checks each against the list,
-and tells the player which games got fixes. A mod file it fetched that the list no longer has is
+and tells the player which games got something, by name (1.1.10: new, updated and taken out apart;
+`MakeNotice`). A mod file it fetched that the list no longer has is
 removed (a withdrawn fix); files it didn't fetch are never removed.
 A developer build (a test build) keeps a file of its own: one the console never fetched, or one
 that isn't the copy it fetched last, by the SHA-256 the record (`fixes-fetched.txt`'s
@@ -30,6 +31,10 @@ gamedata/patches.db`); look for that line when a test build's patch seems not to
 
 - After any change under `ps5/mods/` or `ps5/gamedata/`, run `ps5/tools/game-fixes-index.py`
   and commit `ps5/game-fixes.txt` with it (the PC tests fail when it isn't current).
+- Games are named by `ps5/gamedata/games.db` (Redump's list). A title ID it doesn't have needs a line in
+  `ps5/gamedata/game-names.txt` (`<title ID><tab><name>`), which consoles download with the mods; the
+  index tool refuses a game of `ps5/mods/` without a name. The changelog and the release notes keep
+  title IDs only: OGBox puts the names in when it shows them (`withGameNames`, `ps5/src/ogbox_news.cpp`).
 - A fix reaches consoles when it is merged to main: that is a publication, so it needs the
   owner's word like any push. Check it on the console with a test build first.
 - Only data travels this way. A fix that needs an emulator change still needs a build.

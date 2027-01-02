@@ -49,6 +49,12 @@ private:
 std::string stemOf(const std::string &fileName);
 std::string shortName(const std::string &fileName);
 
+/* 1.1.10: the name OGBox calls a game by when all it has is the title ID (the mods downloaded, What's new):
+ * games.db's (the North American release's first), else gamedata/game-names.txt's, which has the games
+ * with mods that Redump's list doesn't know by that ID and is downloaded with the mods. "" without one.
+ * "Name, The" is "The Name". */
+std::string titleName(uint32_t titleId);
+
 /* 0.0.2: the names a disc's cover may go by on libretro, best first: the database's record for the
  * file's name, the file's own name, then (title ID known: titleId nonzero) every record of its title
  * ID, the regions' first. Up to 0.0.1 the title ID's record replaced the file's name once the

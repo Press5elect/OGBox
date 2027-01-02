@@ -648,6 +648,34 @@ std::string shortName(const std::string &fileName)
 	return out.empty() ? s : out;
 }
 
+std::string titleName(uint32_t titleId)
+{
+	if (!titleId) {
+		return std::string();
+	}
+	if (const DiscRecord *r = GameDb::get().byTitle(titleId, std::string(), 1)) {
+		std::string name = shortName(r->name);
+		const size_t the = name.find(", The");
+		if (the != std::string::npos && (the + 5 == name.size() || name.compare(the + 5, 3, " - ") == 0)) {
+			name = "The " + name.substr(0, the) + name.substr(the + 5);
+		}
+		return name;
+	}
+	/* read each time: few ask for an ID games.db hasn't, and the download may just have put it there */
+	std::string name;
+	if (FILE *f = std::fopen((std::string(pshakux_title_dir()) + "/gamedata/game-names.txt").c_str(), "r")) {
+		char line[512];
+		while (name.empty() && std::fgets(line, sizeof(line), f)) {
+			if (std::strchr(line, '\t') == line + 8 && std::strtoul(line, nullptr, 16) == titleId) {
+				name = line + 9;
+				name.erase(name.find_last_not_of(" \r\n") + 1);
+			}
+		}
+		std::fclose(f);
+	}
+	return name;
+}
+
 // ---- the covers --------------------------------------------------------------------------------
 
 struct Covers::Impl {

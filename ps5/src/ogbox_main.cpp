@@ -7761,8 +7761,9 @@ public:
 		}
 		items.push_back("Skip this version");
 		items.push_back("Not now");
-		std::string text = updateNotes(st.notes);
-		if (text.size() < st.notes.size()) {
+		const std::string notes = ogbox::withGameNames(st.notes, ogbox::titleName);   // (1.1.10: games by name)
+		std::string text = updateNotes(notes);
+		if (text.size() < notes.size()) {
 			text += "\n(What's new shows all of it.)";
 		}
 		openPopup("OGBox " + st.tag + " is out", text +
@@ -7797,7 +7798,7 @@ public:
 		const std::string title = st.newer.size() > 1 ? "What's new in the " + std::to_string(st.newer.size()) +
 			" newer releases" : "What's new in OGBox " + st.tag;
 		pshakux_log("update: the notes of %zu newer releases are shown", st.newer.size());
-		openPopup(title, "The right stick scrolls.\n\n" + st.notes, { "Install", "Go back" }, [this](int choice) {
+		openPopup(title, "The right stick scrolls.\n\n" + ogbox::withGameNames(st.notes, ogbox::titleName), { "Install", "Go back" }, [this](int choice) {
 			if (choice == 0) {
 				startUpdate();
 			} else {
@@ -7937,56 +7938,20 @@ public:
 		crashNotice.clear();
 	}
 
-	/* 1.0.2: the game fixes fetched at start: which games got fixes, once, when no other popup is up */
-	bool fixesReady{ false };
-	ogbox::fixes::Report fixesReport;
+	/* 1.0.2: the game fixes fetched at start: which games got fixes, once, when no other popup is up
+	 * (1.1.10: the report is taken only then, so a game started meanwhile doesn't lose it) */
 	void fixesTick()
 	{
-		if (!fixesReady) {
-			fixesReady = ogbox::fixes::Poll(fixesReport);
-			if (!fixesReady) {
-				return;
-			}
-			if (fixesReport.fixed.empty()) {
-				fixesReady = false;
-				fixesReport = {};
-				return;
-			}
-		}
-		if (pop.open) {
+		ogbox::fixes::Report report;
+		if (pop.open || !ogbox::fixes::Poll(report)) {
 			return;
 		}
-		/* one line a game, by its name in the game database (its title ID without one) */
-		std::vector<std::pair<std::string, std::string>> games;
-		for (const ogbox::fixes::Fixed &f : fixesReport.fixed) {
-			const ogbox::DiscRecord *rec = f.titleId ? ogbox::GameDb::get().byTitle(f.titleId, std::string(), 0) : nullptr;
-			std::string name = rec && !rec->name.empty() ? ogbox::shortName(rec->name) : f.key;
-			std::string what;
-			for (const std::string &w : f.what) {
-				what += (what.empty() ? "" : ", ") + w;
-			}
-			bool merged = false;
-			for (auto &g : games) {
-				if (g.first == name) {
-					g.second += ", " + what;
-					merged = true;
-				}
-			}
-			if (!merged) {
-				games.emplace_back(name, what);
-			}
+		const ogbox::fixes::Notice n = ogbox::fixes::MakeNotice(report.fixed, ogbox::titleName);
+		if (n.text.empty()) {
+			return;
 		}
-		std::string text;
-		for (size_t i = 0; i < games.size() && i < 12; i++) {
-			text += "\xE2\x80\xA2 " + games[i].first + ": " + games[i].second + "\n";
-		}
-		if (games.size() > 12) {
-			text += "and " + std::to_string(games.size() - 12) + " more games\n";
-		}
-		pshakux_log("fixes: the notice: %zu games", games.size());
-		openPopup("Game fixes downloaded", text + "They apply the next time each game starts.", { "OK" }, nullptr);
-		fixesReady = false;
-		fixesReport = {};
+		pshakux_log("fixes: the notice: %zu games", n.games);
+		openPopup(n.title, n.text, { "OK" }, nullptr);
 	}
 
 	/* 1.0.3: "Download cheats" (Settings > Updates): xbased's trainers into the data folder's trainers,
@@ -11155,6 +11120,7 @@ public:
 	{
 		const std::string running = pshakux_build_version();
 		newsPage.news = ogbox::readNews(changelogText(), running, since);
+		ogbox::nameGames(newsPage.news, ogbox::titleName);   // 1.1.10
 		const ogbox::News &n = newsPage.news;
 		newsPage.title = since.empty() ? "What's New" : "What's New Since " + since;
 		newsPage.subtitle = since.empty() ? "Every version, newest first. This is " + std::string(pshakux_build_label()) + "."
@@ -11269,7 +11235,8 @@ public:
 	/* In a game the page isn't there (the game's picture has the screen): the same lines as a popup's text. */
 	std::string whatsNewText() const
 	{
-		const ogbox::News n = ogbox::readNews(changelogText(), pshakux_build_version(), "");
+		ogbox::News n = ogbox::readNews(changelogText(), pshakux_build_version(), "");
+		ogbox::nameGames(n, ogbox::titleName);
 		std::string out;
 		int versions = 0;
 		for (const ogbox::News::Line &l : n.lines) {
